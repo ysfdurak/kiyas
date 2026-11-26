@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kıyas · Aynı raporun iki sürümünü karşılaştırın</title>
+<meta name="description" content="İki Excel ya da CSV dosyasını satırları anahtara göre eşleştirerek karşılaştırın; toplam farkının hangi satırlardan geldiğini görün. Ücretsiz, kurulumsuz; dosyanız tarayıcınızdan çıkmaz.">
+<link rel="canonical" href="https://kiyas.ysfdurak.com/">
+<link rel="alternate" hreflang="tr" href="https://kiyas.ysfdurak.com/">
+<link rel="alternate" hreflang="en" href="https://kiyas.ysfdurak.com/?lang=en">
+<link rel="alternate" hreflang="x-default" href="https://kiyas.ysfdurak.com/">
+<meta property="og:title" content="Kıyas">
+<meta property="og:description" content="Aynı raporun iki sürümünü anahtara göre karşılaştırın; toplam neden tutmuyor, tek cümlede görün.">
+<meta property="og:url" content="https://kiyas.ysfdurak.com/">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230B6478'/%3E%3Crect x='6' y='7' width='8' height='18' rx='1.5' fill='%23fff'/%3E%3Crect x='18' y='7' width='8' height='18' rx='1.5' fill='none' stroke='%23fff' stroke-width='1.6'/%3E%3Cpath d='M14 16h4' stroke='%23fff' stroke-width='1.6'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="bar" aria-label="Bağlantılar">
+    <a href="https://github.com/ysfdurak/kiyas" data-i18n="foot.source">Kaynak kodu</a>
+    <button id="langSwitch" class="link" type="button" lang="en" data-i18n="lang.switch" data-i18n-attr="title:lang.title">English</button>
+  </nav>
+
+  <header class="top">
+    <div class="brand">
+      <h1>Kıyas</h1>
+      <p data-i18n="brand.lead">Aynı raporun iki sürümünü satırları anahtara göre eşleştirerek karşılaştırır ve "toplam neden tutmuyor?" sorusunu tek cümleyle cevaplar. Dosyaların bu sayfadan çıkmaz; karşılaştırma tarayıcında yapılır.</p>
+    </div>
+    <div class="sides">
+      <div class="drop" id="dropA" data-side="a">
+        <div class="drop-title"><b data-i18n="side.a">Eski sürüm</b> <span class="muted" data-i18n="side.aSub">önce</span></div>
+        <div class="drop-file" id="fileA"></div>
+        <div class="btns"><button class="btn" type="button" data-pick="a" data-i18n="drop.pick">Dosya seç</button><label class="sheet" hidden><span data-i18n="drop.sheet">Sayfa</span> <select data-sheet="a"></select></label></div>
+        <input type="file" id="inputA" accept=".xlsx,.xlsm,.csv,.txt,.xls" hidden>
+      </div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="drop" id="dropB" data-side="b">
+        <div class="drop-title"><b data-i18n="side.b">Yeni sürüm</b> <span class="muted" data-i18n="side.bSub">sonra</span></div>
+        <div class="drop-file" id="fileB"></div>
+        <div class="btns"><button class="btn" type="button" data-pick="b" data-i18n="drop.pick">Dosya seç</button><label class="sheet" hidden><span data-i18n="drop.sheet">Sayfa</span> <select data-sheet="b"></select></label></div>
+        <input type="file" id="inputB" accept=".xlsx,.xlsm,.csv,.txt,.xls" hidden>
+      </div>
+    </div>
+    <p class="hint muted" id="hint"><span data-i18n="drop.hint">Excel (xlsx) ya da CSV dosyasını bırak veya seç</span> · <span id="sampleBadge"></span> <button class="link" type="button" id="reset" data-i18n="sample.reset" hidden>Örneğe dön</button></p>
+  </header>
+
+  <section class="result" id="result" aria-live="polite">
+    <div class="notices" id="notices"></div>
+    <h2 id="summary"></h2>
+    <div class="chips" id="chips"></div>
+    <p class="keyline" id="keyline"></p>
+    <div class="cols2">
+      <div class="minw0">
+        <h3 data-i18n="br.title">Toplam köprüsü</h3>
+        <div id="bridge"></div>
+        <div id="byDim"></div>
+      </div>
+      <details class="settings" id="settings">
+        <summary data-i18n="set.title">Karşılaştırma ayarı</summary>
+        <div id="settingsBody"></div>
+      </details>
+    </div>
+    <div class="exportrow"><button class="btn primary" type="button" id="export" data-i18n="ex.btn">Farklar Excel'ini indir</button><span class="copied" id="exMsg" role="status"></span></div>
+  </section>
+
+  <section class="rows">
+    <div class="listhead">
+      <div class="tabs" role="tablist" id="tabs" data-i18n-attr="aria-label:tabs.label"></div>
+      <input class="search" id="search" type="search" data-i18n-attr="placeholder:tbl.search,aria-label:tbl.search">
+    </div>
+    <div class="tablewrap" id="table"></div>
+    <div id="more"></div>
+  </section>
+
+  <footer>
+    <p class="privacy" data-i18n="foot.privacy">Gizlilik: dosyaların ve sonuçlar hiçbir yere gönderilmez; çerez, analitik ve dış yazı tipi yok. Tarayıcında yalnızca dil seçimin saklanır.</p>
+    <span data-i18n="foot.text">Kıyas · Yusuf Durak · PolyForm Shield 1.0.0 lisansı ile ücretsiz</span>
+    <a href="https://ysfdurak.com">ysfdurak.com</a>
+    <a href="https://github.com/ysfdurak/kiyas" data-i18n="foot.source">Kaynak kodu</a>
+  </footer>
+</div>
+<input type="file" id="settingsInput" accept=".json,application/json" hidden>
+<script src="vendor/jszip.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -218,7 +218,7 @@ export function bridge(A, B, map, d, measure, dim) {
   const matched = [...d.changed, ...d.unchanged];
   const changedSum = matched.reduce((s, m) => s + vb(B.rows[m.b]) - va(A.rows[m.a]), 0);
   const changedRows = matched.filter(m => vb(B.rows[m.b]) !== va(A.rows[m.a])).length;
-  const out = { measure, oldTotal, newTotal, delta: newTotal - oldTotal, added: addedSum, removed: removedSum, changed: changedSum,
+  const out = { measure, dim: dim == null ? null : dim, oldTotal, newTotal, delta: newTotal - oldTotal, added: addedSum, removed: removedSum, changed: changedSum,
     counts: { added: d.added.length, removed: d.removed.length, changed: changedRows, oldRows: A.rows.length, newRows: B.rows.length } };
   if (dim != null) {
     const dp = map.pairs[dim], g = new Map();
@@ -231,11 +231,15 @@ export function bridge(A, B, map, d, measure, dim) {
   return out;
 }
 
-/** Sayısal ve anahtar olmayan ilk sütun: köprü için varsayılan ölçü. "tutar/maliyet/değer" adı öne çıkar. */
+/** Köprü için varsayılan ölçü: önce tutar/maliyet, sonra miktar/adet; birim fiyat ve oran sütunları hiç seçilmez (kullanıcı elle seçebilir). */
 export function defaultMeasure(A, map, key) {
   const nums = map.pairs.map((p, k) => k).filter(k => !key.includes(k) && A.columns[map.pairs[k].a].type === 'number');
-  const named = nums.find(k => /(tutar|maliyet|değer|ciro|toplam|fiyat|amount|cost|value|total|sales)/i.test(A.columns[map.pairs[k].a].name));
-  return named != null ? named : nums.find(k => !A.columns[map.pairs[k].a].integer) ?? nums[0] ?? null;
+  // Toplamı anlamsız sütunlar (birim fiyat, oran, yüzde) varsayılan olamaz: birim maliyetlerin toplamı hiçbir şey söylemez
+  const nm = k => A.columns[map.pairs[k].a].name, perUnit = k => /(birim|unit|fiyat|price|oran|rate|yüzde|percent|%|ortalama|average|avg)/i.test(nm(k));
+  const additive = nums.filter(k => !perUnit(k));
+  const money = additive.find(k => /(tutar|maliyet|ciro|değer|toplam|gider|gelir|amount|cost|value|total|sales|revenue|expense)/i.test(nm(k)));
+  const qty = additive.find(k => /(miktar|adet|sayı|qty|quantity|count|units)/i.test(nm(k)));
+  return money ?? qty ?? additive[0] ?? null;
 }
 
 /** Tek çağrıda tüm akış; ayar (settings) verilirse anahtar ve eşleştirme ondan alınır. */
