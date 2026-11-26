@@ -1,0 +1,117 @@
+# Kıyas · Proje rehberi
+
+Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod okumadan da takip edilebilir; kod parçaları yalnızca "nerede" sorusunu yanıtlamak için var. Ortak altyapı (GitHub, Cloudflare, lisans, güvenlik temeli) için ysfdurak.com deposundaki belgelere bak.
+
+## 1. Bir bakışta
+
+| | |
+|---|---|
+| Ne | Aynı raporun iki sürümünü anahtara göre karşılaştıran, toplam farkını kaynaklarına bölen tarayıcı aracı + yerel MCP sunucusu |
+| Kimin için | Her ay aynı raporu kontrol eden analist, kontrolör, operasyon yöneticisi |
+| Canlı | kiyas.ysfdurak.com **[depo ve alan adı açılınca]** |
+| Depo | ysfdurak/kiyas **[açılacak]** |
+| Durum | 0.1.0, yayından önce; 1. aşama projesi (sunucu, API, hesap yok) |
+
+## 2. Sorun ve kararlar
+
+Sorun: "Toplam neden geçen haftaki rapordan farklı?" sorusu her ay elle cevaplanıyor. Excel'de XLOOKUP ya da Power Query ile kurulabilir ama her seferinde yeniden; Microsoft'un Spreadsheet Compare aracı konuma göre karşılaştırır ve yalnız kurumsal Microsoft 365'te var.
+
+| Karar | Neden | Elenen |
+|---|---|---|
+| Hücre hücre değil anahtara göre | Satır sırası değişince ya da araya satır girince konuma göre karşılaştırma her şeyi "değişti" gösterir | Konuma göre fark |
+| Anahtarı araç önerir, kullanıcı düzeltir | Kullanıcı çoğu zaman hangi sütunun benzersiz olduğunu bilmez; öneri nedeniyle birlikte yazılır | Kullanıcıdan anahtar istemek |
+| Sayısal sütun anahtara girmez (adı kod/no/id değilse) | "Kod + Tutar" benzersizdir ama tutarı değişen satır "silindi + eklendi" görünür. Bu hatayı test buldu | Yalnız benzersizliğe bakmak |
+| Köprü üç parçaya böler ve her zaman kapanır | Yöneticinin sorusu "fark nereden geldi?"; kapanmayan köprüye güvenilmez. 1000 rastgele çiftte özellik testiyle doğrulandı | Yalnız satır listesi |
+| Varsayılan ölçü birim fiyat/oran olamaz | Birim maliyetlerin toplamı anlamsız; ilk denemede araç "Birim Maliyet" toplamını izliyordu (alan uzmanı gözüyle bulundu) | İlk sayısal sütun |
+| Kendi xlsx okuyucumuz | npm'deki SheetJS (0.18.5) bilinen açıklar taşıyor, düzeltilmiş sürüm npm'de yok; yalnız değer okumak için ~200 satır yetiyor | SheetJS, ExcelJS |
+| Kendi xlsx yazıcımız, metin hücresi | Renkli hücre için SheetJS CE yetmiyor, ExcelJS ağır. Metinleri inlineStr yazmak formül enjeksiyonunu kökten engelliyor | Dış kütüphane |
+| Karşılaştırma Web Worker'da | 100 bin × 20 hücrede 2,9 sn; ana iş parçacığında sayfa donardı | Ana iş parçacığı |
+| Eski .xls okunmaz | Ayrı bir ikili biçim (BIFF); "xlsx olarak kaydet" uyarısı yeterli | BIFF okuyucu |
+
+## 3. Mimari ve veri akışı
+
+```
+dosya (xlsx/csv) ─► read.js ─► ham satırlar ──┐
+                                               ▼
+                    core.js:  toTable (başlık, toplam satırı, sütun profili)
+                              mapColumns (ad + değer benzerliği)
+                              guessKey (en kısa benzersiz kombinasyon)
+                              diffTables (eklendi / kalktı / değişti)
+                              bridge (kapanan köprü, boyuta göre)
+                                               │
+        ┌──────────────────────────────────────┼─────────────────────────┐
+        ▼                                      ▼                         ▼
+  worker.js → app.js (web)          export.js (farklar Excel'i)     mcp/server.mjs
+```
+
+## 4. Kod turu
+
+- **`read.js`:** xlsx bir zip; içinden `workbook.xml` (sayfalar), `sharedStrings.xml` (metinler), `styles.xml` (hangi stil tarih) ve sayfa XML'i okunur. Hücre türü `t="s"` ise metin paylaşılan listeden gelir; stil tarih biçimiyse sayı Excel seri tarihinden ISO tarihe çevrilir (1900 ve 1904 sistemi). CSV'de ayırıcı, ilk 30 satırda her satırda aynı sayıda geçen adaydan; kodlama geçerli UTF-8 değilse Windows-1254.
+- **`core.js` → `toTable`:** Başlık satırı, ilk 30 satırda en geniş satırın en az %60'ı kadar dolu, çoğu metin ve altında veri olan ilk satır. "Toplam/Genel Toplam/Total" ile başlayan satır kıyasa girmez. Her sütunun türü (sayı/tarih/metin), sayı biçimi (TR/EN), boşluk oranı ve benzersizliği çıkarılır.
+- **`mapColumns`:** Önce aynı ad; kalanlarda `0,5 × ad benzerliği + 0,5 × değer benzerliği` (metinde ortak değer oranı, sayıda toplam yakınlığı) ≥ 0,6 ise öneri.
+- **`guessKey`:** Önce tek başına benzersiz sütunlar (adı kod/no/id olan öne), yoksa en umut verici 12 sütunun ikilileri, yoksa 8'inin üçlüleri. Bulunamazsa en benzersiz sütun seçilir ve "benzersiz değil" uyarısı verilir; yinelenenler sırayla eşlenir.
+- **`bridge`:** `eklenen = Σ yeni(eklenen satırlar)`, `kalkan = Σ eski(kalkan satırlar)`, `değişen = Σ (yeni − eski)` tüm eşleşen satırlarda. Bu tanımla `eski + eklenen + değişen − kalkan = yeni` cebirsel olarak hep doğrudur.
+- **`export.js`:** OOXML parçaları elle üretilir; 7 hücre stili (başlık, sarı değişen, yeşil yeni, kırmızı kalkan…). Metin her zaman `t="inlineStr"`.
+
+## 5. Testler (örneklem)
+
+| Adım | Beklenen | Gözlenen | Durum |
+|---|---|---|---|
+| `npm test` | Hepsi geçer | 13/13 | ✓ |
+| Satır sırası karışık aynı tablo | Fark yok | Fark yok | ✓ |
+| Araya satır | Yalnız o satır eklendi | Öyle | ✓ |
+| Köprü (1000 rastgele çift, boyut dağılımı dahil) | Her zaman kapanır | Kapandı | ✓ |
+| Gerçekçi Excel çifti (birleştirilmiş başlık, metin olarak TR sayı, tarih, yeniden adlandırılmış sütun, karışık sıra) | Doğru sayfa, başlık, eşleşme, anahtar (Ürün Kodu + Depo), 2 değişiklik | Öyle | ✓ |
+| Ayarı kaydet, yeni sayfada yükle | Aynı sonuç | Aynı | ✓ |
+| Farklar Excel'i LibreOffice'te | Açılır; `=HYPERLINK`, `+5-3`, `@SUM` metin kalır | Öyle | ✓ |
+| 100 bin × 20 | < 5 sn, sayfa donmaz | 2,9 sn, Worker'da | ✓ |
+| Telefon 390 px, İngilizce, konsol hatası | Taşma yok, hata yok | Öyle | ✓ |
+| Windows'ta gerçek iki Excel ve Excel'de farklar dosyasını açma | Onar uyarısı yok | **[doğrulanacak]** | — |
+| Canlı adres ve güvenlik başlıkları | — | **[yayından sonra]** | — |
+
+## 6. Kullanıcı gözüyle
+
+- **İlk gelen:** Asıl cevap (özet cümlesi) bilgi kutularının altında kalıyordu; bilgi kutuları özetin altına alındı.
+- **Alan uzmanı:** Varsayılan ölçü "Birim Maliyet" toplamıydı; birim fiyat ve oran sütunları varsayılan olamaz hâle getirildi (kullanıcı yine elle seçebilir).
+- **Tasarımcı (telefon):** Şelale yazıları 7 piksele düşüyordu; şelale yatay kaydırılır, en küçük genişliği sabit.
+- **Henüz açık:** Telefonda özet ilk ekranın altında kalıyor (üstte iki dosya alanı var). Örnekle gelen ziyaretçi için özetin üstte görünmesi düşünülebilir.
+
+## 7. Bilinen sınırlar ve sonraki adımlar
+
+- Formül ve biçim karşılaştırılmaz (değerler karşılaştırılır).
+- Eski .xls okunmaz; şifreli dosya açılmaz.
+- Fiyat/miktar etkisi ayrımı V1.1 (Bütçe Sapma'daki gibi).
+- Üç ve daha fazla sürüm, zaman serisi V2.
+- Depo, Cloudflare bağlantısı, site proje sayfası, Rota kaydı ve haftalık güvenlik taramasına ekleme **[depo açılınca]**.
+
+## 8. Mülakat soruları
+
+**"Neden hücre hücre karşılaştırmadın?"** Raporlarda satır sırası değişir, araya satır girer. Konuma göre karşılaştırma o noktadan sonraki her satırı "değişti" gösterir. Anahtara göre eşleştirince yalnız gerçekten değişen satır çıkar.
+
+**"Anahtarı nasıl tahmin ediyorsun?"** Her sütunun iki dosyadaki benzersizlik oranına bakıyorum; tek sütun yetmezse en umut verici ikili ve üçlü kombinasyonları deniyorum. Sayısal değer sütunlarını aday yapmıyorum, çünkü tutar anahtara girerse tutarı değişen satır "silindi ve eklendi" görünür; bunu bir test yakaladı.
+
+**"Köprünün kapandığından nasıl eminsin?"** Değişen kısmı yalnız değişen satırlar üzerinden değil, eşleşen tüm satırlar üzerinden (yeni − eski) hesaplıyorum; böylece eşitlik cebirsel olarak doğru. Bunu 1000 rastgele dosya çiftiyle bir özellik testinde doğruluyorum.
+
+**"Neden kendi xlsx okuyucunu yazdın?"** npm'deki SheetJS sürümü bilinen güvenlik açıkları taşıyor ve düzeltilmiş sürüm npm'de yok. Yalnız değer okumam gerekiyordu; paylaşılan metinler, satır içi metin, tarih stili ve 1904 sistemi için ~200 satır yetti ve testle doğrulandı.
+
+**"Excel'e yazarken formül enjeksiyonunu nasıl önledin?"** Metinleri satır içi metin hücresi olarak yazıyorum; Excel ve LibreOffice bunları formül olarak değerlendirmez. `=HYPERLINK(...)` içeren bir dosyayla LibreOffice'te denedim; değer metin kaldı.
+
+## 9. Kendini test et
+
+<details><summary>1. "Kod + Tutar" iki dosyada da benzersiz. Neden anahtar olmamalı?</summary>Tutar değişirse anahtar değişir; satır eşleşemez ve "kalktı + eklendi" görünür. Değişikliği "değişti" olarak görmek için anahtar değişmeyen sütunlardan oluşmalı.</details>
+
+<details><summary>2. Köprüde "değişen" neden yalnız değişen satırlardan değil, eşleşen tüm satırlardan hesaplanıyor?</summary>Tolerans altındaki küçük farklar "aynı" sayılsa bile toplamı etkiler. Tüm eşleşen satırları alınca köprü kuruşu kuruşuna kapanır.</details>
+
+<details><summary>3. CSV'de "1.234" sayısı Türkçe mi İngilizce mi okunur?</summary>Sütunun tüm değerlerine bakılır: TR kalıbıyla mı EN kalıbıyla mı daha çok değer okunuyorsa o seçilir; eşitlikte TR.</details>
+
+## 10. Elle yapılacak alıştırma
+
+1. `web/js/core.js` içinde `toTable` fonksiyonundaki toplam satırı kalıbına (`totalRe`) "Ara Toplam" ekle.
+2. `tests/core.test.mjs`'e ilk sütunu "Ara Toplam" olan bir satırın kıyasa girmediğini sınayan bir test yaz.
+3. `cd mcp && npm test`.
+
+**5 dakikalık demo:** Örnekle aç → özet cümlesini oku → şelalede yeni satırların payını göster → ayarda "Tutar → Tutar (TL)" eşleşmesini göster → boyut olarak Depo seç → farklar Excel'ini indirip sarı hücreleri göster → ayarı kaydet, "gelecek ay iki dosya bırakmak yeter" de.
+
+## 11. Değişiklik günlüğü
+
+- **26 Kasım 2026 · 0.1.0:** Okuyucu, çekirdek, arayüz, farklar Excel'i, ayar kaydet/yükle, Worker, MCP (3 araç), testler; kullanıcı gözüyle ilk düzeltmeler.

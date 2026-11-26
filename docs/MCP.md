@@ -1,0 +1,55 @@
+# Kıyas MCP sunucusu
+
+Claude Desktop'a (ya da MCP destekleyen başka bir istemciye) eklendiğinde Claude, bilgisayarındaki iki rapor sürümünü karşılaştırabilir, farkın kaynaklarını söyleyebilir ve farkları Excel'e yazabilir.
+
+- **Yerel.** stdio ile çalışır, ağ portu açmaz, internete çıkmaz. VPS gerekmez.
+- **Sınırlı erişim.** Yalnızca başlatırken verdiğin klasörlerin altını okur ve oraya yazar.
+- **Aslına dokunmaz.** Tek yazan araç `farklari_kaydet`'tir; yeni bir `.xlsx` yazar, var olan dosyanın üzerine yazmaz.
+- **Web ile aynı sonuç.** `web/js/` altındaki çekirdeği doğrudan kullanır.
+
+## Kurulum
+
+Gerekenler: [Node.js](https://nodejs.org) 20 veya üstü.
+
+```bash
+git clone https://github.com/ysfdurak/kiyas
+cd kiyas/mcp
+npm install
+npm test        # isteğe bağlı
+```
+
+`claude_desktop_config.json` dosyasına ekle (yolları kendine göre değiştir):
+
+```json
+{
+  "mcpServers": {
+    "kiyas": {
+      "command": "node",
+      "args": ["C:\\Kullanicilar\\yusuf\\kiyas\\mcp\\server.mjs", "C:\\Kullanicilar\\yusuf\\Belgeler\\Raporlar"]
+    }
+  }
+}
+```
+
+İlk argümandan sonrakiler **izinli klasörlerdir**. Hiç vermezsen ev klasörün kullanılır.
+
+## Araçlar
+
+| Araç | Ne yapar | Yazar mı? |
+|---|---|---|
+| `kiyasla` | Özet cümlesi, anahtar ve nedeni, eklenen/kalkan/değişen sayıları, sütun eşleştirmesi, isteğe bağlı boyut dağılımı | Hayır |
+| `farklari_listele` | Değişen (eski → yeni, fark), eklenen ya da kalkan satırlar (en çok 200) | Hayır |
+| `farklari_kaydet` | Farklar Excel'i (Özet, Değişenler, Eklenenler, Kalkanlar) | Yalnızca yeni `.xlsx` |
+
+Ortak seçenekler: `sayfa_eski`, `sayfa_yeni`, `anahtar` (sütun adları), `olcu`, `boyut`, `tolerans`, `dil` (`tr`/`en`).
+
+## Örnek sorular
+
+- "Raporlar klasöründeki Şubat ve Mart maliyet dosyalarını karşılaştır; toplam neden arttı?"
+- "Farkı depoya göre dağıt."
+- "Mart'ta eklenen satırları listele."
+- "Farkları Raporlar\\farklar-mart.xlsx dosyasına kaydet."
+
+## English (short)
+
+A local stdio MCP server on the same core as the web app. Install with `cd mcp && npm install`, then add `node <repo>/mcp/server.mjs <allowed folder> [...]` to `claude_desktop_config.json`. Tools: `kiyasla` (summary, key, counts, column matching, optional breakdown), `farklari_listele` (changed/added/removed rows) and `farklari_kaydet` (writes a new differences workbook; never overwrites). Pass `dil: "en"` for English output.

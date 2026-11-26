@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+// Kıyas MCP sunucusu (stdio, yerel). Web ile aynı çekirdeği kullanır; ağa çıkmaz.
+// Kullanım: node server.mjs <izinli klasör> [...]   (klasör verilmezse ev klasörü)
+// Yalnız izinli klasörlerin altı okunur; tek yazan araç farkları yeni bir .xlsx dosyasına yazar, var olanın üzerine yazmaz.
+import os from 'node:os';
+import path from 'node:path';
+import { promises as fs } from 'node:fs';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { z } from 'zod';
+import JSZip from 'jszip';
+import { readFile, pickSheet } from './files.mjs';
+import { compare } from '../web/js/core.js';
+import { makeT, summaryText, keyText, noteText, fmt } from '../web/js/i18n.js';
+import { diffSheets, buildXlsx } from '../web/js/export.js';
+
+const ROOTS = (process.argv.slice(2).filter(a => !a.startsWith('--')).length ? process.argv.slice(2).filter(a => !a.startsWith('--')) : [os.homedir()]).map(r => path.resolve(r));
+const inside = real => ROOTS.some(r => real === r || real.startsWith(r.endsWith(path.sep) ? r : r + path.sep));
+async function checkPath(p) {
+  let real; try { real = await fs.realpath(path.resolve(p)); } catch (e) { throw new Error(`Yol bulunamadı / path not found: ${path.resolve(p)}`); }
+  if (!inside(real)) throw new Error(`İzinli klasörlerin dışında / outside allowed folders: ${real}. İzinli / allowed: ${ROOTS.join(', ')}`);
+  return real;
+}
+async function checkTarget(p) {
+  const abs = path.resolve(p), real = await fs.realpath(path.dirname(abs));
+  if (!inside(real)) throw new Error(`İzinli klasörlerin dışına yazılmaz / outside allowed folders: ${abs}`);
+  try { await fs.access(abs); throw new Error(`Hedef zaten var, üzerine yazılmaz / target exists: ${abs}`); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  return abs;
+}
+const text = s => ({ content: [{ type: 'text', text: s }] });
+const LANG = z.enum(['tr', 'en']).optional().describe('Yanıt dili / answer language (tr varsayılan)');
+
+async function run({ eski, yeni, sayfa_eski, sayfa_yeni, anahtar, olcu, boyut, tolerans, buyuk_kucuk_harf_yok }) {
+  const fa = await readFile(await checkPath(eski)), fb = await readFile(await checkPath(yeni));
+  const sa = pickSheet(fa, sayfa_eski), sb = pickSheet(fb, sayfa_yeni || sa.name);
+  const settings = { tol: tolerans || 0, ci: !!buyuk_kucuk_harf_yok, measure: olcu || undefined, dim: boyut || undefined };
+  let res = compare(sa.rows, sb.rows, settings);
+  if (anahtar && anahtar.length) res = compare(sa.rows, sb.rows, { ...settings, pairs: res.map.pairs.map(p => [res.A.columns[p.a].name, res.B.columns[p.b].name]), key: anahtar });
+  return { res, fa, fb, sa, sb };
+}
+
+const server = new McpServer({ name: 'kiyas', version: '0.1.0' }, {
+  instructions: 'Kıyas, aynı raporun iki sürümünü (Excel xlsx ya da CSV) satırları anahtara göre eşleştirerek karşılaştırır ve toplam farkını eklenen, kalkan ve değişen satırlara böler. Akış: kiyasla ile özet al; satır ayrıntısı için farklari_listele; kullanıcı isterse farklari_kaydet ile Excel dosyası yaz. Anahtarı araç önerir; sonuçta yazan anahtarı ve nedenini kullanıcıya aktar, benzersiz değilse uyar.'
+});
+
+server.registerTool('kiyasla', {
+  title: 'İki sürümü karşılaştır',
+  description: 'İki Excel/CSV dosyasını karşılaştırır: tek cümlelik özet (toplam farkı ve kaynakları), anahtar ve nedeni, eklenen/kalkan/değişen satır sayıları, sütun eşleştirmesi ve isteğe bağlı boyut dağılımı. Satır sırası ve yeniden adlandırılmış sütunlar sorun değildir.',
+  inputSchema: {
+    eski: z.string().describe('Eski sürümün yolu (xlsx ya da csv)'), yeni: z.string().describe('Yeni sürümün yolu'),
+    sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional().describe('Boşsa eski sürümdeki sayfayla aynı adlı sayfa'),
+    anahtar: z.array(z.string()).optional().describe('Satırları eşleştiren sütun adları (eski sürümdeki adlarla); boşsa önerilir'),
+    olcu: z.string().optional().describe('Toplamı izlenecek sayısal sütun; boşsa tutar/maliyet ya da miktar sütunu seçilir'),
+    boyut: z.string().optional().describe('Farkı dağıtmak için sütun (ör. Depo, Kategori)'),
+    tolerans: z.number().min(0).optional().describe('Bu kadarlık sayısal fark yok sayılır'), buyuk_kucuk_harf_yok: z.boolean().optional(), dil: LANG
+  },
+  annotations: { readOnlyHint: true, openWorldHint: false }
+}, async args => {
+  const lang = args.dil || 'tr', t = makeT(lang), { res, fa, fb, sa, sb } = await run(args), { A, B, map, diff: d, bridge: b } = res;
+  const out = [`## ${fa.name} (${sa.name}) → ${fb.name} (${sb.name})`, '', summaryText(t, lang, res), ''];
+  out.push(`${t('key.title')}: ${res.key.cols.map(k => A.columns[map.pairs[k].a].name).join(' + ') || '—'} — ${keyText(t, res)}`);
+  out.push(`${t('chip.changed')}: ${d.changed.length} · ${t('chip.added')}: ${d.added.length} · ${t('chip.removed')}: ${d.removed.length} · ${t('chip.same')}: ${d.unchanged.length} (${t('sum.rows', { o: A.rows.length, n: B.rows.length })})`);
+  if (A.headerRow || B.headerRow) { const n = noteText(t, 'header', { a: A.headerRow + 1, b: B.headerRow + 1 }); out.push(`! ${n.title}: ${n.text}`); }
+  if (A.skippedTotals + B.skippedTotals) { const n = noteText(t, 'totals', { n: A.skippedTotals + B.skippedTotals }); out.push(`! ${n.title}: ${n.text}`); }
+  if (d.dupKeys) { const n = noteText(t, 'dupKeys'); out.push(`! ${n.title}: ${n.text}`); }
+  out.push('', `### ${t('set.pairs')}`, ...map.pairs.map(p => `- ${A.columns[p.a].name} → ${B.columns[p.b].name} (${t('set.how.' + p.how, { s: Math.round(p.score * 100) + '%' })})`));
+  if (map.removed.length) out.push(t('set.onlyA', { names: map.removed.map(i => A.columns[i].name).join(', ') }));
+  if (map.added.length) out.push(t('set.onlyB', { names: map.added.map(j => B.columns[j].name).join(', ') }));
+  if (b && b.byDim && b.dim != null) {
+    out.push('', `### ${t('br.dimTitle', { dim: A.columns[map.pairs[b.dim].a].name })}`);
+    b.byDim.slice(0, 10).forEach(x => out.push(`- ${x.label ?? t('br.blank')}: ${t('br.net')} ${fmt(lang, x.net, true)} (${t('br.added')} ${fmt(lang, x.added, true)}, ${t('br.changed')} ${fmt(lang, x.changed, true)}, ${t('br.removed')} ${fmt(lang, -x.removed, true)})`));
+  }
+  return text(out.join('\n'));
+});
+
+server.registerTool('farklari_listele', {
+  title: 'Farkları listele',
+  description: 'Eklenen, kalkan ya da değişen satırları listeler (en çok 200). Değişenlerde her hücre eski → yeni ve sayısal fark.',
+  inputSchema: { eski: z.string(), yeni: z.string(), tur: z.enum(['degisen', 'eklenen', 'kalkan']).describe('Hangi satırlar'), sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional(), anahtar: z.array(z.string()).optional(), tolerans: z.number().min(0).optional(), dil: LANG },
+  annotations: { readOnlyHint: true, openWorldHint: false }
+}, async args => {
+  const lang = args.dil || 'tr', { res } = await run(args), { A, B, map, diff: d } = res, P = map.pairs, kc = res.key.cols;
+  const show = v => (v == null ? '' : typeof v === 'number' ? fmt(lang, v) : String(v).replace(/\s+/g, ' '));
+  const lines = [];
+  if (args.tur === 'degisen') d.changed.slice(0, 200).forEach(m => lines.push(`- ${kc.map(k => show(A.rows[m.a][P[k].a])).join(' / ')}: ${m.cells.map(c => { const ov = A.rows[m.a][P[c].a], nv = B.rows[m.b][P[c].b]; return `${A.columns[P[c].a].name} ${show(ov)} → ${show(nv)}${typeof ov === 'number' && typeof nv === 'number' ? ` (${fmt(lang, nv - ov, true)})` : ''}`; }).join('; ')}`));
+  else { const T = args.tur === 'eklenen' ? B : A, list = args.tur === 'eklenen' ? d.added : d.removed; lines.push(T.columns.map(c => c.name).join(' | ')); list.slice(0, 200).forEach(i => lines.push(T.rows[i].map(show).join(' | '))); }
+  const total = args.tur === 'degisen' ? d.changed.length : args.tur === 'eklenen' ? d.added.length : d.removed.length;
+  if (total > 200) lines.push(`… +${total - 200}`);
+  return text(total ? lines.join('\n') : makeT(lang)('tbl.empty'));
+});
+
+server.registerTool('farklari_kaydet', {
+  title: 'Farkları Excel olarak kaydet',
+  description: 'Farkları yeni bir .xlsx dosyasına yazar (Özet, Değişenler, Eklenenler, Kalkanlar; değişen hücreler renkli). Var olan dosyanın üzerine yazmaz; yalnız izinli klasöre yazar.',
+  inputSchema: { eski: z.string(), yeni: z.string(), hedef: z.string().describe('Yazılacak yeni .xlsx yolu'), sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional(), anahtar: z.array(z.string()).optional(), olcu: z.string().optional(), boyut: z.string().optional(), tolerans: z.number().min(0).optional(), dil: LANG },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+}, async args => {
+  if (!/\.xlsx$/i.test(args.hedef)) return text('Yalnız .xlsx dosyasına yazılır / only .xlsx files.');
+  const lang = args.dil || 'tr', t = makeT(lang), target = await checkTarget(args.hedef), { res, fa, fb } = await run(args);
+  const bytes = await buildXlsx(JSZip, diffSheets(t, lang, res, { fileA: fa.name, fileB: fb.name, date: new Date().toISOString().slice(0, 10) }));
+  await fs.writeFile(target, bytes);
+  return text(`Kaydedildi / saved: ${target}\n\n${summaryText(t, lang, res)}`);
+});
+
+await server.connect(new StdioServerTransport());

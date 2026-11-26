@@ -130,7 +130,7 @@ function bridgeSvg(R) {
     return `<g class="${cls}"><rect x="${x}" y="${y1}" width="${bw}" height="${h}" rx="3"/><text class="v" x="${x + bw / 2}" y="${y1 - 6}" text-anchor="middle">${esc(lab)}</text><text class="k" x="${x + bw / 2}" y="${H - bot + 18}" text-anchor="middle">${esc(t('br.' + s.k))}</text>${s.k !== 'old' && s.k !== 'new' ? `<text class="k n" x="${x + bw / 2}" y="${H - bot + 34}" text-anchor="middle">${esc(b.counts[s.k] ? b.counts[s.k] + ' ' + (lang === 'tr' ? 'satır' : 'rows') : '')}</text>` : ''}</g>${link}`;
   }).join('');
   const m = colName(R.A, R.map.pairs[b.measure].a);
-  return `<svg class="bridge" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('br.title') + ': ' + m)}">${bars}${cut > lo ? `<line class="cut" x1="0" x2="${W}" y1="${H - bot}" y2="${H - bot}"/>` : ''}</svg>`;
+  return `<div class="bridgewrap"><svg class="bridge" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('br.title') + ': ' + m)}">${bars}${cut > lo ? `<line class="cut" x1="0" x2="${W}" y1="${H - bot}" y2="${H - bot}"/>` : ''}</svg></div>`;
 }
 function byDimHtml(R) {
   const b = R.bridge; if (!b || !b.byDim || b.dim == null) return '';

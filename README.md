@@ -1,0 +1,99 @@
+# Kıyas
+
+Aynı raporun iki sürümünü (Excel ya da CSV) satırları **anahtara göre** eşleştirerek karşılaştırır ve "toplam neden tutmuyor?" sorusunu tek cümleyle cevaplar: farkın ne kadarı yeni satırlardan, ne kadarı kalkan satırlardan, ne kadarı değişen değerlerden geliyor.
+
+**Canlı:** https://kiyas.ysfdurak.com · [English](#english)
+
+- **Dosyaların bilgisayarından çıkmaz.** Karşılaştırma tarayıcıda yapılır, sunucu yoktur.
+- **Satır sırası önemli değil.** Hücre hücre değil, anahtara göre eşleşir; araya bir satır girince altındaki her şey "değişti" görünmez.
+- **Anahtarı kendisi önerir:** iki dosyada da satırı benzersiz kılan en kısa sütun kombinasyonu (en çok 3). Tutar gibi değer sütunları anahtara girmez. Yinelenen anahtar varsa açıkça söyler.
+- **Yeniden adlandırılmış sütunu bulur** ("Tutar" → "Tutar (TL)") ad ve değer benzerliğiyle.
+- **Toplam köprüsü:** eski toplam + yeni satırlar ± değişen satırlar − kalkan satırlar = yeni toplam. Her zaman kapanır; istersen bir sütuna (depo, kategori) göre dağıtır.
+- **Gerçek rapor dosyalarını okur:** üstteki rapor başlığını ve boş satırları atlar, "Genel Toplam" satırını ayırır, Türkçe sayı (1.234,56) ve tarih biçimlerini, Excel tarihlerini anlar.
+- **Farklar Excel'i:** Özet, Değişenler (eski/yeni/fark, değişen hücre sarı), Eklenenler, Kalkanlar. Metinler metin hücresi olarak yazılır; `=` ile başlayan bir değer formül olarak çalışmaz.
+- **Tekrar:** karşılaştırma ayarı (anahtar, sütun eşleştirmesi, tolerans) `.json` olarak kaydedilir; gelecek ay aynı ayarla iki dosya bırakılır.
+- Aynı çekirdek bir MCP sunucusu olarak da çalışır: Claude'a "Şubat ve Mart maliyet raporlarını karşılaştır, toplam neden arttı?" diye sorabilirsin ([MCP.md](docs/MCP.md)).
+
+## Excel'de de yapılmaz mı?
+
+Kısmen. XLOOKUP ve koşullu biçimle ya da Power Query birleştirmesiyle kurulabilir, ama her rapor için elle ve her ay yeniden. Microsoft'un Spreadsheet Compare aracı hücre hücre (konuma göre) karşılaştırır ve yalnız Microsoft 365 Apps for enterprise ile gelir. Kıyas'ın farkı üç şey: anahtar tahmini, kapanan toplam köprüsü ve kaydedilip tekrar kullanılan ayar.
+
+## Dosya türleri
+
+| Dosya | Durum |
+|---|---|
+| xlsx, xlsm | Okunur (değerler; formül ve biçim değil). Gizli sayfalar listelenir, varsayılan olarak seçilmez |
+| csv, txt | Okunur. Ayırıcı (`;` `,` sekme `|`) ve kodlama (UTF-8, Türkçe Windows-1254) kendiliğinden bulunur |
+| xls (eski biçim) | Okunmaz. Excel'de Dosya › Farklı Kaydet › Excel Çalışma Kitabı (.xlsx) |
+| Şifreli dosya | Okunmaz; uygulama bunu söyler |
+
+## Klasör yapısı
+
+```
+web/              Tarayıcı sürümü (Cloudflare'de kiyas.ysfdurak.com)
+  js/read.js      Okuyucu: bağımlılıksız xlsx (JSZip ile) ve CSV
+  js/core.js      Çekirdek: başlık bulma, sayı/tarih, sütun eşleştirme, anahtar tahmini, fark, toplam köprüsü
+  js/export.js    Farklar Excel'i (bağımlılıksız OOXML yazıcı)
+  js/i18n.js      TR/EN metinler ve özet cümlesi; web ve MCP aynı cümleleri kullanır
+  js/worker.js    Karşılaştırma Web Worker'da (büyük dosyada sayfa donmaz)
+  js/sample.js    Örnek veri: Yıldız Ev & Yaşam depo maliyet raporu (sentetik)
+  js/app.js       Arayüz
+mcp/              MCP sunucusu (Node, stdio)
+tests/            Otomatik testler
+docs/             Proje rehberi, MCP kurulumu
+```
+
+## Geliştirme
+
+```bash
+cd mcp && npm install && npm test     # çekirdek, okuyucu, Excel çıktısı, MCP
+npm run web                           # http://localhost:8090
+```
+
+## Güvenlik ve gizlilik
+
+- Sayfa dışarıya hiçbir istek atmaz: sıkı içerik güvenlik politikası (`web/_headers`), yazı tipleri depoda, ölçüm ya da analitik yok.
+- Dosyadan gelen her değer ekrana kaçışlanarak yazılır. Dosya boyutu ve hücre sayısı sınırlıdır; zip girdileri açılırken sayılır.
+- MCP sunucusu yalnız başlatırken verilen klasörlerin altını okur; tek yazan araç yeni bir `.xlsx` yazar, var olan dosyanın üzerine yazmaz.
+
+## Lisans
+
+Bu proje [PolyForm Shield 1.0.0](LICENSE.md) lisansıyla yayınlanır. Kaynak kodu açıktır, ancak resmi anlamda bir "açık kaynak" lisansı değildir.
+
+- **Serbest:** Kişiler, okullar ve şirketler kendi işlerinde ücretsiz kullanabilir, değiştirebilir ve kendi bilgisayarlarına ya da sunucularına kurabilir. İzin almak gerekmez.
+- **Yazılı izin gerekir:** Yazılımı satmak, adını değiştirip ürün gibi sunmak ya da bununla (ücretsiz olsa bile) rakip bir ürün veya hizmet sunmak.
+- **Garanti yok:** Yazılım olduğu gibi sunulur. Bağlayıcı olan İngilizce lisans metnidir.
+- Üçüncü taraf bileşenler kendi lisanslarına tabidir: JSZip (MIT). Bkz. `web/vendor/README.md`.
+
+**Kurum içinde kullanım:** Tarayıcı sürümü sunucu gerektirmez; `web/` klasörünü kurumunuzun iç ağındaki herhangi bir web sunucusunda (IIS, nginx, Apache) yayınlamanız yeterlidir. Dosyalar kullanıcının tarayıcısında kalır. MCP sunucusu her kullanıcının kendi bilgisayarında çalışır ve ağa çıkmaz.
+
+Kurumunuzda kullanıyorsanız haber verirseniz sevinirim: kurulumda yardımcı olabilir, kurumunuza özel ihtiyaçları birlikte değerlendirebiliriz. İletişim: iletisim@ysfdurak.com
+
+---
+
+## English
+
+Kiyas compares two versions of the same report (Excel or CSV) by matching rows **on a key**, and answers "why doesn't the total match?" in one sentence: how much of the change comes from new rows, removed rows and changed values.
+
+**Live:** https://kiyas.ysfdurak.com/?lang=en
+
+- Your files never leave your computer; the comparison runs in the browser.
+- Row order does not matter: rows are matched on a key, not by position.
+- Suggests the key itself (the shortest column combination that is unique in both files), finds renamed columns, and flags duplicate keys.
+- **Total bridge:** old total + new rows ± changed rows − removed rows = new total; it always closes, and can be broken down by a column such as warehouse or category.
+- Reads real report files: skips title rows above the header, sets aside "Total" rows, understands Turkish and English number formats and Excel dates.
+- **Differences workbook** (Summary, Changed, Added, Removed); text is written as text cells, so a value starting with `=` never runs as a formula.
+- Save the comparison settings as `.json` and reuse them next month.
+- The same core runs as a local MCP server for Claude.
+
+### Licence
+
+Released under [PolyForm Shield 1.0.0](LICENSE.md). The source is available, but this is not an OSI "open source" licence.
+
+- **Free:** individuals, schools and companies may use it in their own work, change it and run it on their own computers or servers. No permission needed.
+- **Needs written permission:** selling it, rebranding it as a product, or providing a product or service that competes with it (even free of charge).
+- **No warranty:** provided as is. The English licence text is binding.
+
+**Running it inside your organisation:** the browser version needs no server; publish the `web/` folder on any internal web server (IIS, nginx, Apache). Files stay in the user's browser. The MCP server runs on each user's own computer and makes no network calls.
+
+If your organisation uses it, I would be glad to hear from you: I can help with setup and discuss your needs. Contact: contact@ysfdurak.com

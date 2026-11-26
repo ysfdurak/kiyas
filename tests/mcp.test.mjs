@@ -1,0 +1,58 @@
+// MCP protokol testi (sunucuyu gerçekten başlatır) ve farklar Excel'inin geri okunması.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, writeFile, readFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+import { sampleRows } from '../web/js/sample.js';
+import { compare } from '../web/js/core.js';
+import { makeT } from '../web/js/i18n.js';
+import { diffSheets, buildXlsx } from '../web/js/export.js';
+import { readWorkbook } from '../web/js/read.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const req = createRequire(path.join(here, '../mcp/package.json'));
+const { Client } = await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/client/index.js')).href);
+const { StdioClientTransport } = await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/client/stdio.js')).href);
+const JSZip = req('jszip');
+const csv = rows => rows.map(r => r.map(v => (v == null ? '' : /[;"\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))).join(';')).join('\r\n');
+
+test('farklar Excel\'i: sayfalar, renkli değişen hücre, formül enjeksiyonu yok, kendi okuyucumuzla geri okunur', async () => {
+  const a = [['Kod', 'Not', 'Tutar'], ['A', 'ilk', 10], ['B', 'x', 20]], b = [['Kod', 'Not', 'Tutar'], ['A', '=HYPERLINK("http://x","tıkla")', 11], ['C', '@SUM(1,2)', 5]];
+  const t = makeT('tr'), res = compare(a, b);
+  const bytes = await buildXlsx(JSZip, diffSheets(t, 'tr', res, { fileA: 'a', fileB: 'b', date: '2026-11-26' }));
+  const wb = await readWorkbook(bytes, 'f.xlsx', JSZip);
+  assert.deepEqual(wb.sheets.map(s => s.name), ['Özet', 'Değişenler', 'Eklenenler', 'Kalkanlar']);
+  assert.equal(wb.sheets[1].rows[1][0], 'A');
+  assert.ok(wb.sheets[1].rows[1].includes('=HYPERLINK("http://x","tıkla")'), 'değer metin olarak korunur');
+  const z = await JSZip.loadAsync(bytes), x = await z.file('xl/worksheets/sheet2.xml').async('string');
+  assert.ok(!/<f>/.test(x), 'hiç formül hücresi yok');
+  assert.match(x, /t="inlineStr"><is><t xml:space="preserve">=HYPERLINK/);
+  assert.match(x, / s="2"/, 'değişen hücre stili (sarı)');
+});
+
+test('MCP: kiyasla, farklari_listele, farklari_kaydet; izinli klasör ve üzerine yazma korumaları', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'kiyas-')), S = sampleRows('tr');
+  const fa = path.join(dir, 'Şubat.csv'), fb = path.join(dir, 'Mart.csv');
+  await writeFile(fa, '﻿' + csv(S.a)); await writeFile(fb, '﻿' + csv(S.b));
+  const client = new Client({ name: 'test', version: '1.0.0' });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '../mcp/server.mjs'), dir] }));
+  try {
+    assert.deepEqual((await client.listTools()).tools.map(x => x.name).sort(), ['farklari_kaydet', 'farklari_listele', 'kiyasla']);
+    const k = (await client.callTool({ name: 'kiyasla', arguments: { eski: fa, yeni: fb, boyut: 'Depo' } })).content[0].text;
+    assert.match(k, /Tutar toplamı 6\.183\.810 → 6\.793\.120/); assert.match(k, /Anahtar: Kalem No/); assert.match(k, /Tutar → Tutar \(TL\)/); assert.match(k, /Depo değerleri/);
+    const l = (await client.callTool({ name: 'farklari_listele', arguments: { eski: fa, yeni: fb, tur: 'eklenen' } })).content[0].text;
+    assert.equal(l.trim().split('\n').length, 4, 'başlık + 3 eklenen satır');
+    const hedef = path.join(dir, 'farklar.xlsx');
+    const s = (await client.callTool({ name: 'farklari_kaydet', arguments: { eski: fa, yeni: fb, hedef } })).content[0].text;
+    assert.match(s, /Kaydedildi/);
+    const wb = await readWorkbook(new Uint8Array(await readFile(hedef)), 'farklar.xlsx', JSZip);
+    assert.equal(wb.sheets[1].rows.length, 13, 'Değişenler: başlık + 12');
+    const again = await client.callTool({ name: 'farklari_kaydet', arguments: { eski: fa, yeni: fb, hedef } });
+    assert.ok(again.isError || /üzerine yazılmaz/.test(again.content[0].text));
+    const out = await client.callTool({ name: 'kiyasla', arguments: { eski: path.join(os.tmpdir(), '..', 'etc', 'hosts'), yeni: fb } });
+    assert.ok(out.isError || /dışında|not found|bulunamadı/.test(out.content[0].text));
+  } finally { await client.close(); }
+});
