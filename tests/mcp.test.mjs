@@ -33,6 +33,23 @@ test('farklar Excel\'i: sayfalar, renkli değişen hücre, formül enjeksiyonu y
   assert.match(x, / s="2"/, 'değişen hücre stili (sarı)');
 });
 
+test('farklar Excel\'i: sayılar binlik biçimli, anahtar sütun biçimsiz, ondalık korunur', async () => {
+  const a = [['Kod', 'Tutar', 'Oran'], [2024001, 1250000, 0.125], [2024002, 20, 1]], b = [['Kod', 'Tutar', 'Oran'], [2024001, 1300000, 0.25], [2024003, 7, 2]];
+  const t = makeT('tr'), res = compare(a, b);
+  const bytes = await buildXlsx(JSZip, diffSheets(t, 'tr', res, { fileA: 'a', fileB: 'b', date: '2026-11-28' }));
+  const z = await JSZip.loadAsync(bytes), st = await z.file('xl/styles.xml').async('string'), x = await z.file('xl/worksheets/sheet2.xml').async('string');
+  const xfs = [...st.match(/<cellXfs[^>]*>(.*)<\/cellXfs>/s)[1].matchAll(/<xf [^>]*numFmtId="(\d+)"/g)].map(m => +m[1]);
+  const fmt = (xml, ref) => { const m = xml.match(new RegExp(`<c r="${ref}"(?: s="(\\d+)")?`)); return xfs[+(m[1] || 0)]; };
+  assert.equal(fmt(x, 'A2'), 0, 'anahtar (kod) binlik ayraç almaz');
+  assert.equal(fmt(x, 'B2'), 3, 'tam sayı tutar #,##0');
+  assert.match(st, /numFmtId="164" formatCode="#,##0\.0###"/);
+  const added = await z.file('xl/worksheets/sheet3.xml').async('string');
+  assert.equal(fmt(added, 'A2'), 0, 'eklenenler sayfasında da anahtar biçimsiz');
+  assert.equal(fmt(added, 'B2'), 3);
+  const wb = await readWorkbook(bytes, 'f.xlsx', JSZip);
+  assert.equal(wb.sheets[1].rows[1][0], 2024001, 'biçim değeri değiştirmez, tarih sanılmaz');
+});
+
 test('MCP: kiyasla, farklari_listele, farklari_kaydet; izinli klasör ve üzerine yazma korumaları', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'kiyas-')), S = sampleRows('tr');
   const fa = path.join(dir, 'Şubat.csv'), fb = path.join(dir, 'Mart.csv');

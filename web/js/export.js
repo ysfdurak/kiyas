@@ -8,15 +8,18 @@ import { summaryText, keyText } from './i18n.js';
 
 const xesc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const colName = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
-// Stiller: 0 normal, 1 başlık, 2 değişen hücre (sarı), 3 yeni satır (yeşil), 4 kalkan satır (kırmızı), 5 kalın, 6 soluk not
+// Stiller: 0 normal, 1 başlık, 2 değişen hücre (sarı), 3 yeni satır (yeşil), 4 kalkan satır (kırmızı), 5 kalın, 6 soluk not.
+// 7-13 aynı stiller + tam sayı binlik biçimi (#,##0 → Türkçe Excel'de 1.250.000); 14-20 aynı stiller + ondalıklı (#,##0.0###).
+// Biçim yerel ayara uyar: Excel ayraçları kendi dil ayarından alır. Anahtar sütunlar (kod, yıl) biçimlenmez (raw).
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.0###"/></numFmts>
 <fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><i/><sz val="10"/><color rgb="FF526771"/><name val="Calibri"/></font></fonts>
 <fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FFDCE8EC"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF1B8"/></patternFill></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FFDDF2E3"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFBE0DA"/></patternFill></fill></fills>
 <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="5" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>
+<cellXfs count="21"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="5" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="3" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"/><xf numFmtId="3" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1" applyNumberFormat="1"/><xf numFmtId="3" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1" applyNumberFormat="1"/><xf numFmtId="3" fontId="0" fillId="5" borderId="0" xfId="0" applyFill="1" applyNumberFormat="1"/><xf numFmtId="3" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/><xf numFmtId="3" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="5" borderId="0" xfId="0" applyFill="1" applyNumberFormat="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/><xf numFmtId="164" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/></cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
 
@@ -25,7 +28,10 @@ function sheetXml(rows, widths) {
     if (c == null) return '';
     const cell = typeof c === 'object' ? c : { v: c }, ref = colName(ci) + (ri + 1), s = cell.s ? ` s="${cell.s}"` : '';
     if (cell.v == null || cell.v === '') return cell.s ? `<c r="${ref}"${s}/>` : '';
-    if (typeof cell.v === 'number' && Number.isFinite(cell.v)) return `<c r="${ref}"${s}><v>${cell.v}</v></c>`;
+    if (typeof cell.v === 'number' && Number.isFinite(cell.v)) {
+      const ns = cell.raw ? s : ` s="${(cell.s || 0) + (Number.isInteger(cell.v) ? 7 : 14)}"`;
+      return `<c r="${ref}"${ns}><v>${cell.v}</v></c>`;
+    }
     return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xesc(cell.v)}</t></is></c>`;
   }).join('')}</row>`).join('');
   const cols = widths && widths.length ? `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '';
@@ -41,7 +47,7 @@ export function diffSheets(t, lang, res, meta) {
   const keyCols = key.cols, valueCols = d.valueCols, pairs = map.pairs;
   const hdr = s => ({ v: s, s: 1 });
   const keyHead = keyCols.map(k => hdr(A.columns[pairs[k].a].name));
-  const keyVals = (T, side, r) => keyCols.map(k => val(T, pairs[k][side], r[pairs[k][side]]));
+  const keyVals = (T, side, r) => keyCols.map(k => ({ v: val(T, pairs[k][side], r[pairs[k][side]]), raw: true }));
   // Değişenler: anahtar + her değer sütunu için eski / yeni (/ fark)
   const changedHead = [...keyHead]; const numCol = c => A.columns[pairs[c].a].type === 'number';
   // Yalnız en az bir satırda değişen sütunlar (hiç değişmeyen sütun sayfayı kalabalıklaştırır)
@@ -57,7 +63,7 @@ export function diffSheets(t, lang, res, meta) {
     });
     return out;
   })];
-  const full = (T, rows, style) => [T.columns.map(c => hdr(c.name)), ...rows.map(i => T.columns.map((c, ci) => ({ v: val(T, ci, T.rows[i][ci]), s: style })))];
+  const full = (T, side, rows, style) => { const keyIdx = new Set(keyCols.map(k => pairs[k][side])); return [T.columns.map(c => hdr(c.name)), ...rows.map(i => T.columns.map((c, ci) => ({ v: val(T, ci, T.rows[i][ci]), s: style, raw: keyIdx.has(ci) })))]; };
   const summary = [[{ v: 'Kıyas', s: 5 }], [summaryText(t, lang, res)], [],
     [{ v: t('ex.k.file'), s: 5 }, `${meta.fileA} → ${meta.fileB}`], [{ v: t('ex.k.date'), s: 5 }, meta.date],
     [{ v: t('ex.k.key'), s: 5 }, keyCols.map(k => A.columns[pairs[k].a].name).join(' + ')], ['', keyText(t, res)],
@@ -77,8 +83,8 @@ export function diffSheets(t, lang, res, meta) {
   return {
     [t('ex.sheet.summary')]: { rows: summary, widths: [30, 60, 16, 16, 16] },
     [t('tab.changed')]: { rows: changedRows, widths: changedHead.map(() => 16) },
-    [t('tab.added')]: { rows: full(B, d.added, 3), widths: B.columns.map(() => 16) },
-    [t('tab.removed')]: { rows: full(A, d.removed, 4), widths: A.columns.map(() => 16) }
+    [t('tab.added')]: { rows: full(B, 'b', d.added, 3), widths: B.columns.map(() => 16) },
+    [t('tab.removed')]: { rows: full(A, 'a', d.removed, 4), widths: A.columns.map(() => 16) }
   };
 }
 
