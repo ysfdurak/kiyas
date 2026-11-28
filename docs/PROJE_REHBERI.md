@@ -51,13 +51,15 @@ dosya (xlsx/csv) ─► read.js ─► ham satırlar ──┐
 - **`mapColumns`:** Önce aynı ad; kalanlarda `0,5 × ad benzerliği + 0,5 × değer benzerliği` (metinde ortak değer oranı, sayıda toplam yakınlığı) ≥ 0,6 ise öneri.
 - **`guessKey`:** Önce tek başına benzersiz sütunlar (adı kod/no/id olan öne), yoksa en umut verici 12 sütunun ikilileri, yoksa 8'inin üçlüleri. Bulunamazsa en benzersiz sütun seçilir ve "benzersiz değil" uyarısı verilir; yinelenenler sırayla eşlenir.
 - **`bridge`:** `eklenen = Σ yeni(eklenen satırlar)`, `kalkan = Σ eski(kalkan satırlar)`, `değişen = Σ (yeni − eski)` tüm eşleşen satırlarda. Bu tanımla `eski + eklenen + değişen − kalkan = yeni` cebirsel olarak hep doğrudur.
-- **`export.js`:** OOXML parçaları elle üretilir; 7 hücre stili (başlık, sarı değişen, yeşil yeni, kırmızı kalkan…). Metin her zaman `t="inlineStr"`.
+- **`export.js`:** OOXML parçaları elle üretilir; 7 hücre stili (başlık, sarı değişen, yeşil yeni, kırmızı kalkan…) ve bunların iki sayı biçimli kopyası (7-13: `#,##0`, 14-20: `#,##0.0###`), toplam 21 stil. Metin her zaman `t="inlineStr"`.
+  - **Neden binlik biçim stilde, değerde değil?** Hücreye `1.250.000` metni yazsaydık Excel onu sayı saymaz, toplanamazdı. Değer saf sayı kalır (`<v>1250000</v>`), görünüm stilden gelir. `#,##0` içindeki virgül "binlik ayraç" demektir; gerçek işaret Excel'in dil ayarından gelir (Türkçe Excel'de nokta).
+  - **Anahtar sütunlar neden biçimsiz?** Kod ya da yıl sütunu (`2024001`, `2024`) binlik ayraçla `2.024.001` olur ve yanlış okunur. Hücre nesnesindeki `raw: true` bayrağı bunu engeller.
 
 ## 5. Testler (örneklem)
 
 | Adım | Beklenen | Gözlenen | Durum |
 |---|---|---|---|
-| `npm test` | Hepsi geçer | 13/13 | ✓ |
+| `npm test` | Hepsi geçer | 14/14 | ✓ |
 | Satır sırası karışık aynı tablo | Fark yok | Fark yok | ✓ |
 | Araya satır | Yalnız o satır eklendi | Öyle | ✓ |
 | Köprü (1000 rastgele çift, boyut dağılımı dahil) | Her zaman kapanır | Kapandı | ✓ |
@@ -66,7 +68,8 @@ dosya (xlsx/csv) ─► read.js ─► ham satırlar ──┐
 | Farklar Excel'i LibreOffice'te | Açılır; `=HYPERLINK`, `+5-3`, `@SUM` metin kalır | Öyle | ✓ |
 | 100 bin × 20 | < 5 sn, sayfa donmaz | 2,9 sn, Worker'da | ✓ |
 | Telefon 390 px, İngilizce, konsol hatası | Taşma yok, hata yok | Öyle | ✓ |
-| Windows'ta gerçek iki Excel ve Excel'de farklar dosyasını açma | Onar uyarısı yok | **[doğrulanacak]** | — |
+| Windows'ta gerçek iki Excel ve Excel'de farklar dosyasını açma | Onar uyarısı yok | Açıldı, onar uyarısı yok; sayılar binlik ayraçsızdı → 0.1.1'de düzeltildi | ✓ |
+| Binlik biçim testi (`npm test`) | Tutar `#,##0`, kod biçimsiz, geri okunur | Öyle (14/14) | ✓ |
 | Canlı adres ve güvenlik başlıkları | — | **[yayından sonra]** | — |
 
 ## 6. Kullanıcı gözüyle
@@ -113,5 +116,7 @@ dosya (xlsx/csv) ─► read.js ─► ham satırlar ──┐
 **5 dakikalık demo:** Örnekle aç → özet cümlesini oku → şelalede yeni satırların payını göster → ayarda "Tutar → Tutar (TL)" eşleşmesini göster → boyut olarak Depo seç → farklar Excel'ini indirip sarı hücreleri göster → ayarı kaydet, "gelecek ay iki dosya bırakmak yeter" de.
 
 ## 11. Değişiklik günlüğü
+
+- **28 Kasım 2026 · 0.1.1:** Farklar Excel'inde binlik ayraç (Windows Excel testindeki bulgu); anahtar sütunlar biçimsiz; yeni test.
 
 - **26 Kasım 2026 · 0.1.0:** Okuyucu, çekirdek, arayüz, farklar Excel'i, ayar kaydet/yükle, Worker, MCP (3 araç), testler; kullanıcı gözüyle ilk düzeltmeler.
