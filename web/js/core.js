@@ -100,7 +100,9 @@ function profile(vals) {
   let style = 'tr';
   if (strs.length) { const tr = ok('tr'), en = ok('en'); style = en > tr ? 'en' : 'tr'; }
   const numeric = ok(style) / n, dates = strs.filter(v => parseDate(v)).length / n;
-  const type = numeric >= 0.9 ? 'number' : dates >= 0.9 ? 'date' : 'text';
+  // Baştaki sıfırlı metin ("001", "0042") kod/sicil demektir: sayıya çevrilirse "001" ile "1" aynı anahtar olur (GH-019).
+  const leadingZero = strs.some(v => /^\s*0\d+\s*$/.test(v));
+  const type = numeric >= 0.9 && !leadingZero ? 'number' : dates >= 0.9 ? 'date' : 'text';
   const uniq = new Set(nonEmpty.map(v => normValue(v, type, style))).size;
   const integer = type === 'number' && nonEmpty.every(v => Number.isInteger(parseNumber(v, style)));
   return { type, style, blank: 1 - nonEmpty.length / (vals.length || 1), unique: uniq / n, distinct: uniq, integer };
@@ -165,7 +167,8 @@ export function guessKey(A, B, map) {
   else { ks = cands.length ? [cands[0].k] : []; const r = ks.length ? test(ks) : { a: 0, b: 0 }; unique = false; dupA = r.a; dupB = r.b; reason = ks.length ? 'notUnique' : 'none'; }
   return { cols: ks, unique, dupA, dupB, overlap: ks.length ? overlap(A, B, ks.map(k => pairs[k])) : 0, reason };
 }
-const keyOf = (T, r, idx) => idx.map(i => { const c = T.columns[i]; const v = normValue(r[i], c.type, c.style); return v == null ? '\u0000' : String(v); }).join('\u0001');
+// o.ci: "büyük/küçük harf duyarsız" seçeneği anahtara da uygulanır (Türkçe kuralla: İ→i, I→ı) (GH-019).
+const keyOf = (T, r, idx, o = {}) => idx.map(i => { const c = T.columns[i]; const v = normValue(r[i], c.type, c.style, o.ci ? { ci: true } : {}); return v == null ? '\u0000' : String(v); }).join('\u0001');
 function dupCount(T, idx) { const s = new Set(); let d = 0; T.rows.forEach(r => { const k = keyOf(T, r, idx); if (s.has(k)) d++; else s.add(k); }); return d; }
 function overlap(A, B, ps) {
   const a = new Set(A.rows.map(r => keyOf(A, r, ps.map(p => p.a)))), b = new Set(B.rows.map(r => keyOf(B, r, ps.map(p => p.b))));
@@ -181,7 +184,7 @@ function overlap(A, B, ps) {
 export function diffTables(A, B, map, opts = {}) {
   const pairs = map.pairs, key = opts.key || [], tol = opts.tol || 0;
   const kA = key.map(k => pairs[k].a), kB = key.map(k => pairs[k].b);
-  const index = (T, idx) => { const m = new Map(), occ = new Map(); T.rows.forEach((r, i) => { const base = keyOf(T, r, idx), n = (occ.get(base) || 0) + 1; occ.set(base, n); m.set(n > 1 ? base + '\u0002' + n : base, i); }); return { m, occ }; };
+  const index = (T, idx) => { const m = new Map(), occ = new Map(); T.rows.forEach((r, i) => { const base = keyOf(T, r, idx, opts), n = (occ.get(base) || 0) + 1; occ.set(base, n); m.set(n > 1 ? base + '\u0002' + n : base, i); }); return { m, occ }; };
   const IA = index(A, kA), IB = index(B, kB);
   const valueCols = pairs.map((p, k) => k).filter(k => !key.includes(k));
   const same = (x, y, ca) => {
