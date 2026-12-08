@@ -1,6 +1,6 @@
 {
   "name": "kiyas-mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "Kıyas MCP sunucusu: aynı raporun iki sürümünü (Excel/CSV) anahtara göre karşılaştırır, toplam farkını kaynaklarına böler (stdio)",
