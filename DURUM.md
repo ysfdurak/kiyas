@@ -5,8 +5,8 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 
 | Alan | Değer |
 |---|---|
-| **Sürüm** | 0.1.1 |
-| **Son doğrulama** | 2026-12-01 · GitHub proje denetim kaydı (GH-001…038) gözden geçirmesi, CI yeşil |
+| **Sürüm** | 0.1.2 |
+| **Son doğrulama** | 2026-12-08 · ortak ajan (gezgin, telefon, erişilebilirlik, dosya: boş/bozuk/sıkıştırma bombası/Latin-5/25 MB) 0 bulgu; MCP bağlantısı başlıkta; 20 test · önceki: 2026-12-01 · GitHub proje denetim kaydı (GH-001…038) gözden geçirmesi, CI yeşil |
 | **Test** | `npm test` (sınır durumlar dahil) |
 | **Demo** | https://kiyas.ysfdurak.com/ |
 | **Yayın** | Cloudflare Workers (statik varlık, `cf-derleme.yml`) |

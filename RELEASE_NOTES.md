@@ -1,5 +1,12 @@
 # Sürüm notları
 
+## 0.1.2 · 8 Aralık 2026 (ortak arayüz)
+
+- **Claude ile kullan (MCP).** MCP sunucusu vardı ama başlıkta bağlantısı yoktu; artık kardeş araçlarla aynı yerde.
+- **Kaynak kod.** Depo bağlantısı bütün portföyde aynı adla (ysfdurak.com `docs/ORTAK_ARAYUZ.md`).
+- **Klavye.** Telefonda yana kayan köprü grafiği klavyeyle odaklanıp kaydırılabiliyor (axe: scrollable-region-focusable).
+- **Dokunma alanı.** Başlık bağlantıları telefonda 44 px.
+
 ## Yayınlanmamış · Aralık 2026
 
 - **Düzeltme (denetim GH-019):** Baştaki sıfırlı kodlar ("001", "0042") artık metin sayılır; önceden sayıya çevrildiği için "001" ile "1" aynı anahtar oluyor ve iki farklı sicil birbirine eşleniyordu.

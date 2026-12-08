@@ -324,3 +324,7 @@ body.busy .result, body.busy .rows { opacity: .55; transition: opacity .2s }
   .pill { grid-column: 2; justify-self: start }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important } }
+
+/* Ortak arayüz: başlık bağlantıları telefonda rahat dokunulsun (ysfdurak.com docs/ORTAK_ARAYUZ.md; ajan telefon personası 32 px altını bulgu sayar) */
+.bar a, .bar button { display: inline-flex; align-items: center; min-height: 32px }
+@media (pointer: coarse) { .bar a, .bar button { min-height: 44px } }
