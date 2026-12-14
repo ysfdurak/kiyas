@@ -1,5 +1,25 @@
 # Kıyas
 
+**Why doesn't the total match?** Compare two versions of the same Excel or CSV report, matched on a key instead of row position, and get one sentence that explains the difference: how much comes from new rows, removed rows and changed values. Runs in your browser; files never leave your computer.
+
+[![Live demo](https://img.shields.io/badge/live%20demo-try%20it-0f766e)](https://kiyas.ysfdurak.com/?lang=en)
+[![MCP server](https://img.shields.io/badge/MCP-server-6b46c1)](docs/MCP.md)
+[![Tests](https://github.com/ysfdurak/kiyas/actions/workflows/test.yml/badge.svg)](https://github.com/ysfdurak/kiyas/actions/workflows/test.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
+![Kıyas: two monthly cost reports compared, total bridge and changed rows](docs/media/demo.webp)
+
+| Total bridge: where the change comes from | Every changed value, old → new |
+|---|---|
+| ![Summary and total bridge](docs/media/summary.webp) | ![Changed rows](docs/media/changes.webp) |
+
+**Key suggestion** · renamed columns · title and "Total" rows handled · Turkish and English number formats · differences workbook · reusable settings · MCP
+
+**→ [Full description in English](#english)** · Türkçe açıklama aşağıda.
+
+---
+
+
 Aynı raporun iki sürümünü (Excel ya da CSV) satırları **anahtara göre** eşleştirerek karşılaştırır ve "toplam neden tutmuyor?" sorusunu tek cümleyle cevaplar: farkın ne kadarı yeni satırlardan, ne kadarı kalkan satırlardan, ne kadarı değişen değerlerden geliyor.
 
 **Canlı:** https://kiyas.ysfdurak.com · [English](#english)
