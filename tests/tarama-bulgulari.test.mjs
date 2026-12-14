@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { compare, toTable, parseNumber, missingNames, numSame } from '../web/js/core.js';
+import { compare, toTable, parseNumber, missingNames, numSame, unlikePair, settingsOf } from '../web/js/core.js';
 import { readWorkbook } from '../web/js/read.js';
 import { makeT, summaryText, keyText, resultNotes, noteText, digitsFor, fmt } from '../web/js/i18n.js';
 import { diffSheets, buildXlsx } from '../web/js/export.js';
@@ -138,6 +138,43 @@ test('K14 yalnız baştaki sıfırla ayrılan anahtarlar uyarılır (davranış 
   const n = resultNotes(tr, r).find(x => x.code === 'zeroKeys');
   assert.ok(n); assert.equal(n.args.n, 2); assert.match(n.args.ex, /00123 ↔ 123/);
   assert.equal(r.diff.added.length, 2, '"001" ≠ "1" kuralı (GH-019) korunur');
+});
+
+test('K14 "baştaki sıfırları yok say" ayarı (varsayılan kapalı): açıkken "00123" ile 123 aynı anahtar', async () => {
+  const a = [['Kod', 'Tutar'], ['00123', 10], ['00124', 20], ['A001', 5]], b = [['Kod', 'Tutar'], [123, 10], [124, 25], ['A1', 5]];
+  const off = compare(a, b);
+  assert.equal(off.opts.zeros, false); assert.equal(off.diff.added.length, 3, 'varsayılan: GH-019 kuralı ("001" ≠ "1")');
+  assert.equal(resultNotes(tr, off).find(n => n.code === 'zeroKeys').action, 'zerosOn', 'uyarı kartında "Bu ayarı aç" düğmesi');
+  const on = compare(a, b, { zeros: true });
+  assert.equal(on.diff.changed.length, 1, '00124 ↔ 124 tutarı değişti'); assert.equal(on.diff.unchanged.length, 1);
+  assert.deepEqual([on.diff.added.length, on.diff.removed.length], [1, 1], 'yalnız rakamdan oluşan değer: "A001" ile "A1" ayrı kalır');
+  assert.deepEqual(notes(on).filter(c => c === 'zeroKeys' || c === 'zerosOn'), ['zerosOn'], 'açıkken uyarı değil bilgi notu');
+  assert.equal(settingsOf(on, { zeros: true }).zeros, true, '.kiyas.json ayarı taşır');
+  // Aynı dosyada "001" ve "1" varsa ayar açıkken yinelenen anahtar olarak görünür (sessizce birleşmez)
+  assert.equal(compare([['Kod', 'T'], ['001', 1], ['1', 2]], [['Kod', 'T'], ['001', 1], ['1', 2]], { zeros: true }).diff.dupKeys, true);
+  const sum = sh => diffSheets(tr, 'tr', sh, { fileA: 'a', fileB: 'b', date: 'x' })['Özet'].rows.find(r => r[0] && r[0].v === 'Anahtarda baştaki sıfır');
+  assert.equal(sum(on)[1], 'yok sayıldı', 'Excel Özet ayarı gösterir'); assert.equal(sum(off)[1], 'dikkate alındı');
+});
+
+test('K19 elle eşlemede toplamları 10 kattan fazla ayrılan sütun uyarılır, eşleşme engellenmez', () => {
+  const S = sampleRows('tr'), r = compare(S.a, S.b);
+  const col = (T, n) => T.columns.findIndex(c => c.name === n);
+  const off = unlikePair(r.A, r.B, col(r.A, 'Tutar'), col(r.B, 'Adet'));
+  assert.ok(off && Math.abs(off.a) / Math.abs(off.b) > 10, 'Tutar ↔ Adet');
+  assert.equal(unlikePair(r.A, r.B, col(r.A, 'Tutar'), col(r.B, 'Tutar (TL)')), null, 'Tutar ↔ Tutar (TL) benzer');
+  assert.equal(unlikePair(r.A, r.B, col(r.A, 'Depo'), col(r.B, 'Depo')), null, 'metin sütununda uyarı yok');
+  assert.match(tr('set.unlike', { a: 'Tutar', b: 'Adet', sa: '1', sb: '2' }), /pek benzemiyor/);
+  const m = compare(S.a, S.b, { pairs: [['Kalem No', 'Kalem No'], ['Tutar', 'Adet']], key: ['Kalem No'], source: 'manual' });
+  assert.ok(m.map.pairs.some(p => r.A.columns[p.a].name === 'Tutar' && r.B.columns[p.b].name === 'Adet'), 'eşleşme yapılır');
+});
+
+test('K63 Excel veri sayfalarında otomatik filtre var, Özet\'te yok', async () => {
+  const r = compare([['Kod', 'Tutar'], ['A', 1], ['B', 2]], [['Kod', 'Tutar'], ['A', 3], ['C', 2]]);
+  const z = await JSZip.loadAsync(await buildXlsx(JSZip, diffSheets(tr, 'tr', r, { fileA: 'a', fileB: 'b', date: 'x' })));
+  const x = async i => z.file(`xl/worksheets/sheet${i}.xml`).async('string');
+  assert.doesNotMatch(await x(1), /autoFilter/);
+  assert.match(await x(2), /<\/sheetData><autoFilter ref="A1:[A-Z]+2"\/>/);
+  assert.match(await x(3), /<autoFilter ref="A1:B2"\/>/);
 });
 
 test('K15 bu dosyalarda olmayan sütunlu ayar reddedilir', () => {

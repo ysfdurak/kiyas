@@ -26,6 +26,7 @@ Sorun: "Toplam neden geçen haftaki rapordan farklı?" sorusu her ay elle cevapl
 | Kendi xlsx okuyucumuz | npm'deki SheetJS (0.18.5) bilinen açıklar taşıyor, düzeltilmiş sürüm npm'de yok; yalnız değer okumak için ~200 satır yetiyor | SheetJS, ExcelJS |
 | Kendi xlsx yazıcımız, metin hücresi | Renkli hücre için SheetJS CE yetmiyor, ExcelJS ağır. Metinleri inlineStr yazmak formül enjeksiyonunu kökten engelliyor | Dış kütüphane |
 | Karşılaştırma Web Worker'da | 100 bin × 20 hücrede 2,9 sn; ana iş parçacığında sayfa donardı | Ana iş parçacığı |
+| Baştaki sıfırlı anahtar varsayılan olarak ayrı ("001" ≠ "1", denetim GH-019); **ayar eklendi (14 Ara 2026):** "Anahtarda baştaki sıfırları yok say", varsayılan kapalı, uyarı kartından tek tıkla açılır | Sicil ve ürün kodlarında "001" ile "1" iki ayrı kayıt olabilir; ERP dökümlerinde ise aynı kalemin kodu sıfırını kaybedebilir. Varsayılan güvenli taraf, ihtiyaç olunca bir tık | Her zaman eşleştirmek (sicil karışır), yalnız uyarı (kaynak dosyayı düzeltmek gerekir) |
 | Eski .xls okunmaz | Ayrı bir ikili biçim (BIFF); "xlsx olarak kaydet" uyarısı yeterli | BIFF okuyucu |
 
 ## 3. Mimari ve veri akışı

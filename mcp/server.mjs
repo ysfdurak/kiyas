@@ -30,10 +30,10 @@ async function checkTarget(p) {
 const text = s => ({ content: [{ type: 'text', text: s }] });
 const LANG = z.enum(['tr', 'en']).optional().describe('Yanıt dili / answer language (tr varsayılan)');
 
-async function run({ eski, yeni, sayfa_eski, sayfa_yeni, anahtar, olcu, boyut, tolerans, buyuk_kucuk_harf_yok }) {
+async function run({ eski, yeni, sayfa_eski, sayfa_yeni, anahtar, olcu, boyut, tolerans, buyuk_kucuk_harf_yok, bastaki_sifir_yok }) {
   const fa = await readFile(await checkPath(eski)), fb = await readFile(await checkPath(yeni));
   const sa = pickSheet(fa, sayfa_eski), sb = pickSheet(fb, sayfa_yeni || sa.name);
-  const settings = { tol: tolerans || 0, ci: !!buyuk_kucuk_harf_yok, measure: olcu || undefined, dim: boyut || undefined };
+  const settings = { tol: tolerans || 0, ci: !!buyuk_kucuk_harf_yok, zeros: !!bastaki_sifir_yok, measure: olcu || undefined, dim: boyut || undefined };
   let res = compare(sa.rows, sb.rows, settings);
   if (anahtar && anahtar.length) res = compare(sa.rows, sb.rows, { ...settings, pairs: res.map.pairs.map(p => [res.A.columns[p.a].name, res.B.columns[p.b].name]), key: anahtar });
   return { res, fa, fb, sa, sb };
@@ -52,7 +52,7 @@ server.registerTool('kiyasla', {
     anahtar: z.array(z.string()).optional().describe('Satırları eşleştiren sütun adları (eski sürümdeki adlarla); boşsa önerilir'),
     olcu: z.string().optional().describe('Toplamı izlenecek sayısal sütun; boşsa tutar/maliyet ya da miktar sütunu seçilir'),
     boyut: z.string().optional().describe('Farkı dağıtmak için sütun (ör. Depo, Kategori)'),
-    tolerans: z.number().min(0).optional().describe('Bu kadarlık sayısal fark yok sayılır'), buyuk_kucuk_harf_yok: z.boolean().optional(), dil: LANG
+    tolerans: z.number().min(0).optional().describe('Bu kadarlık sayısal fark yok sayılır'), buyuk_kucuk_harf_yok: z.boolean().optional(), bastaki_sifir_yok: z.boolean().optional().describe('Anahtarda baştaki sıfırları yok say ("00123" = 123); varsayılan kapalı, "001" ile "1" ayrı kayıt olabilir'), dil: LANG
   }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async args => {
@@ -77,7 +77,7 @@ server.registerTool('kiyasla', {
 server.registerTool('farklari_listele', {
   title: 'Farkları listele',
   description: 'Eklenen, kalkan ya da değişen satırları listeler (en çok 200). Değişenlerde her hücre eski → yeni ve sayısal fark.',
-  inputSchema: z.object({ eski: z.string(), yeni: z.string(), tur: z.enum(['degisen', 'eklenen', 'kalkan']).describe('Hangi satırlar'), sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional(), anahtar: z.array(z.string()).optional(), tolerans: z.number().min(0).optional(), dil: LANG }),
+  inputSchema: z.object({ eski: z.string(), yeni: z.string(), tur: z.enum(['degisen', 'eklenen', 'kalkan']).describe('Hangi satırlar'), sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional(), anahtar: z.array(z.string()).optional(), tolerans: z.number().min(0).optional(), bastaki_sifir_yok: z.boolean().optional().describe('Anahtarda baştaki sıfırları yok say ("00123" = 123); varsayılan kapalı, "001" ile "1" ayrı kayıt olabilir'), dil: LANG }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async args => {
   const lang = args.dil || 'tr', t = makeT(lang), { res } = await run(args), { A, B, map, diff: d } = res, P = map.pairs, kc = res.key.cols;
@@ -99,7 +99,7 @@ server.registerTool('farklari_listele', {
 server.registerTool('farklari_kaydet', {
   title: 'Farkları Excel olarak kaydet',
   description: 'Farkları yeni bir .xlsx dosyasına yazar (Özet, Değişenler, Eklenenler, Kalkanlar; değişen hücreler renkli). Var olan dosyanın üzerine yazmaz; yalnız izinli klasöre yazar.',
-  inputSchema: z.object({ eski: z.string(), yeni: z.string(), hedef: z.string().describe('Yazılacak yeni .xlsx yolu'), sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional(), anahtar: z.array(z.string()).optional(), olcu: z.string().optional(), boyut: z.string().optional(), tolerans: z.number().min(0).optional(), dil: LANG }),
+  inputSchema: z.object({ eski: z.string(), yeni: z.string(), hedef: z.string().describe('Yazılacak yeni .xlsx yolu'), sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional(), anahtar: z.array(z.string()).optional(), olcu: z.string().optional(), boyut: z.string().optional(), tolerans: z.number().min(0).optional(), bastaki_sifir_yok: z.boolean().optional().describe('Anahtarda baştaki sıfırları yok say ("00123" = 123); varsayılan kapalı, "001" ile "1" ayrı kayıt olabilir'), dil: LANG }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 }, async args => {
   if (!/\.xlsx$/i.test(args.hedef)) return text('Yalnız .xlsx dosyasına yazılır / only .xlsx files.');

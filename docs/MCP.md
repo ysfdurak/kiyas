@@ -41,7 +41,7 @@ npm test        # isteğe bağlı
 | `farklari_listele` | Değişen (eski → yeni, fark), eklenen ya da kalkan satırlar (en çok 200) | Hayır |
 | `farklari_kaydet` | Farklar Excel'i (Özet, Değişenler, Eklenenler, Kalkanlar) | Yalnızca yeni `.xlsx` |
 
-Ortak seçenekler: `sayfa_eski`, `sayfa_yeni`, `anahtar` (sütun adları), `olcu`, `boyut`, `tolerans`, `dil` (`tr`/`en`).
+Ortak seçenekler: `sayfa_eski`, `sayfa_yeni`, `anahtar` (sütun adları), `olcu`, `boyut`, `tolerans`, `bastaki_sifir_yok` (anahtarda "00123" = 123; varsayılan kapalı), `dil` (`tr`/`en`).
 
 ## Örnek sorular
 

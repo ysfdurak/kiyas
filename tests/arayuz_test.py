@@ -143,6 +143,15 @@ def main():
         kontrol('K38 değişenlerde açıklayıcı sütunlar', 'depo' in ' '.join(bas), bas)
         ws = page.eval_on_selector('.difftable td.key', 'e => getComputedStyle(e).whiteSpace')
         kontrol('K25 anahtar hücresi bölünmez', ws == 'nowrap', ws)
+        kontrol('K70 örnek dosya adında "örnek" etiketi', metin(page, '#fileA .tag') == 'örnek', metin(page, '#fileA'))
+        kontrol('K68 tablo başlıkları scope="col"', page.eval_on_selector_all('.difftable th', 'l => l.every(x => x.scope === "col")') and page.query_selector('.difftable caption') is not None)
+        page.focus('#tabs [aria-selected=true]'); once = page.eval_on_selector('#tabs [aria-selected=true]', 'e => e.dataset.tab'); page.keyboard.press('ArrowRight')
+        sonra = page.evaluate('document.activeElement.dataset.tab + "|" + document.activeElement.getAttribute("aria-selected") + "|" + document.querySelector("#table").getAttribute("aria-labelledby")')
+        kontrol('K65 sekmelerde ok tuşu bir sonraki sekmeyi seçer, panel ona bağlı', sonra.split('|')[1] == 'true' and sonra.split('|')[0] != once and sonra.split('|')[2] == 'tab-' + sonra.split('|')[0], sonra)
+        page.keyboard.press('ArrowLeft')
+        ayar_ac(page); page.focus('#setTol'); page.keyboard.press('Escape')
+        kontrol('K48 Escape ayar panelini kapatır', not page.evaluate("document.querySelector('#settings').open"))
+        ayar_ac(page)
 
         print('K07 K21 tolerans')
         page.fill('#setTol', '5000'); page.press('#setTol', 'Tab'); bekle(page)
@@ -172,9 +181,11 @@ def main():
         ayar_ac(page); page.click('#resetSettings'); bekle(page); ayar_ac(page)
         kontrol('K16 sıfırlayınca anahtar kutuları ve anahtar geri gelir', page.eval_on_selector_all('input[data-key]', 'l => l.length') > 0 and 'Kalem No' in metin(page, '#keyline'), metin(page, '#keyline'))
         sel = page.query_selector_all('select[data-map]')
-        tutar = next(i for i, s in enumerate(sel) if 'Tutar' in page.eval_on_selector(f'select[data-map="{i}"]', 'e => e.closest("tr").innerText'))
+        # Satırın ikinci hücresi (eski sürümdeki sütun adı) tam "Tutar" olmalı: satır metninde seçeneklerin adları da var
+        tutar = next(i for i, s in enumerate(sel) if s.evaluate('e => e.closest("tr").cells[1].innerText.trim()') == 'Tutar')
         page.select_option(f'select[data-map="{tutar}"]', label='Adet'); bekle(page)
         kontrol('K19 başka sütunun eşleşmesi kalkınca söylenir', 'eşleşmesiz kaldı' in metin(page, '#setMsg'), metin(page, '#setMsg'))
+        kontrol('K19 toplamları 10 kattan fazla ayrılan sütun uyarılır (engellemez)', 'pek benzemiyor' in metin(page, '#setMsg') and 'Adet' in page.eval_on_selector(f'select[data-map="{tutar}"]', 'e => e.selectedOptions[0].text'), metin(page, '#setMsg'))
 
         print('K39 K40 K44 arama ve sekme')
         page = yeni(); page.goto(url); bekle(page)
@@ -211,6 +222,25 @@ def main():
         yukle(page, p('kod_a.csv'), p('kod_b.csv'))
         kontrol('K14 baştaki sıfır uyarısı', 'Baştaki sıfır' in metin(page, '#notices'), metin(page, '#notices'))
         kontrol('K44 boş "Değişenler" yerine dolu sekme açılır', page.eval_on_selector('#tabs [aria-selected=true]', 'e => e.dataset.tab') != 'changed')
+        kontrol('K14 uyarı kartında "Bu ayarı aç" düğmesi', page.query_selector('#notices #zerosOn') is not None, metin(page, '#notices'))
+        ayar_ac(page)
+        kontrol('K14 ayar varsayılan kapalı (GH-019)', not page.is_checked('#setZeros'))
+        page.click('#zerosOn'); bekle(page)
+        kontrol('K14 düğmeyle açılınca anahtarlar eşlenir, bilgi notu görünür', 'İki sürüm aynı' in metin(page, '#summary') and 'yok sayıldı' in metin(page, '#notices') and page.query_selector('#zerosOn') is None, metin(page, '#summary') + ' / ' + metin(page, '#notices'))
+        ayar_ac(page)
+        kontrol('K14 ayar panelinde kutu işaretli', page.is_checked('#setZeros'))
+        with page.expect_download() as dl:
+            page.click('#saveSettings')
+        with open(dl.value.path(), encoding='utf-8') as f:
+            kaydedilen = json.load(f)
+        kontrol('K14 ayar .kiyas.json\'a yazılır', kaydedilen.get('zeros') is True, kaydedilen)
+        with page.expect_download() as dl:
+            page.click('#export')
+        with zipfile.ZipFile(dl.value.path()) as z:
+            ozet_xml = z.read('xl/worksheets/sheet1.xml').decode('utf-8')
+        kontrol('K14 Excel Özet\'te ayar görünür', 'Anahtarda baştaki sıfır' in ozet_xml and 'yok sayıldı' in ozet_xml)
+        ayar_ac(page); page.uncheck('#setZeros'); bekle(page)
+        kontrol('K14 ayar kapatılınca uyarı geri gelir', page.query_selector('#notices #zerosOn') is not None, metin(page, '#notices'))
 
         page = yeni(); page.goto(url); bekle(page)
         yukle(page, p('neg_a.xlsx'), p('neg_b.xlsx'))
@@ -233,6 +263,19 @@ def main():
         yukle(page, p('fiyat_a.xlsx'), p('fiyat_b.xlsx'))
         kontrol('K13 para birimli metinde fark yazılır', '+100' in metin(page, '.difftable tbody'), metin(page, '.difftable tbody'))
         kontrol('K13 K59 köprü yoksa nedeni yazılır (özet tekrarlanmaz)', 'Fiyat' in metin(page, '#bridge') and 'birim fiyat' in metin(page, '#bridge'), metin(page, '#bridge'))
+
+        print('Telefon (390 px)')
+        page = br.new_context(locale='tr-TR', viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True).new_page(); page.goto(url); bekle(page)
+        page.click('#tabs [data-tab=changed]'); page.wait_for_timeout(100)
+        ctx = page.eval_on_selector_all('.difftable th.ctx', 'l => l.filter(x => getComputedStyle(x).display !== "none").map(x => x.innerText)')
+        kontrol('K38 telefonda yalnız ilk açıklayıcı sütun görünür', len(ctx) == 1 and ctx[0].lower() == 'depo', ctx)
+        # Sayfa, tablo kutusu ve değişen hücrelerin içeriği (flex satırı hücreden taşabilir) ekran içinde kalmalı
+        tasma = page.evaluate('''(() => { const w = document.querySelector(".rows .tablewrap"), r = w.getBoundingClientRect().right;
+          return [document.documentElement.scrollWidth, innerWidth, w.scrollWidth - w.clientWidth, Math.max(0, ...[...document.querySelectorAll(".difftable .chg, .difftable .delta")].map(e => e.getBoundingClientRect().right - r))]; })()''')
+        kontrol('K38 telefonda yatay taşma yok (sayfa ve Değişenler tablosu)', tasma[0] <= tasma[1] and tasma[2] <= 1 and tasma[3] <= 1, tasma)
+        ayar_ac(page)
+        kirp = page.evaluate('[...document.querySelectorAll(".maptable td:last-child")].some(td => td.scrollWidth > td.clientWidth + 1) || (w => w.scrollWidth > w.clientWidth + 1)(document.querySelector("#settingsBody .tablewrap"))')
+        kontrol('K26 telefonda ayar tablosunun durum sütunu kırpılmaz', not kirp)
 
         print('İngilizce')
         page = br.new_context(locale='en-US', viewport={'width': 1366, 'height': 900}).new_page(); page.goto(url); bekle(page)

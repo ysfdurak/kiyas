@@ -23,6 +23,14 @@
 - **Baştaki sıfır uyarısı:** yalnız baştaki sıfırla ayrılan eklenen/kalkan anahtar çiftleri ("00123 ↔ 123") not olarak gösterilir (eşleştirme kuralı değişmedi, GH-019).
 - Küçükler: TR yüzde "%77", İngilizce tekil ("1 row"), çiplerde binlik ayraç, eşleştirme seçimlerinin erişilebilir adı, 20 px onay kutuları, ilk dolu sekmenin açılması.
 
+Kullanıcı kararları (14 Aralık 2026):
+
+- **Baştaki sıfır ayarı (K14).** "Anahtarda baştaki sıfırları yok say" ayarı; varsayılan kapalı, böylece "001" ≠ "1" kuralı (GH-019) korunur. "Baştaki sıfır" uyarı kartında "Bu ayarı aç" düğmesi; açıkken yalnız rakamdan oluşan anahtar değerlerinin baştaki sıfırları atılır ("A001" değişmez), bilgi notu çıkar, aynı dosyada "001" ve "1" varsa yinelenen anahtar olarak uyarılır. Ayar `.kiyas.json`'a yazılır, Excel Özet'te görünür; MCP'de `bastaki_sifir_yok`.
+- **Benzemeyen elle eşleme (K19).** Elle eşlenen iki sayısal sütunun toplamları 10 kattan fazla ayrılıyorsa ("Tutar" ↔ "Adet") uyarı; eşleşme yine yapılır.
+- **Telefonda bağlam (K38).** 640 px altında Değişenler tablosunda ilk açıklayıcı sütun (ör. Depo) görünür, diğerleri Excel'de; 390 px'te yatay taşma yok.
+- K07 (tolerans altı tutar köprüde ayrı adım) ve K22 (etiketli kırık eksen) olduğu gibi kaldı.
+- Görünüm: ayar tablosunun durum sütunu telefonda kırpılmaz (K26); "önce/sonra" yerine "ör. geçen ay / ör. bu ay" (K53); örnek dosya adında "örnek" etiketi (K70); tablo başlığı ve `scope` (K68); eski/yeni değer ekran okuyucuya metinle (K49); sekmelerde ok tuşları ve sekme paneli (K65); Escape ayar panelini kapatır (K48); sıfır köprü adımında "0 satır" (K71); farklar Excel'inin veri sayfalarında otomatik filtre (K63).
+
 - **Düzeltme (denetim GH-019):** Baştaki sıfırlı kodlar ("001", "0042") artık metin sayılır; önceden sayıya çevrildiği için "001" ile "1" aynı anahtar oluyor ve iki farklı sicil birbirine eşleniyordu.
 - **Düzeltme:** "Büyük/küçük harf duyarsız" seçeneği anahtar sütununa da uygulanır, Türkçe kuralla (İSTANBUL = istanbul, IĞDIR = ığdır). Önceden yalnız değer sütunlarında geçerliydi.
 - Sınır durumu testleri: boş anahtar, boşluk, yinelenen anahtar raporu, 50.000 satırlık dosya 10 saniye bütçesi (`tests/sinir-durumlari.test.mjs`).

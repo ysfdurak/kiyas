@@ -23,7 +23,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
 
-function sheetXml(rows, widths) {
+function sheetXml(rows, widths, filter) {
   const body = rows.map((r, ri) => `<row r="${ri + 1}">${r.map((c, ci) => {
     if (c == null) return '';
     const cell = typeof c === 'object' ? c : { v: c }, ref = colName(ci) + (ri + 1), s = cell.s ? ` s="${cell.s}"` : '';
@@ -35,7 +35,9 @@ function sheetXml(rows, widths) {
     return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xesc(cell.v)}</t></is></c>`;
   }).join('')}</row>`).join('');
   const cols = widths && widths.length ? `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '';
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols}<sheetData>${body}</sheetData></worksheet>`;
+  // Otomatik filtre (K63): başlık satırında süzme okları; OOXML sırasında sheetData'dan sonra gelir
+  const width = rows.length ? rows[0].length : 0, af = filter && rows.length > 1 && width ? `<autoFilter ref="A1:${colName(width - 1)}${rows.length}"/>` : '';
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols}<sheetData>${body}</sheetData>${af}</worksheet>`;
 }
 
 /** Hücre değeri: sayısal sütunda sayı olarak, aksi hâlde metin. */
@@ -82,7 +84,7 @@ export function diffSheets(t, lang, res, meta) {
     [{ v: t('ex.k.key'), s: 5 }, keyCols.map(k => A.columns[pairs[k].a].name).join(' + ')], ['', keyText(t, res)],
     [{ v: t('ex.k.rows'), s: 5 }, A.rows.length, B.rows.length],
     // Kullanılan ayar: aynı dosyalarla aynı sonucu yeniden üretmek ve sayıları denetlemek için
-    [{ v: t('ex.k.tol'), s: 5 }, (res.opts && res.opts.tol) || 0], [{ v: t('ex.k.ci'), s: 5 }, t(res.opts && res.opts.ci ? 'ex.ci.on' : 'ex.ci.off')],
+    [{ v: t('ex.k.tol'), s: 5 }, (res.opts && res.opts.tol) || 0], [{ v: t('ex.k.ci'), s: 5 }, t(res.opts && res.opts.ci ? 'ex.ci.on' : 'ex.ci.off')], [{ v: t('ex.k.zeros'), s: 5 }, t(res.opts && res.opts.zeros ? 'ex.ci.on' : 'ex.ci.off')],
     ...(colsText(t, res) ? [[{ v: t('ex.k.cols'), s: 5 }, colsText(t, res)]] : []),
     ...resultNotes(t, res).filter(n => n.level === 'err' || n.code === 'totals' || n.code === 'zeroKeys').map(n => { const x = noteText(t, n.code, n.args); return [{ v: x.title, s: 5 }, x.text]; }),
     [{ v: t('chip.changed'), s: 5 }, d.changed.length], [{ v: t('chip.added'), s: 5 }, d.added.length], [{ v: t('chip.removed'), s: 5 }, d.removed.length], [{ v: t('chip.same'), s: 5 }, d.unchanged.length], []];
@@ -99,9 +101,9 @@ export function diffSheets(t, lang, res, meta) {
   summary.push([{ v: t('ex.note'), s: 6 }]);
   return {
     [t('ex.sheet.summary')]: { rows: summary, widths: [30, 60, 16, 16, 16] },
-    [t('tab.changed')]: { rows: changedRows, widths: changedHead.map(() => 16) },
-    [t('tab.added')]: { rows: full(B, 'b', d.added, 3), widths: B.columns.map(() => 16) },
-    [t('tab.removed')]: { rows: full(A, 'a', d.removed, 4), widths: A.columns.map(() => 16) }
+    [t('tab.changed')]: { rows: changedRows, widths: changedHead.map(() => 16), filter: true },
+    [t('tab.added')]: { rows: full(B, 'b', d.added, 3), widths: B.columns.map(() => 16), filter: true },
+    [t('tab.removed')]: { rows: full(A, 'a', d.removed, 4), widths: A.columns.map(() => 16), filter: true }
   };
 }
 
@@ -114,6 +116,6 @@ export async function buildXlsx(JSZip, sheets) {
   z.file('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${names.map((n, i) => `<sheet name="${xesc(safe(n))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`);
   z.file('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${names.map((n, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${names.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
   z.file('xl/styles.xml', STYLES);
-  names.forEach((n, i) => z.file(`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sheets[n].rows, sheets[n].widths)));
+  names.forEach((n, i) => z.file(`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sheets[n].rows, sheets[n].widths, sheets[n].filter)));
   return z.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }

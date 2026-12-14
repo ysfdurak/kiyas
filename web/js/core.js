@@ -175,6 +175,20 @@ export function mapColumns(A, B) {
   return { pairs, removed: A.columns.map((c, i) => i).filter(i => !usedA.has(i)), added: B.columns.map((c, j) => j).filter(j => !usedB.has(j)) };
 }
 
+/**
+ * Elle eşlenen iki sayısal sütunun değer toplamları birbirinden 10 kattan fazla mı ayrılıyor? ("Tutar" ↔ "Adet")
+ * Dönüş: { a, b } toplamlar ya da null (benzer, sayısal değil ya da ikisi de 0). Uyarı içindir, eşleşmeyi engellemez.
+ */
+export const UNLIKE_RATIO = 10;
+export function unlikePair(A, B, i, j) {
+  const ca = A.columns[i], cb = B.columns[j];
+  if (!ca || !cb || ca.type !== 'number' || cb.type !== 'number') return null;
+  const sa = A.rows.reduce((s, r) => s + (parseNumber(r[i], ca.style) || 0), 0), sb = B.rows.reduce((s, r) => s + (parseNumber(r[j], cb.style) || 0), 0);
+  const x = Math.abs(sa), y = Math.abs(sb), lo = Math.min(x, y), hi = Math.max(x, y);
+  if (!hi) return null;
+  return !lo || hi / lo > UNLIKE_RATIO ? { a: sa, b: sb } : null;
+}
+
 /* ---------------------------------------------------------------- Anahtar */
 
 const KEY_NAME = /(^|[\s_-])(kod|kodu|no|numara|numarası|id|key|sku|barkod|code|number|nr)($|[\s_-])/i;
@@ -202,7 +216,10 @@ export function guessKey(A, B, map) {
   return { cols: ks, unique, dupA, dupB, overlap: ks.length ? overlap(A, B, ks.map(k => pairs[k])) : 0, reason };
 }
 // o.ci: "büyük/küçük harf duyarsız" seçeneği anahtara da uygulanır (Türkçe kuralla: İ→i, I→ı) (GH-019).
-const keyOf = (T, r, idx, o = {}) => idx.map(i => { const c = T.columns[i]; const v = normValue(r[i], c.type, c.style, o.ci ? { ci: true } : {}); return v == null ? '\u0000' : String(v); }).join('\u0001');
+// o.zeros: "anahtarda baştaki sıfırları yok say" ayarı (varsayılan kapalı; GH-019: "001" ile "1" iki ayrı sicil olabilir).
+// Açıkken yalnız rakamdan oluşan anahtar değerinde baştaki sıfırlar atılır: "00123" ile 123 aynı anahtar olur, "A001" değişmez.
+const dropZeros = s => (/^\d+$/.test(s) ? s.replace(/^0+(?=\d)/, '') : s);
+const keyOf = (T, r, idx, o = {}) => idx.map(i => { const c = T.columns[i]; const v = normValue(r[i], c.type, c.style, o.ci ? { ci: true } : {}); return v == null ? '\u0000' : o.zeros ? dropZeros(String(v)) : String(v); }).join('\u0001');
 function dupCount(T, idx) { const s = new Set(); let d = 0; T.rows.forEach(r => { const k = keyOf(T, r, idx); if (s.has(k)) d++; else s.add(k); }); return d; }
 function overlap(A, B, ps) {
   const a = new Set(A.rows.map(r => keyOf(A, r, ps.map(p => p.a)))), b = new Set(B.rows.map(r => keyOf(B, r, ps.map(p => p.b))));
@@ -212,7 +229,7 @@ function overlap(A, B, ps) {
 /* ---------------------------------------------------------------- Fark */
 
 /**
- * Satır farkı. opts: { key: [eşleşme indisi], tol: sayısal tolerans (mutlak), ci: büyük/küçük harf yok say, trim }
+ * Satır farkı. opts: { key: [eşleşme indisi], tol: sayısal tolerans (mutlak), ci: büyük/küçük harf yok say, zeros: anahtarda baştaki sıfırı yok say, trim }
  * Yinelenen anahtarlar sırayla eşlenir (1. ile 1., 2. ile 2.) ve sonuçta işaretlenir.
  */
 /**
@@ -315,15 +332,15 @@ export function compare(rawA, rawB, settings = {}) {
   const auto = mapColumns(A, B);
   const map = settings.pairs ? applyPairs(A, B, settings.pairs, auto, settings.source) : auto;
   const key = settings.key && !settings.keyAuto ? namesToKey(A, map, settings.key, settings.source) : guessKey(A, B, map);
-  const tol = settings.tol || 0, ci = !!settings.ci;
-  const d = diffTables(A, B, map, { key: key.cols, tol, ci });
+  const tol = settings.tol || 0, ci = !!settings.ci, zeros = !!settings.zeros;
+  const d = diffTables(A, B, map, { key: key.cols, tol, ci, zeros });
   const measure = settings.measure != null ? map.pairs.findIndex(p => norm(A.columns[p.a].name) === norm(settings.measure)) : defaultMeasure(A, map, key.cols);
   const dim = settings.dim != null ? map.pairs.findIndex(p => norm(A.columns[p.a].name) === norm(settings.dim)) : null;
   const br = measure != null && measure >= 0 ? bridge(A, B, map, d, measure, dim != null && dim >= 0 ? dim : null) : null;
   // Yalnız değer benzerliğiyle tahmin edilmiş eşleşme (ör. "Tutar" ↔ "Maaş") iki dosyayı ilişkili kılmaz.
   // Kullanıcı ayara dokunduysa (eşleştirmeyi elle onayladıysa) durdurulmaz.
   const blocked = !settings.pairs && !map.pairs.some(p => p.how !== 'similar') ? 'noCommon' : null;
-  return { A, B, map, key, diff: d, bridge: br, opts: { tol, ci }, blocked, zeroKeys: zeroKeyPairs(A, B, map, d, key.cols) };
+  return { A, B, map, key, diff: d, bridge: br, opts: { tol, ci, zeros }, blocked, zeroKeys: zeros ? [] : zeroKeyPairs(A, B, map, d, key.cols) };
 }
 /** Kaydedilmiş ayar: sütun adlarıyla eşleştirme ve anahtar (bir sonraki ayın dosyalarına uygulanır).
  *  auto verilirse, otomatik eşleştirmeyle aynı olan çiftler kendi nedenini ("aynı ad", "benzer") korur. */
