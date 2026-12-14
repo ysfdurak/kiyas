@@ -65,7 +65,7 @@ Bu proje [Apache License 2.0](LICENSE) ile yayınlanır: açık kaynaktır.
 - **Serbest:** Kişiler, okullar ve şirketler ücretsiz kullanabilir, değiştirebilir, dağıtabilir ve kendi ürünlerinde kullanabilir. İzin almak gerekmez.
 - **Şartlar:** Dağıtılan kopyalarda lisans metni ve [NOTICE](NOTICE) dosyası korunur; değiştirilen dosyalarda değişiklik belirtilir. Lisans "Kıyas" adını ve logosunu kullanma hakkı vermez.
 - **Garanti yok:** Yazılım olduğu gibi sunulur. Bağlayıcı olan İngilizce lisans metnidir.
-- 0.1.2 ve önceki sürümler PolyForm Shield 1.0.0 ile yayınlanmıştı; o sürümler o lisansla kalır.
+- 14 Aralık 2026'dan önce yayımlanan kod ve paketler PolyForm Shield 1.0.0 ile yayınlanmıştı ve o lisansla kalır; bu tarihten itibaren yayımlanan her şey Apache-2.0'dır.
 - Üçüncü taraf bileşenler kendi lisanslarına tabidir: JSZip (MIT). Bkz. `web/vendor/README.md`.
 
 **Kurum içinde kullanım:** Tarayıcı sürümü sunucu gerektirmez; `web/` klasörünü kurumunuzun iç ağındaki herhangi bir web sunucusunda (IIS, nginx, Apache) yayınlamanız yeterlidir. Dosyalar kullanıcının tarayıcısında kalır. MCP sunucusu her kullanıcının kendi bilgisayarında çalışır ve ağa çıkmaz.
@@ -97,7 +97,7 @@ Released under the [Apache License 2.0](LICENSE): open source.
 - **Free:** individuals, schools and companies may use it, change it, redistribute it and build it into their own products. No permission needed.
 - **Conditions:** keep the licence text and the [NOTICE](NOTICE) file in copies you distribute and mark files you change. The licence does not grant use of the "Kıyas" name or logo.
 - **No warranty:** provided as is.
-- Versions up to and including 0.1.2 were released under PolyForm Shield 1.0.0 and stay under that licence.
+- Code and packages published before 14 December 2026 were released under PolyForm Shield 1.0.0 and stay under that licence; everything published from that date on is Apache-2.0.
 
 **Running it inside your organisation:** the browser version needs no server; publish the `web/` folder on any internal web server (IIS, nginx, Apache). Files stay in the user's browser. The MCP server runs on each user's own computer and makes no network calls.
 
