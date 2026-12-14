@@ -26,6 +26,7 @@ Sorun: "Toplam neden geçen haftaki rapordan farklı?" sorusu her ay elle cevapl
 | Kendi xlsx okuyucumuz | npm'deki SheetJS (0.18.5) bilinen açıklar taşıyor, düzeltilmiş sürüm npm'de yok; yalnız değer okumak için ~200 satır yetiyor | SheetJS, ExcelJS |
 | Kendi xlsx yazıcımız, metin hücresi | Renkli hücre için SheetJS CE yetmiyor, ExcelJS ağır. Metinleri inlineStr yazmak formül enjeksiyonunu kökten engelliyor | Dış kütüphane |
 | Karşılaştırma Web Worker'da | 100 bin × 20 hücrede 2,9 sn; ana iş parçacığında sayfa donardı | Ana iş parçacığı |
+| Baştaki sıfırlı anahtar varsayılan olarak ayrı ("001" ≠ "1", denetim GH-019); **ayar eklendi (14 Ara 2026):** "Anahtarda baştaki sıfırları yok say", varsayılan kapalı, uyarı kartından tek tıkla açılır | Sicil ve ürün kodlarında "001" ile "1" iki ayrı kayıt olabilir; ERP dökümlerinde ise aynı kalemin kodu sıfırını kaybedebilir. Varsayılan güvenli taraf, ihtiyaç olunca bir tık | Her zaman eşleştirmek (sicil karışır), yalnız uyarı (kaynak dosyayı düzeltmek gerekir) |
 | Eski .xls okunmaz | Ayrı bir ikili biçim (BIFF); "xlsx olarak kaydet" uyarısı yeterli | BIFF okuyucu |
 
 ## 3. Mimari ve veri akışı
@@ -116,6 +117,8 @@ dosya (xlsx/csv) ─► read.js ─► ham satırlar ──┐
 **5 dakikalık demo:** Örnekle aç → özet cümlesini oku → şelalede yeni satırların payını göster → ayarda "Tutar → Tutar (TL)" eşleşmesini göster → boyut olarak Depo seç → farklar Excel'ini indirip sarı hücreleri göster → ayarı kaydet, "gelecek ay iki dosya bırakmak yeter" de.
 
 ## 11. Değişiklik günlüğü
+
+- **14 Aralık 2026 · çok gözlü inceleme:** İki bağımsız inceleyicinin 72 kümesinden ciddi olanlar düzeltildi (ortak sütun yokken durma, okunamayan/boş dosya, ara toplam, tek tolerans kuralı, ayar doğrulama, anahtarsız eşleme, bağlam sütunları, köprü ekseni). Ders: aynı sayı (değişen satır) dört yerde (çip, cümle, köprü, Excel) ayrı hesaplanıyordu; artık köprü ve liste `numSame` ile aynı kuralı kullanır. Koruma: `tests/tarama-bulgulari.test.mjs`, `tests/i18n.test.mjs`, `tests/arayuz_test.py` (CI).
 
 - **28 Kasım 2026 · 0.1.1:** Farklar Excel'inde binlik ayraç (Windows Excel testindeki bulgu); anahtar sütunlar biçimsiz; yeni test.
 

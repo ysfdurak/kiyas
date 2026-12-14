@@ -4,7 +4,7 @@
 // XML'de geçersiz denetim karakterleri atılır, tüm metin kaçışlanır.
 
 import { parseNumber } from './core.js';
-import { summaryText, keyText } from './i18n.js';
+import { summaryText, keyText, colsText, resultNotes, noteText } from './i18n.js';
 
 const xesc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const colName = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
@@ -23,7 +23,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
 
-function sheetXml(rows, widths) {
+function sheetXml(rows, widths, filter) {
   const body = rows.map((r, ri) => `<row r="${ri + 1}">${r.map((c, ci) => {
     if (c == null) return '';
     const cell = typeof c === 'object' ? c : { v: c }, ref = colName(ci) + (ri + 1), s = cell.s ? ` s="${cell.s}"` : '';
@@ -35,56 +35,75 @@ function sheetXml(rows, widths) {
     return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xesc(cell.v)}</t></is></c>`;
   }).join('')}</row>`).join('');
   const cols = widths && widths.length ? `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '';
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols}<sheetData>${body}</sheetData></worksheet>`;
+  // Otomatik filtre (K63): başlık satırında süzme okları; OOXML sırasında sheetData'dan sonra gelir
+  const width = rows.length ? rows[0].length : 0, af = filter && rows.length > 1 && width ? `<autoFilter ref="A1:${colName(width - 1)}${rows.length}"/>` : '';
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols}<sheetData>${body}</sheetData>${af}</worksheet>`;
 }
 
 /** Hücre değeri: sayısal sütunda sayı olarak, aksi hâlde metin. */
 const val = (T, i, v) => { if (v == null) return null; const c = T.columns[i]; if (c.type === 'number') { const n = parseNumber(v, c.style); return n == null ? String(v) : n; } return typeof v === 'number' ? v : String(v); };
 
-/** Sayfa içeriklerini üretir (testte de kullanılır). meta: { fileA, fileB, date } */
+// Kayan nokta gürültüsü (0,004000000000019) Excel'e yazılmaz: 15 anlamlı basamağa yuvarlanır.
+// Fark, işlenen sayıların büyüklüğüne göre yuvarlanır (1000,004 − 1000 → 0,004; tek başına 0,0040000000000191 değil).
+const clean = (x, mag = x) => {
+  if (typeof x !== 'number' || !Number.isFinite(x) || !x) return x;
+  const m = Math.max(Math.abs(mag), Math.abs(x)), dec = Math.min(15, Math.max(0, 14 - Math.floor(Math.log10(m))));
+  return +x.toFixed(dec);
+};
+
+/** Sayfa içeriklerini üretir (testte de kullanılır). meta: { fileA, fileB, sheetA, sheetB, date } */
 export function diffSheets(t, lang, res, meta) {
   const { A, B, map, diff: d, bridge: b, key } = res;
   const keyCols = key.cols, valueCols = d.valueCols, pairs = map.pairs;
   const hdr = s => ({ v: s, s: 1 });
-  const keyHead = keyCols.map(k => hdr(A.columns[pairs[k].a].name));
-  const keyVals = (T, side, r) => keyCols.map(k => ({ v: val(T, pairs[k][side], r[pairs[k][side]]), raw: true }));
+  // Anahtar yoksa (satırlar sırayla eşlendi) tanıtıcı satır numarasıdır
+  const keyHead = keyCols.length ? keyCols.map(k => hdr(A.columns[pairs[k].a].name)) : [hdr(t('tbl.row'))];
+  const keyVals = (T, side, r, m) => (keyCols.length ? keyCols.map(k => ({ v: val(T, pairs[k][side], r[pairs[k][side]]), raw: true })) : [`${A.rowNo[m.a]} → ${B.rowNo[m.b]}`]);
   // Değişenler: anahtar + her değer sütunu için eski / yeni (/ fark)
   const changedHead = [...keyHead]; const numCol = c => A.columns[pairs[c].a].type === 'number';
   // Yalnız en az bir satırda değişen sütunlar (hiç değişmeyen sütun sayfayı kalabalıklaştırır)
   const hitCols = new Set(); d.changed.forEach(m => m.cells.forEach(c => hitCols.add(c)));
   const shownCols = valueCols.filter(c => hitCols.has(c));
+  // Değişmeyen açıklayıcı metin sütunları (Depo, Kategori, Kalem) anahtarın yanına: hangi kalem olduğu okunur
+  const ctxCols = valueCols.filter(c => !hitCols.has(c) && !numCol(c));
+  ctxCols.forEach(c => changedHead.push(hdr(B.columns[pairs[c].b].name)));
   shownCols.forEach(c => { const n = A.columns[pairs[c].a].name; changedHead.push(hdr(`${n} (${t('ex.old')})`), hdr(`${n} (${t('ex.new')})`)); if (numCol(c)) changedHead.push(hdr(`${n} (${t('ex.diff')})`)); });
   const changedRows = [changedHead, ...d.changed.map(m => {
-    const ra = A.rows[m.a], rb = B.rows[m.b], out = keyVals(A, 'a', ra), hit = new Set(m.cells);
+    const ra = A.rows[m.a], rb = B.rows[m.b], out = keyVals(A, 'a', ra, m), hit = new Set(m.cells);
+    ctxCols.forEach(c => { const p = pairs[c]; out.push(val(B, p.b, rb[p.b] ?? ra[p.a] ?? null) ?? ra[p.a] ?? null); });
     shownCols.forEach(c => {
       const p = pairs[c], s = hit.has(c) ? 2 : 0, ov = val(A, p.a, ra[p.a]), nv = val(B, p.b, rb[p.b]);
       out.push({ v: ov, s }, { v: nv, s });
-      if (numCol(c)) out.push({ v: typeof ov === 'number' || typeof nv === 'number' ? (typeof nv === 'number' ? nv : 0) - (typeof ov === 'number' ? ov : 0) : null, s });
+      if (numCol(c)) out.push({ v: typeof ov === 'number' || typeof nv === 'number' ? clean((typeof nv === 'number' ? nv : 0) - (typeof ov === 'number' ? ov : 0), Math.max(Math.abs(typeof nv === 'number' ? nv : 0), Math.abs(typeof ov === 'number' ? ov : 0))) : null, s });
     });
     return out;
   })];
   const full = (T, side, rows, style) => { const keyIdx = new Set(keyCols.map(k => pairs[k][side])); return [T.columns.map(c => hdr(c.name)), ...rows.map(i => T.columns.map((c, ci) => ({ v: val(T, ci, T.rows[i][ci]), s: style, raw: keyIdx.has(ci) })))]; };
   const summary = [[{ v: 'Kıyas', s: 5 }], [summaryText(t, lang, res)], [],
-    [{ v: t('ex.k.file'), s: 5 }, `${meta.fileA} → ${meta.fileB}`], [{ v: t('ex.k.date'), s: 5 }, meta.date],
+    [{ v: t('ex.k.file'), s: 5 }, `${meta.fileA} → ${meta.fileB}`], ...(meta.sheetA || meta.sheetB ? [[{ v: t('ex.k.sheet'), s: 5 }, `${meta.sheetA || '—'} → ${meta.sheetB || '—'}`]] : []), [{ v: t('ex.k.date'), s: 5 }, meta.date],
     [{ v: t('ex.k.key'), s: 5 }, keyCols.map(k => A.columns[pairs[k].a].name).join(' + ')], ['', keyText(t, res)],
     [{ v: t('ex.k.rows'), s: 5 }, A.rows.length, B.rows.length],
+    // Kullanılan ayar: aynı dosyalarla aynı sonucu yeniden üretmek ve sayıları denetlemek için
+    [{ v: t('ex.k.tol'), s: 5 }, (res.opts && res.opts.tol) || 0], [{ v: t('ex.k.ci'), s: 5 }, t(res.opts && res.opts.ci ? 'ex.ci.on' : 'ex.ci.off')], [{ v: t('ex.k.zeros'), s: 5 }, t(res.opts && res.opts.zeros ? 'ex.ci.on' : 'ex.ci.off')],
+    ...(colsText(t, res) ? [[{ v: t('ex.k.cols'), s: 5 }, colsText(t, res)]] : []),
+    ...resultNotes(t, res).filter(n => n.level === 'err' || n.code === 'totals' || n.code === 'zeroKeys').map(n => { const x = noteText(t, n.code, n.args); return [{ v: x.title, s: 5 }, x.text]; }),
     [{ v: t('chip.changed'), s: 5 }, d.changed.length], [{ v: t('chip.added'), s: 5 }, d.added.length], [{ v: t('chip.removed'), s: 5 }, d.removed.length], [{ v: t('chip.same'), s: 5 }, d.unchanged.length], []];
   if (b) {
     summary.push([{ v: t('br.title'), s: 1 }, { v: A.columns[pairs[b.measure].a].name, s: 1 }],
-      [t('br.old'), b.oldTotal], [t('br.added'), b.added], [t('br.changed'), b.changed], [t('br.removed'), -b.removed], [{ v: t('br.new'), s: 5 }, b.newTotal], []);
+      [t('br.old'), clean(b.oldTotal)], [t('br.added'), clean(b.added)], [t('br.changed'), clean(b.changed, b.oldTotal)], ...(b.counts.within ? [[t('ex.k.within'), clean(b.within, b.oldTotal)]] : []), [t('br.removed'), clean(-b.removed)], [{ v: t('br.new'), s: 5 }, clean(b.newTotal)], []);
     if (b.byDim && b.dim != null) {
       const dn = A.columns[pairs[b.dim].a].name;
       summary.push([{ v: t('br.dimTitle', { dim: dn }), s: 1 }, { v: t('br.added'), s: 1 }, { v: t('br.changed'), s: 1 }, { v: t('br.removed'), s: 1 }, { v: t('br.net'), s: 1 }]);
-      b.byDim.slice(0, 20).forEach(x => summary.push([x.label == null ? t('br.blank') : x.label, x.added, x.changed, -x.removed, x.net]));
+      b.byDim.slice(0, 20).forEach(x => summary.push([x.label == null ? t('br.blank') : x.label, clean(x.added), clean(x.changed), clean(-x.removed), clean(x.net)]));
       summary.push([]);
     }
   }
   summary.push([{ v: t('ex.note'), s: 6 }]);
   return {
     [t('ex.sheet.summary')]: { rows: summary, widths: [30, 60, 16, 16, 16] },
-    [t('tab.changed')]: { rows: changedRows, widths: changedHead.map(() => 16) },
-    [t('tab.added')]: { rows: full(B, 'b', d.added, 3), widths: B.columns.map(() => 16) },
-    [t('tab.removed')]: { rows: full(A, 'a', d.removed, 4), widths: A.columns.map(() => 16) }
+    [t('tab.changed')]: { rows: changedRows, widths: changedHead.map(() => 16), filter: true },
+    [t('tab.added')]: { rows: full(B, 'b', d.added, 3), widths: B.columns.map(() => 16), filter: true },
+    [t('tab.removed')]: { rows: full(A, 'a', d.removed, 4), widths: A.columns.map(() => 16), filter: true }
   };
 }
 
@@ -97,6 +116,6 @@ export async function buildXlsx(JSZip, sheets) {
   z.file('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${names.map((n, i) => `<sheet name="${xesc(safe(n))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`);
   z.file('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${names.map((n, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${names.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
   z.file('xl/styles.xml', STYLES);
-  names.forEach((n, i) => z.file(`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sheets[n].rows, sheets[n].widths)));
+  names.forEach((n, i) => z.file(`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sheets[n].rows, sheets[n].widths, sheets[n].filter)));
   return z.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }

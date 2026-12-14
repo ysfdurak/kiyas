@@ -11,7 +11,8 @@ Aynı raporun iki sürümünü (Excel ya da CSV) satırları **anahtara göre** 
 - **Toplam köprüsü:** eski toplam + yeni satırlar ± değişen satırlar − kalkan satırlar = yeni toplam. Her zaman kapanır; istersen bir sütuna (depo, kategori) göre dağıtır.
 - **Gerçek rapor dosyalarını okur:** üstteki rapor başlığını ve boş satırları atlar, "Genel Toplam" satırını ayırır, Türkçe sayı (1.234,56) ve tarih biçimlerini, Excel tarihlerini anlar.
 - **Farklar Excel'i:** Özet, Değişenler (eski/yeni/fark, değişen hücre sarı), Eklenenler, Kalkanlar. Metinler metin hücresi olarak yazılır; `=` ile başlayan bir değer formül olarak çalışmaz.
-- **Tekrar:** karşılaştırma ayarı (anahtar, sütun eşleştirmesi, tolerans) `.json` olarak kaydedilir; gelecek ay aynı ayarla iki dosya bırakılır.
+- **Baştaki sıfır:** "00123" ile 123 varsayılan olarak farklı anahtardır ("001" ile "1" iki ayrı sicil olabilir). Yalnız baştaki sıfırla ayrılan anahtarlar uyarılır; uyarıdaki "Bu ayarı aç" düğmesi ya da ayardaki "Anahtarda baştaki sıfırları yok say" kutusu bunları eşler.
+- **Tekrar:** karşılaştırma ayarı (anahtar, sütun eşleştirmesi, tolerans, büyük/küçük harf, baştaki sıfır) `.json` olarak kaydedilir; gelecek ay aynı ayarla iki dosya bırakılır. Elle eşlenen iki sayısal sütunun toplamları 10 kattan fazla ayrılıyorsa ("Tutar" ↔ "Adet") uyarılır.
 - Aynı çekirdek bir MCP sunucusu olarak da çalışır: Claude'a "Şubat ve Mart maliyet raporlarını karşılaştır, toplam neden arttı?" diye sorabilirsin ([MCP.md](docs/MCP.md)).
 
 ## Excel'de de yapılmaz mı?
@@ -48,6 +49,7 @@ docs/             Proje rehberi, MCP kurulumu
 ```bash
 cd mcp && npm install && npm test     # çekirdek, okuyucu, Excel çıktısı, MCP
 npm run web                           # http://localhost:8090
+python3 tests/arayuz_test.py          # gerçek tarayıcıda arayüz testi (pip install playwright)
 ```
 
 ## Güvenlik ve gizlilik
@@ -83,6 +85,7 @@ Kiyas compares two versions of the same report (Excel or CSV) by matching rows *
 - **Total bridge:** old total + new rows ± changed rows − removed rows = new total; it always closes, and can be broken down by a column such as warehouse or category.
 - Reads real report files: skips title rows above the header, sets aside "Total" rows, understands Turkish and English number formats and Excel dates.
 - **Differences workbook** (Summary, Changed, Added, Removed); text is written as text cells, so a value starting with `=` never runs as a formula.
+- Leading zeros: "00123" and 123 are different keys by default ("001" and "1" can be two records); such pairs are flagged, and "Ignore leading zeros in the key" (one click from the warning) matches them.
 - Save the comparison settings as `.json` and reuse them next month.
 - The same core runs as a local MCP server for Claude.
 

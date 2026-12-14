@@ -15,3 +15,13 @@ jobs:
         working-directory: mcp
       - run: npm test
         working-directory: mcp
+  # Gerçek Chromium'da arayüz testi (çok gözlü inceleme bulguları, tests/arayuz_test.py)
+  arayuz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.13' }
+      - run: pip install playwright==1.63.0 && python -m playwright install --with-deps chromium
+      - run: python tests/arayuz_test.py
