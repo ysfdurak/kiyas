@@ -75,7 +75,7 @@ Kurumunuzda kullanıyorsanız haber verirseniz sevinirim: kurulumda yardımcı o
 
 ## English
 
-Kiyas compares two versions of the same report (Excel or CSV) by matching rows **on a key**, and answers "why doesn't the total match?" in one sentence: how much of the change comes from new rows, removed rows and changed values.
+Kıyas compares two versions of the same report (Excel or CSV) by matching rows **on a key**, and answers "why doesn't the total match?" in one sentence: how much of the change comes from new rows, removed rows and changed values.
 
 **Live:** https://kiyas.ysfdurak.com/?lang=en
 

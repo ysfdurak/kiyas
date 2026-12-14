@@ -4,7 +4,7 @@
 // XML'de geçersiz denetim karakterleri atılır, tüm metin kaçışlanır.
 
 import { parseNumber } from './core.js';
-import { summaryText, keyText, colsText, resultNotes, noteText } from './i18n.js';
+import { summaryText, keyText, colsText, resultNotes, noteText, pairName } from './i18n.js';
 
 const xesc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const colName = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
@@ -57,7 +57,9 @@ export function diffSheets(t, lang, res, meta) {
   const keyCols = key.cols, valueCols = d.valueCols, pairs = map.pairs;
   const hdr = s => ({ v: s, s: 1 });
   // Anahtar yoksa (satırlar sırayla eşlendi) tanıtıcı satır numarasıdır
-  const keyHead = keyCols.length ? keyCols.map(k => hdr(A.columns[pairs[k].a].name)) : [hdr(t('tbl.row'))];
+  // Eşlenen sütun her sayfada yeni sürümdeki adıyla (K42): "Tutar" → "Tutar (TL)" olduysa Eklenenler ve Kalkanlar aynı başlığı taşır
+  const keyHead = keyCols.length ? keyCols.map(k => hdr(pairName(res, k))) : [hdr(t('tbl.row'))];
+  const headOf = (side, ci) => { const k = pairs.findIndex(p => p[side] === ci); return k < 0 ? (side === 'a' ? A : B).columns[ci].name : pairName(res, k); };
   const keyVals = (T, side, r, m) => (keyCols.length ? keyCols.map(k => ({ v: val(T, pairs[k][side], r[pairs[k][side]]), raw: true })) : [`${A.rowNo[m.a]} → ${B.rowNo[m.b]}`]);
   // Değişenler: anahtar + her değer sütunu için eski / yeni (/ fark)
   const changedHead = [...keyHead]; const numCol = c => A.columns[pairs[c].a].type === 'number';
@@ -67,7 +69,7 @@ export function diffSheets(t, lang, res, meta) {
   // Değişmeyen açıklayıcı metin sütunları (Depo, Kategori, Kalem) anahtarın yanına: hangi kalem olduğu okunur
   const ctxCols = valueCols.filter(c => !hitCols.has(c) && !numCol(c));
   ctxCols.forEach(c => changedHead.push(hdr(B.columns[pairs[c].b].name)));
-  shownCols.forEach(c => { const n = A.columns[pairs[c].a].name; changedHead.push(hdr(`${n} (${t('ex.old')})`), hdr(`${n} (${t('ex.new')})`)); if (numCol(c)) changedHead.push(hdr(`${n} (${t('ex.diff')})`)); });
+  shownCols.forEach(c => { const n = pairName(res, c); changedHead.push(hdr(`${n} (${t('ex.old')})`), hdr(`${n} (${t('ex.new')})`)); if (numCol(c)) changedHead.push(hdr(`${n} (${t('ex.diff')})`)); });
   const changedRows = [changedHead, ...d.changed.map(m => {
     const ra = A.rows[m.a], rb = B.rows[m.b], out = keyVals(A, 'a', ra, m), hit = new Set(m.cells);
     ctxCols.forEach(c => { const p = pairs[c]; out.push(val(B, p.b, rb[p.b] ?? ra[p.a] ?? null) ?? ra[p.a] ?? null); });
@@ -78,10 +80,10 @@ export function diffSheets(t, lang, res, meta) {
     });
     return out;
   })];
-  const full = (T, side, rows, style) => { const keyIdx = new Set(keyCols.map(k => pairs[k][side])); return [T.columns.map(c => hdr(c.name)), ...rows.map(i => T.columns.map((c, ci) => ({ v: val(T, ci, T.rows[i][ci]), s: style, raw: keyIdx.has(ci) })))]; };
+  const full = (T, side, rows, style) => { const keyIdx = new Set(keyCols.map(k => pairs[k][side])); return [T.columns.map((c, ci) => hdr(headOf(side, ci))), ...rows.map(i => T.columns.map((c, ci) => ({ v: val(T, ci, T.rows[i][ci]), s: style, raw: keyIdx.has(ci) })))]; };
   const summary = [[{ v: 'Kıyas', s: 5 }], [summaryText(t, lang, res)], [],
     [{ v: t('ex.k.file'), s: 5 }, `${meta.fileA} → ${meta.fileB}`], ...(meta.sheetA || meta.sheetB ? [[{ v: t('ex.k.sheet'), s: 5 }, `${meta.sheetA || '—'} → ${meta.sheetB || '—'}`]] : []), [{ v: t('ex.k.date'), s: 5 }, meta.date],
-    [{ v: t('ex.k.key'), s: 5 }, keyCols.map(k => A.columns[pairs[k].a].name).join(' + ')], ['', keyText(t, res)],
+    [{ v: t('ex.k.key'), s: 5 }, keyCols.map(k => pairName(res, k)).join(' + ')], ['', keyText(t, res)],
     [{ v: t('ex.k.rows'), s: 5 }, A.rows.length, B.rows.length],
     // Kullanılan ayar: aynı dosyalarla aynı sonucu yeniden üretmek ve sayıları denetlemek için
     [{ v: t('ex.k.tol'), s: 5 }, (res.opts && res.opts.tol) || 0], [{ v: t('ex.k.ci'), s: 5 }, t(res.opts && res.opts.ci ? 'ex.ci.on' : 'ex.ci.off')], [{ v: t('ex.k.zeros'), s: 5 }, t(res.opts && res.opts.zeros ? 'ex.ci.on' : 'ex.ci.off')],
@@ -89,10 +91,10 @@ export function diffSheets(t, lang, res, meta) {
     ...resultNotes(t, res).filter(n => n.level === 'err' || n.code === 'totals' || n.code === 'zeroKeys').map(n => { const x = noteText(t, n.code, n.args); return [{ v: x.title, s: 5 }, x.text]; }),
     [{ v: t('chip.changed'), s: 5 }, d.changed.length], [{ v: t('chip.added'), s: 5 }, d.added.length], [{ v: t('chip.removed'), s: 5 }, d.removed.length], [{ v: t('chip.same'), s: 5 }, d.unchanged.length], []];
   if (b) {
-    summary.push([{ v: t('br.title'), s: 1 }, { v: A.columns[pairs[b.measure].a].name, s: 1 }],
+    summary.push([{ v: t('br.title'), s: 1 }, { v: pairName(res, b.measure), s: 1 }],
       [t('br.old'), clean(b.oldTotal)], [t('br.added'), clean(b.added)], [t('br.changed'), clean(b.changed, b.oldTotal)], ...(b.counts.within ? [[t('ex.k.within'), clean(b.within, b.oldTotal)]] : []), [t('br.removed'), clean(-b.removed)], [{ v: t('br.new'), s: 5 }, clean(b.newTotal)], []);
     if (b.byDim && b.dim != null) {
-      const dn = A.columns[pairs[b.dim].a].name;
+      const dn = pairName(res, b.dim);
       summary.push([{ v: t('br.dimTitle', { dim: dn }), s: 1 }, { v: t('br.added'), s: 1 }, { v: t('br.changed'), s: 1 }, { v: t('br.removed'), s: 1 }, { v: t('br.net'), s: 1 }]);
       b.byDim.slice(0, 20).forEach(x => summary.push([x.label == null ? t('br.blank') : x.label, clean(x.added), clean(x.changed), clean(-x.removed), clean(x.net)]));
       summary.push([]);

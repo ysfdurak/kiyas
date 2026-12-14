@@ -2,7 +2,7 @@
 // Modelden ya da dosyadan gelen HER değer esc() ile kaçışlanır.
 import { readWorkbook } from './read.js';
 import { compare, settingsOf, missingNames, parseNumber, norm, unlikePair } from './core.js';
-import { makeT, LANGS, summaryText, keyText, noteText, fmt, digitsFor, resultNotes } from './i18n.js';
+import { makeT, LANGS, summaryText, keyText, noteText, fmt, fmtFixed, measureDigits, pairName, fmtDate, dayDiff, digitsFor, resultNotes } from './i18n.js';
 import { sampleRows, sampleNames } from './sample.js';
 import { diffSheets, buildXlsx } from './export.js';
 
@@ -27,7 +27,7 @@ function applyStatic() {
 }
 
 /* ---------- Durum ---------- */
-const state = { sample: true, wb: { a: null, b: null }, sheet: { a: 0, b: 0 }, name: { a: '', b: '' }, settings: {}, res: null, tab: 'changed', q: '', limit: PAGE, notes: [], busy: false, run: 0, setMsg: '' };
+const state = { sample: true, wb: { a: null, b: null }, sheet: { a: 0, b: 0 }, name: { a: '', b: '' }, settings: {}, res: null, tab: 'changed', q: '', sort: 'file', limit: PAGE, notes: [], busy: false, run: 0, setMsg: '' };
 
 /* ---------- Karşılaştırma (Worker) ---------- */
 let worker = null;
@@ -45,7 +45,7 @@ async function run() {
     const fresh = !state.res || state.res.A.rows.length !== res.A.rows.length || state.res.B.rows.length !== res.B.rows.length;
     state.res = res; state.limit = PAGE;
     // Yeni sonuç boş "Değişenler" sekmesinde açılmaz: satırı olan ilk sekme seçilir
-    if (fresh && !res.diff[state.tab].length) state.tab = ['changed', 'added', 'removed'].find(k => res.diff[k].length) || 'changed';
+    if (fresh && !(state.tab === 'same' ? res.diff.unchanged : res.diff[state.tab]).length) state.tab = ['changed', 'added', 'removed'].find(k => res.diff[k].length) || 'changed';
   }
   catch (e) { state.notes = [{ code: 'notTable', args: { name: String(e.message || e) } }]; }
   finally { if (my === state.run) setBusy(false); }
@@ -128,16 +128,24 @@ function render() {
   $('#exMsg').textContent = '';
   if (!R) return;
   $('#summary').textContent = summaryText(t, lang, R);
-  const kc = R.key.cols.map(k => colName(R.A, R.map.pairs[k].a)).join(' + ');
+  const kc = R.key.cols.map(k => pairName(R, k)).join(' + ');
   $('#keyline').innerHTML = `<b>${esc(t('key.title'))}:</b> ${esc(kc || '—')} <span class="muted">· ${esc(keyText(t, R))}</span>`;
   $('#settingsBody').innerHTML = settingsHtml(R);
   if (R.blocked) { $('#settings').open = true; $('#chips').innerHTML = ''; $('#bridge').innerHTML = ''; $('#byDim').innerHTML = ''; return; }
-  const d = R.diff, chip = (k, n) => `<button class="chip" type="button" data-tab="${k}" data-k="${k}" aria-pressed="${state.tab === k}"><b>${esc(fmt(lang, n))}</b> ${esc(t('chip.' + (k === 'changed' ? 'changed' : k === 'added' ? 'added' : 'removed')))}</button>`;
-  $('#chips').innerHTML = chip('changed', d.changed.length) + chip('added', d.added.length) + chip('removed', d.removed.length) + `<span class="chip quiet"><b>${esc(fmt(lang, d.unchanged.length))}</b> ${esc(t('chip.same'))}</span><span class="muted fs13">${esc(t('sum.rows', { o: fmt(lang, R.A.rows.length), n: fmt(lang, R.B.rows.length) }))}</span>`;
+  const d = R.diff, chip = (k, n) => `<button class="chip" type="button" data-tab="${k}" data-k="${k}" aria-pressed="${state.tab === k}"><b>${esc(fmt(lang, n))}</b> ${esc(t('chip.' + k))}</button>`;
+  $('#chips').innerHTML = chip('changed', d.changed.length) + chip('added', d.added.length) + chip('removed', d.removed.length) + chip('same', d.unchanged.length) + `<span class="muted fs13">${esc(t('sum.rows', { o: fmt(lang, R.A.rows.length), n: fmt(lang, R.B.rows.length) }))}</span>`;
   $('#bridge').innerHTML = bridgeSvg(R);
   $('#byDim').innerHTML = byDimHtml(R);
+  scrollCue();
   renderTable();
 }
+/** Telefonda köprü yana kayıyorsa bunu söyle (K24): kesik görünen grafik "bitti" sanılmasın. */
+function scrollCue() {
+  const w = document.querySelector('#bridge .bridgewrap'), h = $('#bridgeScroll'); if (!h) return;
+  const over = !!w && w.scrollWidth > w.clientWidth + 1;
+  h.hidden = !over; if (w) w.classList.toggle('scrolls', over);
+}
+addEventListener('resize', scrollCue);
 
 /**
  * Şelale: eski toplam → +yeni satırlar → ±değişen (→ ±tolerans altı) → −kalkan → yeni toplam.
@@ -152,7 +160,7 @@ function bridgeSvg(R) {
     const nums = R.map.pairs.filter((p, k) => R.A.columns[p.a].type === 'number' && !R.key.cols.includes(k)).map(p => R.A.columns[p.a].name);
     return `<p class="muted">${esc(nums.length ? t('br.pickMeasure', { cols: nums.join(', ') }) : t('br.noNumeric'))}</p>`;
   }
-  const m = colName(R.A, R.map.pairs[b.measure].a);
+  const m = pairName(R, b.measure), dp = measureDigits(R), num = (x, sg) => fmtFixed(lang, x, sg, dp);
   const steps = [{ k: 'old', v: b.oldTotal, total: true }, { k: 'added', v: b.added }, { k: 'changed', v: b.changed }, ...(b.counts.within ? [{ k: 'within', v: b.within }] : []), { k: 'removed', v: -b.removed }, { k: 'new', v: b.newTotal, total: true }];
   let run = 0; steps.forEach(s => { if (s.total) { s.from = 0; s.to = s.v; run = s.v; } else { s.from = run; s.to = run + s.v; run = s.to; } });
   const lo = Math.min(0, ...steps.map(s => Math.min(s.from, s.to))), hi = Math.max(0, ...steps.map(s => Math.max(s.from, s.to)));
@@ -164,7 +172,7 @@ function bridgeSvg(R) {
   const bars = steps.map((s, i) => {
     const x = L + i * (bw + gap), y1 = y(Math.max(s.from, s.to)), y2 = Math.min(H - bot, y(Math.min(s.from, s.to))), h = Math.max(2, y2 - y1);   // kesilen eksende çubuk taban çizgisinde biter
     const cls = s.total ? 'tot' : s.v >= 0 ? 'up' : 'down';
-    const lab = s.total ? fmt(lang, s.v) : fmt(lang, s.v, true);
+    const lab = s.total ? num(s.v) : num(s.v, true);
     const link = i < n - 1 ? `<line class="link" x1="${x + bw}" x2="${x + bw + gap}" y1="${y(s.to)}" y2="${y(s.to)}"/>` : '';
     const brk = s.total && cut > lo ? `<path class="brk" d="M${x - 2} ${H - bot - 9} l${bw / 2 + 2} -6 l${bw / 2 + 2} 6"/>` : '';
     return `<g class="${cls}"><rect x="${x}" y="${y1}" width="${bw}" height="${h}" rx="3"/>${brk}<text class="v" x="${x + bw / 2}" y="${y1 - 6}" text-anchor="middle">${esc(lab)}</text><text class="k" x="${x + bw / 2}" y="${H - bot + 18}" text-anchor="middle">${esc(t('br.' + s.k))}</text>${s.total ? '' : `<text class="k n" x="${x + bw / 2}" y="${H - bot + 34}" text-anchor="middle">${esc(rows(s.k, b.counts[s.k]))}</text>`}</g>${link}`;
@@ -172,13 +180,13 @@ function bridgeSvg(R) {
   const zero = lo < 0 ? `<line class="zero" x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}"/>` : '';
   const axis = cut > lo ? `<line class="cut" x1="0" x2="${W}" y1="${H - bot}" y2="${H - bot}"/>` : '';
   const axisNote = cut > lo ? `<p class="muted fs13 axisnote">${esc(t('br.axis', { v: fmt(lang, cut, false, 0) }))}</p>` : '';
-  const aria = t('br.aria', { m, o: fmt(lang, b.oldTotal), a: fmt(lang, b.added, true), c: fmt(lang, b.changed + b.within, true), r: fmt(lang, -b.removed, true), n: fmt(lang, b.newTotal) });
-  return `<div class="bridgewrap" tabindex="0"><svg class="bridge" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(aria)}">${zero}${bars}${axis}</svg></div>${axisNote}`;
+  const aria = t('br.aria', { m, o: num(b.oldTotal), a: num(b.added, true), c: num(b.changed + b.within, true), r: num(-b.removed, true), n: num(b.newTotal) });
+  return `<div class="bridgewrap" tabindex="0"><svg class="bridge" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(aria)}">${zero}${bars}${axis}</svg></div><p class="muted fs13 scrollcue" id="bridgeScroll" hidden>${esc(t('br.scroll'))}</p>${axisNote}`;
 }
 function byDimHtml(R) {
   const b = R.bridge; if (!b || !b.byDim || b.dim == null) return '';
-  const dn = colName(R.A, R.map.pairs[b.dim].a);
-  return `<h3>${esc(t('br.dimTitle', { dim: dn }))}</h3><div class="tablewrap"><table class="dtable"><caption class="sr">${esc(t('br.dimTitle', { dim: dn }))}</caption><thead><tr><th scope="col">${esc(dn)}</th><th scope="col" class="num">${esc(t('br.added'))}</th><th scope="col" class="num">${esc(t('br.changed'))}</th><th scope="col" class="num">${esc(t('br.removed'))}</th><th scope="col" class="num">${esc(t('br.net'))}</th></tr></thead><tbody>${b.byDim.slice(0, 10).map(x => `<tr><td>${esc(x.label == null ? t('br.blank') : x.label)}</td><td class="num">${esc(fmt(lang, x.added, true))}</td><td class="num">${esc(fmt(lang, x.changed, true))}</td><td class="num">${esc(fmt(lang, -x.removed, true))}</td><td class="num"><b>${esc(fmt(lang, x.net, true))}</b></td></tr>`).join('')}</tbody></table></div>`;
+  const dn = pairName(R, b.dim), dp = measureDigits(R), v = (x, sg) => fmtFixed(lang, x, sg, dp);
+  return `<h3>${esc(t('br.dimTitle', { dim: dn }))}</h3><div class="tablewrap"><table class="dtable"><caption class="sr">${esc(t('br.dimTitle', { dim: dn }))}</caption><thead><tr><th scope="col">${esc(dn)}</th><th scope="col" class="num">${esc(t('br.added'))}</th><th scope="col" class="num">${esc(t('br.changed'))}</th><th scope="col" class="num">${esc(t('br.removed'))}</th><th scope="col" class="num">${esc(t('br.net'))}</th></tr></thead><tbody>${b.byDim.slice(0, 10).map(x => `<tr><td>${esc(x.label == null ? t('br.blank') : x.label)}</td><td class="num">${esc(v(x.added, true))}</td><td class="num">${esc(v(x.changed, true))}</td><td class="num">${esc(v(-x.removed, true))}</td><td class="num"><b>${esc(v(x.net, true))}</b></td></tr>`).join('')}</tbody></table></div>`;
 }
 function settingsHtml(R) {
   const { A, B, map, key } = R, inKey = new Set(key.cols), mBy = new Map(map.pairs.map((p, k) => [p.a, { ...p, k }]));
@@ -210,47 +218,70 @@ const fold = x => String(x ?? '').toLocaleLowerCase('tr').replace(/[ıİ]/g, 'i'
 function renderTable() {
   const R = state.res, d = R.diff, { A, B, map } = R, pairs = map.pairs, kc = R.key.cols;
   const q = fold(state.q.trim());
-  const show = (v, digits) => (v == null ? '' : typeof v === 'number' ? fmt(lang, v, false, digits) : String(v));
+  // Tarih sütunu arayüz dilinde (TR 01.02.2026), sayı binlik ayraçlı (K32)
+  const show = (v, digits, col) => (v == null ? '' : typeof v === 'number' ? fmt(lang, v, false, digits) : col && col.type === 'date' ? fmtDate(lang, String(v)) : String(v));
   // Arama satırın bütün değerlerinde (iki sürüm, ham ve ekranda görünen biçim) yapılır
-  const hay = (T, r) => r.map(v => (typeof v === 'number' ? `${v} ${fmt(lang, v)}` : String(v ?? ''))).join(' ');
+  const hay = (T, r) => r.map((v, i) => (typeof v === 'number' ? `${v} ${fmt(lang, v)}` : `${v ?? ''} ${T.columns[i].type === 'date' && v != null ? fmtDate(lang, String(v)) : ''}`)).join(' ');
   const hit = text => !q || fold(text).includes(q);
   const lists = {
-    changed: d.changed.filter(m => hit(hay(A, A.rows[m.a]) + ' ' + hay(B, B.rows[m.b]) + ' ' + m.cells.map(c => colName(A, pairs[c].a)).join(' '))),
+    changed: d.changed.filter(m => hit(hay(A, A.rows[m.a]) + ' ' + hay(B, B.rows[m.b]) + ' ' + m.cells.map(c => pairName(R, c)).join(' '))),
     added: d.added.filter(i => hit(hay(B, B.rows[i]))),
-    removed: d.removed.filter(i => hit(hay(A, A.rows[i])))
+    removed: d.removed.filter(i => hit(hay(A, A.rows[i]))),
+    same: d.unchanged.filter(m => hit(hay(B, B.rows[m.b])))
   };
+  // Sıralama (K60): dosyadaki sıra (varsayılan) ya da izlenen sütundaki farkın büyüklüğü; eşitlerde dosya sırası korunur
+  const b = R.bridge, sortable = !!b && state.tab !== 'same';
+  if (sortable && state.sort === 'impact') {
+    const p = pairs[b.measure], va = i => parseNumber(A.rows[i][p.a], A.columns[p.a].style) || 0, vb = i => parseNumber(B.rows[i][p.b], B.columns[p.b].style) || 0;
+    const size = { changed: m => Math.abs(vb(m.b) - va(m.a)), added: i => Math.abs(vb(i)), removed: i => Math.abs(va(i)) }[state.tab];
+    lists[state.tab] = lists[state.tab].map((x, i) => [x, size(x), i]).sort((x, y) => y[1] - x[1] || x[2] - y[2]).map(x => x[0]);
+  }
+  const tabs = ['changed', 'added', 'removed', 'same'];
   // ARIA sekme deseni (K65): seçili sekme sekme sırasında, diğerleri ok tuşuyla; panel #table
-  $('#tabs').innerHTML = ['changed', 'added', 'removed'].map(k => `<button class="tab" role="tab" type="button" id="tab-${k}" aria-controls="table" tabindex="${state.tab === k ? 0 : -1}" data-tab="${k}" aria-selected="${state.tab === k}">${esc(t('tab.' + k))} <b>${esc(q ? `${fmt(lang, lists[k].length)} / ${fmt(lang, d[k].length)}` : fmt(lang, d[k].length))}</b></button>`).join('');
+  $('#tabs').innerHTML = tabs.map(k => { const all = k === 'same' ? d.unchanged.length : d[k].length; return `<button class="tab" role="tab" type="button" id="tab-${k}" aria-controls="table" tabindex="${state.tab === k ? 0 : -1}" data-tab="${k}" aria-selected="${state.tab === k}">${esc(t('tab.' + k))} <b>${esc(q ? `${fmt(lang, lists[k].length)} / ${fmt(lang, all)}` : fmt(lang, all))}</b></button>`; }).join('');
+  const sel = $('#sort');
+  if (sel) {
+    sel.hidden = !sortable;
+    if (sortable) sel.innerHTML = `<option value="file"${state.sort === 'file' ? ' selected' : ''}>${esc(t('tbl.sortFile'))}</option><option value="impact"${state.sort === 'impact' ? ' selected' : ''}>${esc(t('tbl.sortImpact', { m: pairName(R, b.measure) }))}</option>`;
+  }
+  // Eşlenen sütunun başlığı her sekmede yeni sürümdeki adıdır (K42); eski adı farklıysa başlığın ipucunda yazar
+  const headOf = (side, ci) => { const k = pairs.findIndex(p => p[side] === ci), T = side === 'a' ? A : B; if (k < 0) return { name: T.columns[ci].name }; const nb = pairName(R, k), na = A.columns[pairs[k].a].name; return { name: nb, old: na !== nb ? na : null }; };
   let head, body, total;
   if (state.tab === 'changed') {
     // Anahtar yoksa satır numarası tanıtıcıdır; anahtarın yanında açıklayıcı metin sütunları (Depo, Kalem…) en çok 3 tane
     const ctx = pairs.map((p, k) => k).filter(k => !kc.includes(k) && A.columns[pairs[k].a].type !== 'number').slice(0, 3);
-    head = [...(kc.length ? kc.map(k => colName(A, pairs[k].a)) : [t('tbl.row')]), ...ctx.map(k => colName(B, pairs[k].b)), t('tbl.cols')];
+    head = [...(kc.length ? kc.map(k => ({ name: pairName(R, k) })) : [{ name: t('tbl.row') }]), ...ctx.map(k => ({ name: pairName(R, k) })), { name: t('tbl.cols') }];
     const list = lists.changed; total = list.length;
     body = list.slice(0, state.limit).map(m => {
-      const ids = kc.length ? kc.map(k => `<td class="key">${esc(show(A.rows[m.a][pairs[k].a]))}</td>`).join('') : `<td class="key">${esc(`${A.rowNo[m.a]} → ${B.rowNo[m.b]}`)}</td>`;
-      const ctxs = ctx.map((k, ci) => `<td class="ctx${ci ? '' : ' ctx1'}">${esc(show(B.rows[m.b][pairs[k].b] ?? A.rows[m.a][pairs[k].a]))}</td>`).join('');
+      // Yinelenen anahtarda kaçıncı tekrar ve kaynak satır numaraları yazılır: hangi "X1" satırının değiştiği okunur (K51)
+      const dup = m.dup ? `<small class="muted dupat">${esc(t('tbl.dupAt', { n: m.dup, a: A.rowNo[m.a], b: B.rowNo[m.b] }))}</small>` : '';
+      const ids = kc.length ? kc.map((k, i) => `<td class="key">${esc(show(A.rows[m.a][pairs[k].a], 2, A.columns[pairs[k].a]))}${i === kc.length - 1 ? dup : ''}</td>`).join('') : `<td class="key">${esc(`${A.rowNo[m.a]} → ${B.rowNo[m.b]}`)}</td>`;
+      const ctxs = ctx.map((k, ci) => `<td class="ctx${ci ? '' : ' ctx1'}">${esc(show(B.rows[m.b][pairs[k].b] ?? A.rows[m.a][pairs[k].a], 2, B.columns[pairs[k].b]))}</td>`).join('');
       return `<tr>${ids}${ctxs}<td class="cells">${m.cells.map(c => {
         const p = pairs[c], ca = A.columns[p.a], cb = B.columns[p.b], ov = A.rows[m.a][p.a], nv = B.rows[m.b][p.b];
         // Metin olarak saklanmış sayıda da (CSV, "₺2.000,00") fark yazılır; iki taraf aynı görünüyorsa ondalık artar
         const on = ca.type === 'number' ? parseNumber(ov, ca.style) : null, nn = ca.type === 'number' ? parseNumber(nv, cb.style) : null;
         const num = on != null && nn != null, dg = num ? digitsFor(lang, on, nn) : 2;
-        const ot = ov == null ? t('br.blank') : num && typeof ov === 'number' ? show(ov, dg) : show(ov), nt = nv == null ? t('br.blank') : num && typeof nv === 'number' ? show(nv, dg) : show(nv);
-        const delta = num ? ` <span class="delta">${esc(fmt(lang, nn - on, true, dg))}</span>` : '';
+        const ot = ov == null ? t('br.blank') : num && typeof ov === 'number' ? show(ov, dg) : show(ov, 2, ca), nt = nv == null ? t('br.blank') : num && typeof nv === 'number' ? show(nv, dg) : show(nv, 2, cb);
+        // Tarihte fark gün olarak yazılır ("+2 gün")
+        const days = ca.type === 'date' ? dayDiff(ov, nv) : null;
+        const delta = num ? ` <span class="delta">${esc(fmt(lang, nn - on, true, dg))}</span>` : days ? ` <span class="delta">${esc((days > 0 ? '+' : '−') + t('tbl.days', { n: fmt(lang, Math.abs(days)) }))}</span>` : '';
         // Eski/yeni yalnız üstü çizili ve okla ayrılmasın: ekran okuyucuya metinle söylenir (K49)
-        return `<span class="chg"><b>${esc(ca.name)}</b> <s${ov == null ? ' class="blank"' : ''}><span class="sr">${esc(t('tbl.old'))}: </span>${esc(ot)}</s> → <ins${nv == null ? ' class="blank"' : ''}><span class="sr">${esc(t('tbl.new'))}: </span>${esc(nt)}</ins>${delta}</span>`;
+        return `<span class="chg"><b>${esc(pairName(R, c))}</b> <s${ov == null ? ' class="blank"' : ''}><span class="sr">${esc(t('tbl.old'))}: </span>${esc(ot)}</s> → <ins${nv == null ? ' class="blank"' : ''}><span class="sr">${esc(t('tbl.new'))}: </span>${esc(nt)}</ins>${delta}</span>`;
       }).join('')}</td></tr>`;
     }).join('');
   } else {
-    const T = state.tab === 'added' ? B : A, list = lists[state.tab];
-    head = T.columns.map(c => c.name);
+    // Değişmeyenler yeni sürümdeki satırlarıyla listelenir (K43)
+    const side = state.tab === 'removed' ? 'a' : 'b', T = side === 'a' ? A : B, list = lists[state.tab], rowOf = x => (state.tab === 'same' ? x.b : x);
+    head = T.columns.map((c, ci) => headOf(side, ci));
     total = list.length;
-    const keyIdx = new Set(kc.map(k => pairs[k][state.tab === 'added' ? 'b' : 'a']));
-    body = list.slice(0, state.limit).map(i => `<tr class="${state.tab}">${T.columns.map((c, ci) => `<td class="${keyIdx.has(ci) ? 'key' : c.type === 'number' ? 'num' : ''}">${esc(show(T.rows[i][ci]))}</td>`).join('')}</tr>`).join('');
+    const keyIdx = new Set(kc.map(k => pairs[k][side]));
+    body = list.slice(0, state.limit).map(x => { const i = rowOf(x); return `<tr class="${state.tab}">${T.columns.map((c, ci) => `<td class="${keyIdx.has(ci) ? 'key' : c.type === 'number' ? 'num' : ''}">${esc(show(T.rows[i][ci], 2, c))}</td>`).join('')}</tr>`; }).join('');
   }
   const nId = state.tab === 'changed' ? Math.max(1, kc.length) : 0, nCtx = state.tab === 'changed' ? head.length - nId - 1 : 0;
   $('#table').setAttribute('role', 'tabpanel'); $('#table').setAttribute('aria-labelledby', 'tab-' + state.tab);
-  $('#table').innerHTML = total ? `<table class="dtable difftable"><caption class="sr">${esc(t('tab.' + state.tab))}</caption><thead><tr>${head.map((h, i) => `<th scope="col"${i >= nId && i < nId + nCtx ? ` class="ctx${i === nId ? ' ctx1' : ''}"` : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>` : `<p class="muted">${esc(q && d[state.tab].length ? t('tbl.noHit', { q: state.q.trim() }) : t('tbl.empty'))}</p>`;
+  const all = state.tab === 'same' ? d.unchanged.length : d[state.tab].length;
+  $('#table').innerHTML = total ? `<table class="dtable difftable"><caption class="sr">${esc(t('tab.' + state.tab))}</caption><thead><tr>${head.map((h, i) => `<th scope="col"${i >= nId && i < nId + nCtx ? ` class="ctx${i === nId ? ' ctx1' : ''}"` : ''}${h.old ? ` title="${esc(t('set.colA'))}: ${esc(h.old)}"` : ''}>${esc(h.name)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>` : `<p class="muted">${esc(q && all ? t('tbl.noHit', { q: state.q.trim() }) : t('tbl.empty'))}</p>`;
   $('#more').innerHTML = total > state.limit ? `<button class="btn morebtn" type="button" id="showMore">${esc(t('tbl.more', { n: fmt(lang, total - state.limit) }))}</button>` : '';
   document.querySelectorAll('#chips [data-k]').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.k === state.tab)));
 }
@@ -354,6 +385,9 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && set.open && set.contains(e.target) && !(e.target.tagName === 'SELECT')) { set.open = false; set.querySelector('summary').focus(); }
 });
 $('#search').addEventListener('input', e => { state.q = e.target.value; state.limit = PAGE; renderTable(); });
+$('#sort').addEventListener('change', e => { state.sort = e.target.value; state.limit = PAGE; renderTable(); });
+// Kullanıcı dosyası yüklüyken sayfa yenilenir ya da kapanırsa tarayıcı sorar (K52): dosyalar hiçbir yere kaydedilmez, yenileyince kaybolur
+addEventListener('beforeunload', e => { if (!state.sample && (state.wb.a || state.wb.b)) { e.preventDefault(); e.returnValue = ''; } });
 // Sürükle bırak: bir kutuya bırakılan dosya o tarafa; sayfaya iki dosya birden bırakılırsa eskisi (değiştirilme tarihi) sola
 ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); const d = e.target.closest && e.target.closest('.drop'); document.querySelectorAll('.drop').forEach(x => x.classList.toggle('over', x === d)); }));
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.querySelectorAll('.drop').forEach(x => x.classList.remove('over')); });

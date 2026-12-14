@@ -12,7 +12,7 @@ const D = {
     'sum.title': 'Özet',
     'sum.delta': '{m} toplamı {o} → {n} ({d}, {p}).', 'sum.same': '{m} toplamı değişmedi: {o}.',
     'sum.parts': 'Farkın kaynakları: {parts}.', 'sum.added': '{n} yeni satır {v}', 'sum.changed': '{n} satırda {m} değişti {v}', 'sum.removed': '{n} satır kalktı {v}',
-    'sum.within': '{n} satırda tolerans altı fark {v}', 'sum.noCommon': 'Bu iki dosyada ortak sütun yok; karşılaştırılamaz. Aynı raporun iki sürümüyse sütunları "Karşılaştırma ayarı"ndan elle eşleştir.',
+    'sum.within': '{n} satırda tolerans altı fark {v}', 'sum.noCommon': 'Bu iki dosyada ortak sütun yok; karşılaştırılamaz. Aynı raporun iki sürümüyse sütunları "Karşılaştırma ayarları"ndan elle eşleştir.',
     'sum.noChangeCols': 'Ortak sütunlarda satır farkı yok, ancak sütunlar aynı değil: {cols}.', 'sum.colsGone': 'yeni sürümde olmayan {names}', 'sum.colsNew': 'yalnız yeni sürümde olan {names}',
     'sum.noMeasure': '{c} satır değişti, {a} satır eklendi, {r} satır kalktı.',
     'sum.rows': '{o} satır → {n} satır', 'sum.noChange': 'İki sürüm aynı: anahtara göre eklenen, kalkan ya da değişen satır yok.',
@@ -22,7 +22,7 @@ const D = {
     'key.notUnique': 'Hiçbir sütun kombinasyonu satırları benzersiz kılmıyor; "{cols}" ile eşleştirildi. Eski dosyada {a}, yeni dosyada {b} yinelenen anahtar var; bunlar sırayla eşlendi.',
     'key.none': 'Anahtar olabilecek sütun bulunamadı. Ayardan seç.', 'key.saved': 'Ayar dosyasından.', 'key.manual': 'Elle seçildi.', 'key.noneChosen': 'Anahtar seçilmedi.',
     'key.lowOverlap': 'Dikkat: iki dosyada ortak olan anahtar değeri oranı %{p}. Yanlış anahtar seçilmiş olabilir.',
-    'set.title': 'Karşılaştırma ayarı', 'set.pairs': 'Sütun eşleştirme', 'set.colA': 'Eski sürümde', 'set.colB': 'Yeni sürümde', 'set.none': '— eşleşmesin —',
+    'set.title': 'Karşılaştırma ayarları', 'set.pairs': 'Sütun eşleştirme', 'set.colA': 'Eski sürümde', 'set.colB': 'Yeni sürümde', 'set.none': '— eşleşmesin —',
     'set.how.name': 'aynı ad', 'set.how.similar': 'benzer (%{s})', 'set.how.saved': 'ayardan', 'set.how.manual': 'elle',
     'set.onlyA': 'Yalnız eski sürümde olan sütunlar: {names}', 'set.onlyB': 'Yalnız yeni sürümde olan sütunlar: {names}',
     'set.mapLabel': '"{c}" sütununun yeni sürümdeki karşılığı', 'set.unmapped': '"{b}" artık "{a}" ile eşli; "{old}" eşleşmesiz kaldı.',
@@ -31,14 +31,15 @@ const D = {
     'set.ci': 'Metinde büyük/küçük harfi yok say', 'set.zeros': 'Anahtarda baştaki sıfırları yok say', 'set.zerosHint': '"00123" ile 123 aynı anahtar olur. "001" ile "1" iki ayrı kayıtsa kapalı bırak.',
     'set.unlike': '"{a}" ile "{b}" pek benzemiyor: toplamları {sa} ve {sb}, aralarında 10 kattan fazla fark var. Doğru sütunsa bu uyarıyı geç.', 'set.save': 'Ayarı kaydet (.json)', 'set.load': 'Ayar yükle', 'set.loaded': 'Ayar uygulandı: {name}', 'set.bad': 'Bu dosya bir Kıyas ayarı değil.',
     'br.title': 'Toplam köprüsü', 'br.old': 'Eski toplam', 'br.added': 'Yeni satırlar', 'br.changed': 'Değişen satırlar', 'br.removed': 'Kalkan satırlar', 'br.new': 'Yeni toplam',
-    'br.pickMeasure': 'Köprü için toplamı izlenecek sütun seçilmedi: sayısal sütunlar ({cols}) birim fiyat ya da oran gibi görünüyor, toplamları anlamlı değil. Gerekirse "Karşılaştırma ayarı"ndan seç.', 'br.noNumeric': 'İki dosyada eşleşen sayısal sütun yok; köprü çizilmez.',
+    'br.pickMeasure': 'Köprü için toplamı izlenecek sütun seçilmedi: sayısal sütunlar ({cols}) birim fiyat ya da oran gibi görünüyor, toplamları anlamlı değil. Gerekirse "Karşılaştırma ayarları"ndan seç.', 'br.noNumeric': 'İki dosyada eşleşen sayısal sütun yok; köprü çizilmez.',
     'br.within': 'Tolerans altı', 'br.rows': '{n} satır', 'br.rowsIn': '{n} satırda {m}', 'br.axis': 'Eksen sıfırdan değil {v} değerinden başlar; toplam çubuklarının boyu toplamla orantılı değildir (kırık işareti).',
     'br.aria': '{m} toplam köprüsü: eski toplam {o}; yeni satırlar {a}; değişen satırlar {c}; kalkan satırlar {r}; yeni toplam {n}.',
-    'br.dimTitle': 'Farkın en çok geldiği {dim} değerleri', 'br.net': 'Net fark', 'br.blank': '(boş)',
-    'tab.changed': 'Değişenler', 'tab.added': 'Eklenenler', 'tab.removed': 'Kalkanlar', 'tabs.label': 'Fark türü',
+    'br.dimTitle': 'Farkın en çok geldiği {dim} değerleri', 'br.net': 'Net fark', 'br.blank': '(boş)', 'br.scroll': 'Grafiğin tamamı için yana kaydır →',
+    'tab.changed': 'Değişenler', 'tab.added': 'Eklenenler', 'tab.removed': 'Kalkanlar', 'tab.same': 'Değişmeyenler', 'tabs.label': 'Fark türü',
     'tbl.search': 'Ara', 'tbl.more': '{n} satır daha göster', 'tbl.empty': 'Bu türde satır yok.', 'tbl.cols': 'Değişen sütunlar',
     'tbl.row': 'Satır (eski → yeni)', 'tbl.noHit': '"{q}" için bu sekmede sonuç yok.', 'tbl.old': 'eski değer', 'tbl.new': 'yeni değer',
-    'ex.btn': 'Farklar Excel\'ini indir', 'ex.done': 'İndirildi: {name}', 'ex.sheet.summary': 'Özet', 'ex.old': 'eski', 'ex.new': 'yeni', 'ex.diff': 'fark',
+    'tbl.sort': 'Sıralama', 'tbl.sortFile': 'Dosyadaki sıra', 'tbl.sortImpact': 'Büyük fark önce ({m})', 'tbl.days': '{n} gün', 'tbl.dupAt': '{n}. tekrar · satır {a} → {b}',
+    'ex.btn': 'Farkları indir (Excel)', 'ex.done': 'İndirildi: {name}', 'ex.sheet.summary': 'Özet', 'ex.old': 'eski', 'ex.new': 'yeni', 'ex.diff': 'fark',
     'ex.k.file': 'Dosya', 'ex.k.key': 'Anahtar', 'ex.k.rows': 'Satır', 'ex.k.measure': 'İzlenen sütun', 'ex.k.date': 'Tarih',
     'ex.k.sheet': 'Sayfa', 'ex.k.tol': 'Sayısal tolerans', 'ex.k.ci': 'Büyük/küçük harf', 'ex.k.zeros': 'Anahtarda baştaki sıfır', 'ex.ci.on': 'yok sayıldı', 'ex.ci.off': 'dikkate alındı', 'ex.k.cols': 'Sütun farkı', 'ex.k.within': 'Tolerans altı fark', 'ex.note': 'Kıyas ile üretildi (kiyas.ysfdurak.com). Değişen hücreler sarı, yeni satırlar yeşil, kalkan satırlar kırmızı.',
     'n.tooLarge': 'Dosya çok büyük|{name} sınırı aşıyor (200 MB ya da 8 milyon dolu hücre).', 'n.xls': 'Eski Excel biçimi|{name} eski .xls biçiminde. Excel\'de Dosya › Farklı Kaydet › Excel Çalışma Kitabı (.xlsx) ile kaydedip tekrar dene.',
@@ -47,15 +48,15 @@ const D = {
     'n.noRowsA': 'Veri satırı yok|Eski sürümde başlıktan sonra veri satırı yok; yeni sürümün bütün satırları "eklendi" sayıldı.', 'n.noRowsB': 'Veri satırı yok|Yeni sürümde başlıktan sonra veri satırı yok; eski sürümün bütün satırları "kalktı" sayıldı.',
     'n.cols': 'Sütun farkı|{text}', 'n.noKey': 'Anahtar yok|Satırlar dosyadaki sırayla eşlendi. Araya satır girdiyse ya da sıra değiştiyse sonuç yanlış olur; ayardan bir anahtar seç.',
     'n.sheets': 'Farklı sayfalar|Eski sürümde "{a}", yeni sürümde "{b}" sayfası karşılaştırılıyor. Doğru sayfaları seçtiğinden emin ol.',
-    'n.zeroKeys': 'Baştaki sıfır|{n} eklenen satırın anahtarı, kalkan bir satırınkinden yalnız baştaki sıfırlarla ayrılıyor ({ex}). Aynı kalemse dosyalardan birinde kod biçimi değişmiş olabilir.', 'n.zerosBtn': 'Bu ayarı aç: baştaki sıfırları yok say', 'n.zerosOn': 'Baştaki sıfır yok sayıldı|Anahtarda yalnız rakamdan oluşan değerlerin baştaki sıfırları atıldı ("00123" ile 123 aynı satır). "001" ile "1" iki ayrı kayıtsa ayarı "Karşılaştırma ayarı"ndan kapat.',
+    'n.zeroKeys': 'Baştaki sıfır|{n} eklenen satırın anahtarı, kalkan bir satırınkinden yalnız baştaki sıfırlarla ayrılıyor ({ex}). Aynı kalemse dosyalardan birinde kod biçimi değişmiş olabilir.', 'n.zerosBtn': 'Bu ayarı aç: baştaki sıfırları yok say', 'n.zerosOn': 'Baştaki sıfır yok sayıldı|Anahtarda yalnız rakamdan oluşan değerlerin baştaki sıfırları atıldı ("00123" ile 123 aynı satır). "001" ile "1" iki ayrı kayıtsa ayarı "Karşılaştırma ayarları"ndan kapat.',
     'n.noValue': 'Formülün değeri yok|{name}: {n} formül hücresinin hesaplanmış değeri dosyada yok; bu hücreler boş sayıldı. Dosyayı Excel\'de açıp kaydedersen değerler yazılır.',
     'n.waitB': 'Yeni sürümü seç|{name} okundu ({n} dolu satır). Karşılaştırma için yeni sürümü de seç.', 'n.waitA': 'Eski sürümü seç|{name} okundu ({n} dolu satır). Karşılaştırma için eski sürümü de seç.', 'n.header': 'Başlık satırı|Eski sürümde {a}. satır, yeni sürümde {b}. satır başlık olarak alındı.',
-    'n.dupKeys': 'Yinelenen anahtar|Aynı anahtarlı satırlar sırayla eşlendi; sonuçları kontrol et.',
+    'n.dupKeys': 'Yinelenen anahtar|Aynı anahtarlı satırlar dosyadaki sırayla eşlendi (1. ile 1., 2. ile 2.): {list}. Değişenler tablosunda bu satırların kaynak satır numarası yazar. Sıra değiştiyse sonuç yanlış olur; ayardan ikinci bir anahtar sütunu ekle.', 'n.dupItem': '{k} (eski {a}, yeni {b} satır)',
     'foot.privacy': 'Gizlilik: dosyaların ve sonuçlar hiçbir yere gönderilmez; çerez, analitik ve dış yazı tipi yok. Tarayıcında yalnızca dil seçimin saklanır.',
     'foot.text': 'Kıyas · Yusuf Durak · PolyForm Shield 1.0.0 lisansı ile ücretsiz'
   },
   en: {
-    'doc.title': 'Kiyas · Compare two versions of the same report', 'doc.desc': 'Compare two Excel or CSV files by matching rows on a key, and see which rows the change in the total comes from. Free, no install; your files never leave your browser.',
+    'doc.title': 'Kıyas · Compare two versions of the same report', 'doc.desc': 'Compare two Excel or CSV files by matching rows on a key, and see which rows the change in the total comes from. Free, no install; your files never leave your browser.',
     'brand.lead': 'Compares two versions of the same report by matching rows on a key, and answers "why doesn\'t the total match?" in one sentence. Your files stay on this page; the comparison runs in your browser.',
     'lang.switch': 'Türkçe', 'lang.title': 'Türkçeye geç', 'foot.source': 'Source code', 'foot.mcp': 'Use with Claude (MCP)',
     'side.a': 'Old version', 'side.b': 'New version', 'side.aSub': 'e.g. last month', 'side.bSub': 'e.g. this month', 'sample.tag': 'sample',
@@ -82,18 +83,19 @@ const D = {
     'set.reset': 'Back to automatic settings', 'set.mismatch': 'These settings do not fit these files; missing columns: {names}. The previous settings were kept.', 'set.tolBad': 'Tolerance must be 0 or a positive number (e.g. 0.5).',
     'set.measure': 'Column whose total to track', 'set.dim': 'Break the change down by', 'set.dimNone': '— no breakdown —', 'set.tol': 'Numeric tolerance', 'set.tolHint': 'Differences up to this are ignored (rounding).',
     'set.ci': 'Ignore upper/lower case in text', 'set.zeros': 'Ignore leading zeros in the key', 'set.zerosHint': '"00123" and 123 become the same key. Leave it off if "001" and "1" are two different records.',
-    'set.unlike': '"{a}" and "{b}" do not look alike: their totals are {sa} and {sb}, more than 10 times apart. If this is the right column, ignore this warning.', 'set.save': 'Save settings (.json)', 'set.load': 'Load settings', 'set.loaded': 'Settings applied: {name}', 'set.bad': 'This file is not a Kiyas settings file.',
+    'set.unlike': '"{a}" and "{b}" do not look alike: their totals are {sa} and {sb}, more than 10 times apart. If this is the right column, ignore this warning.', 'set.save': 'Save settings (.json)', 'set.load': 'Load settings', 'set.loaded': 'Settings applied: {name}', 'set.bad': 'This file is not a Kıyas settings file.',
     'br.title': 'Total bridge', 'br.old': 'Old total', 'br.added': 'New rows', 'br.changed': 'Changed rows', 'br.removed': 'Removed rows', 'br.new': 'New total',
     'br.pickMeasure': 'No column was chosen for the bridge: the numeric columns ({cols}) look like unit prices or rates, whose totals mean nothing. Choose one in "Comparison settings" if needed.', 'br.noNumeric': 'There is no matched numeric column, so no bridge is drawn.',
     'br.within': 'Within tolerance', 'br.rows': '{n} rows', 'br.rows.one': '1 row', 'br.rowsIn': '{m}: {n} rows', 'br.rowsIn.one': '{m}: 1 row', 'br.axis': 'The axis starts at {v}, not at zero; total bars are not drawn to scale (break mark).',
     'br.aria': '{m} total bridge: old total {o}; new rows {a}; changed rows {c}; removed rows {r}; new total {n}.',
-    'br.dimTitle': '{dim} values driving the change', 'br.net': 'Net change', 'br.blank': '(blank)',
-    'tab.changed': 'Changed', 'tab.added': 'Added', 'tab.removed': 'Removed', 'tabs.label': 'Change type',
+    'br.dimTitle': '{dim} values driving the change', 'br.net': 'Net change', 'br.blank': '(blank)', 'br.scroll': 'Scroll sideways to see the whole chart →',
+    'tab.changed': 'Changed', 'tab.added': 'Added', 'tab.removed': 'Removed', 'tab.same': 'Unchanged', 'tabs.label': 'Change type',
     'tbl.search': 'Search', 'tbl.more': 'Show {n} more rows', 'tbl.more.one': 'Show 1 more row', 'tbl.empty': 'No rows of this type.', 'tbl.cols': 'Changed columns',
     'tbl.row': 'Row (old → new)', 'tbl.noHit': 'No results for "{q}" on this tab.', 'tbl.old': 'old value', 'tbl.new': 'new value',
+    'tbl.sort': 'Sort', 'tbl.sortFile': 'File order', 'tbl.sortImpact': 'Largest change first ({m})', 'tbl.days': '{n} days', 'tbl.days.one': '1 day', 'tbl.dupAt': 'occurrence {n} · row {a} → {b}',
     'ex.btn': 'Download the differences (Excel)', 'ex.done': 'Downloaded: {name}', 'ex.sheet.summary': 'Summary', 'ex.old': 'old', 'ex.new': 'new', 'ex.diff': 'change',
     'ex.k.file': 'File', 'ex.k.key': 'Key', 'ex.k.rows': 'Rows', 'ex.k.measure': 'Tracked column', 'ex.k.date': 'Date',
-    'ex.k.sheet': 'Sheet', 'ex.k.tol': 'Numeric tolerance', 'ex.k.ci': 'Upper/lower case', 'ex.k.zeros': 'Leading zeros in the key', 'ex.ci.on': 'ignored', 'ex.ci.off': 'compared', 'ex.k.cols': 'Column changes', 'ex.k.within': 'Within tolerance', 'ex.note': 'Generated with Kiyas (kiyas.ysfdurak.com). Changed cells are yellow, new rows green, removed rows red.',
+    'ex.k.sheet': 'Sheet', 'ex.k.tol': 'Numeric tolerance', 'ex.k.ci': 'Upper/lower case', 'ex.k.zeros': 'Leading zeros in the key', 'ex.ci.on': 'ignored', 'ex.ci.off': 'compared', 'ex.k.cols': 'Column changes', 'ex.k.within': 'Within tolerance', 'ex.note': 'Generated with Kıyas (kiyas.ysfdurak.com). Changed cells are yellow, new rows green, removed rows red.',
     'n.tooLarge': 'File too large|{name} exceeds the limit (200 MB or 8 million filled cells).', 'n.xls': 'Old Excel format|{name} is an old .xls file. In Excel use File › Save As › Excel Workbook (.xlsx) and try again.',
     'n.protected': 'File is encrypted or protected|{name} could not be opened. Remove the protection and try again.', 'n.notTable': 'No table found|{name} does not look like an Excel or CSV file.',
     'n.totals': 'Total rows set aside|{n} total rows were not compared: {labels}.', 'n.totals.one': 'Total row set aside|1 total row was not compared: {labels}.', 'n.empty': 'Empty file|{name} has no filled cells.',
@@ -104,9 +106,9 @@ const D = {
     'n.zeroKeys.one': 'Leading zeros|1 added row has a key that differs from a removed row\'s key only by leading zeros ({ex}). If it is the same item, the code format changed in one of the files.', 'n.zerosBtn': 'Turn on: ignore leading zeros', 'n.zerosOn': 'Leading zeros ignored|Leading zeros were dropped from all-digit key values ("00123" and 123 are the same row). If "001" and "1" are two different records, turn this off in "Comparison settings".',
     'n.noValue': 'Formula without a value|{name}: {n} formula cells have no calculated value in the file; they were read as blank. Open and save the file in Excel to store the values.',
     'n.waitB': 'Choose the new version|{name} was read ({n} filled rows). Choose the new version as well to compare.', 'n.waitA': 'Choose the old version|{name} was read ({n} filled rows). Choose the old version as well to compare.', 'n.header': 'Header row|Row {a} of the old version and row {b} of the new version were used as headers.',
-    'n.dupKeys': 'Duplicate keys|Rows with the same key were matched in order; check the results.',
+    'n.dupKeys': 'Duplicate keys|Rows with the same key were matched in file order (1st with 1st, 2nd with 2nd): {list}. The Changed table shows the source row numbers of these rows. If the order changed, the result is wrong; add a second key column in the settings.', 'n.dupItem': '{k} (old {a}, new {b} rows)',
     'foot.privacy': 'Privacy: your files and results are never sent anywhere; no cookies, analytics or external fonts. Only your language choice is stored in your browser.',
-    'foot.text': 'Kiyas · Yusuf Durak · free under the PolyForm Shield 1.0.0 licence'
+    'foot.text': 'Kıyas · Yusuf Durak · free under the PolyForm Shield 1.0.0 licence'
   }
 };
 export function makeT(lang) {
@@ -121,6 +123,26 @@ export function fmt(lang, x, signed = false, digits = 2) {
   if (x == null || !Number.isFinite(x)) return '';
   const s = new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'tr-TR', { maximumFractionDigits: digits }).format(Math.abs(x));
   return (x < 0 ? '−' : signed && x > 0 ? '+' : '') + s;
+}
+/** Sabit ondalıklı sayı (K30): toplam ve köprü değerleri ölçü sütununun ondalığıyla, hep aynı sayıda ondalıkla yazılır. */
+export function fmtFixed(lang, x, signed = false, dp = 0) {
+  if (x == null || !Number.isFinite(x)) return '';
+  const s = new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'tr-TR', { minimumFractionDigits: dp, maximumFractionDigits: dp }).format(Math.abs(x));
+  return (x < 0 && s.replace(/[^1-9]/g, '') ? '−' : signed && x > 0 && s.replace(/[^1-9]/g, '') ? '+' : '') + s;
+}
+/** Ölçü sütununun gösterim ondalığı: iki sürümdeki en büyük (en çok 2). */
+export const measureDigits = res => { const b = res.bridge; if (!b) return 0; const p = res.map.pairs[b.measure]; return Math.max(res.A.columns[p.a].decimals || 0, res.B.columns[p.b].decimals || 0); };
+/** Eşlenen sütunun sonuçta görünen adı (K42): yeni sürümdeki ad. Sütun adı değiştiyse ("Tutar" → "Tutar (TL)") her sekmede ve Excel'de aynı ad. */
+export const pairName = (res, k) => res.B.columns[res.map.pairs[k].b].name;
+/** Tarih değeri (ISO "2026-02-01" ya da "2026-02-01 08:30") arayüz dilinde: TR 01.02.2026, EN ISO kalır (K32). */
+export function fmtDate(lang, v) {
+  const m = typeof v === 'string' && /^(\d{4})-(\d{2})-(\d{2})( \d{2}:\d{2})?$/.exec(v);
+  return m && lang === 'tr' ? `${m[3]}.${m[2]}.${m[1]}${m[4] || ''}` : v;
+}
+/** İki ISO tarih arasındaki gün farkı (saatsiz); tarih değilse null. */
+export function dayDiff(a, b) {
+  const d = x => (typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) ? Date.UTC(+x.slice(0, 4), +x.slice(5, 7) - 1, +x.slice(8, 10)) : null);
+  const x = d(a), y = d(b); return x == null || y == null ? null : Math.round((y - x) / 864e5);
 }
 /**
  * Eski ve yeni değeri yan yana yazmak için ondalık sayısı: 2 ondalıkta aynı görünen iki farklı değer
@@ -146,7 +168,7 @@ export function colsText(t, res) {
 
 /** Sonucun tek cümlelik özeti (web başlığı, Excel Özet sayfası ve MCP aynı cümleyi kullanır). */
 export function summaryText(t, lang, res) {
-  const { diff: d, bridge: b, A, map } = res;
+  const { diff: d, bridge: b } = res;
   if (res.blocked === 'noCommon') return t('sum.noCommon');
   if (!d.changed.length && !d.added.length && !d.removed.length) {
     // Satırlar aynı ama sütun kalkmış ya da eklenmişse "iki sürüm aynı" denmez (ölçü sütunu kalkmış olabilir).
@@ -154,19 +176,19 @@ export function summaryText(t, lang, res) {
     return cols ? t('sum.noChangeCols', { cols }) : t('sum.noChange');
   }
   if (!b) return t('sum.noMeasure', { c: fmt(lang, d.changed.length), a: fmt(lang, d.added.length), r: fmt(lang, d.removed.length) });
-  const m = A.columns[map.pairs[b.measure].a].name;
-  const head = Math.abs(b.delta) < 1e-9 ? t('sum.same', { m, o: fmt(lang, b.oldTotal) })
-    : t('sum.delta', { m, o: fmt(lang, b.oldTotal), n: fmt(lang, b.newTotal), d: fmt(lang, b.delta, true), p: b.oldTotal ? pct(lang, b.delta / Math.abs(b.oldTotal)) : '—' });
+  const m = pairName(res, b.measure), dp = measureDigits(res), v = (x, s) => fmtFixed(lang, x, s, dp);
+  const head = Math.abs(b.delta) < 1e-9 ? t('sum.same', { m, o: v(b.oldTotal) })
+    : t('sum.delta', { m, o: v(b.oldTotal), n: v(b.newTotal), d: v(b.delta, true), p: b.oldTotal ? pct(lang, b.delta / Math.abs(b.oldTotal)) : '—' });
   const parts = [], n = x => fmt(lang, x);
-  if (b.counts.added) parts.push(t('sum.added', { n: n(b.counts.added), v: fmt(lang, b.added, true) }));
+  if (b.counts.added) parts.push(t('sum.added', { n: n(b.counts.added), v: v(b.added, true) }));
   // "Değişen" çipi herhangi bir sütunu değişen satırı sayar; buradaki sayı yalnız izlenen sütunu değişenlerdir, bu yüzden sütun adı yazılır.
-  if (b.counts.changed) parts.push(t('sum.changed', { n: n(b.counts.changed), m, v: fmt(lang, b.changed, true) }));
-  if (b.counts.within) parts.push(t('sum.within', { n: n(b.counts.within), v: fmt(lang, b.within, true) }));
-  if (b.counts.removed) parts.push(t('sum.removed', { n: n(b.counts.removed), v: fmt(lang, -b.removed, true) }));
+  if (b.counts.changed) parts.push(t('sum.changed', { n: n(b.counts.changed), m, v: v(b.changed, true) }));
+  if (b.counts.within) parts.push(t('sum.within', { n: n(b.counts.within), v: v(b.within, true) }));
+  if (b.counts.removed) parts.push(t('sum.removed', { n: n(b.counts.removed), v: v(-b.removed, true) }));
   return parts.length ? `${head} ${t('sum.parts', { parts: parts.join(' · ') })}` : head;
 }
 export function keyText(t, res) {
-  const { key, A, map } = res, cols = key.cols.map(k => A.columns[map.pairs[k].a].name).join(' + ');
+  const { key } = res, cols = key.cols.map(k => pairName(res, k)).join(' + ');
   const s = key.reason === 'none' ? t('key.none') : (key.reason === 'saved' || key.reason === 'manual') ? (key.cols.length ? t('key.' + key.reason) : t('key.noneChosen')) : t('key.' + key.reason, { cols, a: key.dupA, b: key.dupB });
   return key.reason !== 'none' && key.cols.length && key.overlap < 0.3 ? `${s} ${t('key.lowOverlap', { p: Math.round(key.overlap * 100) })}` : s;
 }
@@ -188,7 +210,10 @@ export function resultNotes(t, res) {
   if (res.map.removed.length || res.map.added.length) out.push({ code: 'cols', args: { text: colsText(t, res) } });
   if (!A.rows.length || !B.rows.length) out.push({ code: A.rows.length ? 'noRowsB' : 'noRowsA', level: 'err' });
   else if (d.positional) out.push({ code: 'noKey', level: 'err' });
-  if (d.dupKeys) out.push({ code: 'dupKeys', level: 'err' });
+  if (d.dupKeys) {
+    const ds = d.dups || [], list = ds.slice(0, 5).map(x => t('n.dupItem', { k: x.label || '—', a: x.a, b: x.b })).join(', ') + (ds.length > 5 ? `, … (${ds.length})` : '');
+    out.push({ code: 'dupKeys', level: 'err', args: { list } });
+  }
   if (res.opts && res.opts.zeros) out.push({ code: 'zerosOn', level: 'info' });
   if (res.zeroKeys && res.zeroKeys.length) out.push({ code: 'zeroKeys', action: 'zerosOn', args: { n: res.zeroKeys.length, ex: res.zeroKeys.slice(0, 3).map(([a, b]) => `${a} ↔ ${b}`).join(', ') } });
   return out;

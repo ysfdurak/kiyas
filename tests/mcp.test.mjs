@@ -59,7 +59,7 @@ test('MCP: kiyasla, farklari_listele, farklari_kaydet; izinli klasör ve üzerin
   try {
     assert.deepEqual((await client.listTools()).tools.map(x => x.name).sort(), ['farklari_kaydet', 'farklari_listele', 'kiyasla']);
     const k = (await client.callTool({ name: 'kiyasla', arguments: { eski: fa, yeni: fb, boyut: 'Depo' } })).content[0].text;
-    assert.match(k, /Tutar toplamı 6\.183\.810 → 6\.793\.120/); assert.match(k, /Anahtar: Kalem No/); assert.match(k, /Tutar → Tutar \(TL\)/); assert.match(k, /Depo değerleri/);
+    assert.match(k, /Tutar \(TL\) toplamı 6\.183\.810 → 6\.793\.120/); assert.match(k, /Anahtar: Kalem No/); assert.match(k, /Tutar → Tutar \(TL\)/); assert.match(k, /Depo değerleri/);
     const l = (await client.callTool({ name: 'farklari_listele', arguments: { eski: fa, yeni: fb, tur: 'eklenen' } })).content[0].text;
     assert.equal(l.trim().split('\n').length, 4, 'başlık + 3 eklenen satır');
     const hedef = path.join(dir, 'farklar.xlsx');

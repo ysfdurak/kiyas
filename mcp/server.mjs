@@ -11,7 +11,7 @@ import { z } from 'zod';
 import JSZip from 'jszip';
 import { readFile, pickSheet } from './files.mjs';
 import { compare, parseNumber } from '../web/js/core.js';
-import { makeT, summaryText, keyText, noteText, fmt, digitsFor, resultNotes } from '../web/js/i18n.js';
+import { makeT, summaryText, keyText, noteText, fmt, digitsFor, resultNotes, pairName } from '../web/js/i18n.js';
 import { diffSheets, buildXlsx } from '../web/js/export.js';
 
 const ROOTS = (process.argv.slice(2).filter(a => !a.startsWith('--')).length ? process.argv.slice(2).filter(a => !a.startsWith('--')) : [os.homedir()]).map(r => path.resolve(r));
@@ -58,7 +58,7 @@ server.registerTool('kiyasla', {
 }, async args => {
   const lang = args.dil || 'tr', t = makeT(lang), { res, fa, fb, sa, sb } = await run(args), { A, B, map, diff: d, bridge: b } = res;
   const out = [`## ${fa.name} (${sa.name}) → ${fb.name} (${sb.name})`, '', summaryText(t, lang, res), ''];
-  out.push(`${t('key.title')}: ${res.key.cols.map(k => A.columns[map.pairs[k].a].name).join(' + ') || '—'} — ${keyText(t, res)}`);
+  out.push(`${t('key.title')}: ${res.key.cols.map(k => pairName(res, k)).join(' + ') || '—'} — ${keyText(t, res)}`);
   if (!res.blocked) out.push(`${t('chip.changed')}: ${d.changed.length} · ${t('chip.added')}: ${d.added.length} · ${t('chip.removed')}: ${d.removed.length} · ${t('chip.same')}: ${d.unchanged.length} (${t('sum.rows', { o: A.rows.length, n: B.rows.length })})`);
   const notes = [...resultNotes(t, res)];
   if (!res.blocked && sa.name.toLocaleLowerCase('tr') !== sb.name.toLocaleLowerCase('tr') && (fa.sheets.length > 1 || fb.sheets.length > 1)) notes.push({ code: 'sheets', args: { a: sa.name, b: sb.name } });
@@ -68,7 +68,7 @@ server.registerTool('kiyasla', {
   if (map.removed.length) out.push(t('set.onlyA', { names: map.removed.map(i => A.columns[i].name).join(', ') }));
   if (map.added.length) out.push(t('set.onlyB', { names: map.added.map(j => B.columns[j].name).join(', ') }));
   if (b && b.byDim && b.dim != null) {
-    out.push('', `### ${t('br.dimTitle', { dim: A.columns[map.pairs[b.dim].a].name })}`);
+    out.push('', `### ${t('br.dimTitle', { dim: pairName(res, b.dim) })}`);
     b.byDim.slice(0, 10).forEach(x => out.push(`- ${x.label ?? t('br.blank')}: ${t('br.net')} ${fmt(lang, x.net, true)} (${t('br.added')} ${fmt(lang, x.added, true)}, ${t('br.changed')} ${fmt(lang, x.changed, true)}, ${t('br.removed')} ${fmt(lang, -x.removed, true)})`));
   }
   return text(out.join('\n'));
@@ -88,9 +88,9 @@ server.registerTool('farklari_listele', {
   if (args.tur === 'degisen') d.changed.slice(0, 200).forEach(m => lines.push(`- ${id(m)}: ${m.cells.map(c => {
     const ca = A.columns[P[c].a], cb = B.columns[P[c].b], ov = A.rows[m.a][P[c].a], nv = B.rows[m.b][P[c].b];
     const on = ca.type === 'number' ? parseNumber(ov, ca.style) : null, nn = ca.type === 'number' ? parseNumber(nv, cb.style) : null, num = on != null && nn != null, dg = num ? digitsFor(lang, on, nn) : 2;
-    return `${ca.name} ${show(ov, dg)} → ${show(nv, dg)}${num ? ` (${fmt(lang, nn - on, true, dg)})` : ''}`;
+    return `${pairName(res, c)} ${show(ov, dg)} → ${show(nv, dg)}${num ? ` (${fmt(lang, nn - on, true, dg)})` : ''}`;
   }).join('; ')}`));
-  else { const T = args.tur === 'eklenen' ? B : A, list = args.tur === 'eklenen' ? d.added : d.removed; lines.push(T.columns.map(c => c.name).join(' | ')); list.slice(0, 200).forEach(i => lines.push(T.rows[i].map(show).join(' | '))); }
+  else { const T = args.tur === 'eklenen' ? B : A, list = args.tur === 'eklenen' ? d.added : d.removed; const side = args.tur === 'eklenen' ? 'b' : 'a'; lines.push(T.columns.map((c, ci) => { const k = P.findIndex(p => p[side] === ci); return k < 0 ? c.name : pairName(res, k); }).join(' | ')); list.slice(0, 200).forEach(i => lines.push(T.rows[i].map(show).join(' | '))); }
   const total = args.tur === 'degisen' ? d.changed.length : args.tur === 'eklenen' ? d.added.length : d.removed.length;
   if (total > 200) lines.push(`… +${total - 200}`);
   return text(total ? lines.join('\n') : makeT(lang)('tbl.empty'));

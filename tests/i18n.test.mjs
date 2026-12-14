@@ -24,7 +24,7 @@ test('i18n: yer tutucular iki dilde aynı', () => {
 });
 
 test('i18n: İngilizce metinde Türkçe harf yok', () => {
-  const allow = /T[üu]rk[çc]e(ye)?|Türkçeye geç/;   // dil düğmesi Türkçe yazılır
+  const allow = /T[üu]rk[çc]e(ye)?|Türkçeye geç|Kıyas/g;   // dil düğmesi Türkçe yazılır; ürün adı her dilde "Kıyas" (K33, portföyde "Duruş" gibi)
   Object.entries(DICT.en).forEach(([k, v]) => { if (k.startsWith('lang.')) return; assert.doesNotMatch(v.replace(allow, ''), /[çğıöşüÇĞİÖŞÜ]/, `${k}: ${v}`); });
 });
 

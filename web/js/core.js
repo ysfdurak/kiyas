@@ -139,7 +139,10 @@ function profile(vals) {
   const type = numeric >= 0.9 && !leadingZero ? 'number' : dates >= 0.9 ? 'date' : 'text';
   const uniq = new Set(nonEmpty.map(v => normValue(v, type, style))).size;
   const integer = type === 'number' && nonEmpty.every(v => Number.isInteger(parseNumber(v, style)));
-  return { type, style, blank: 1 - nonEmpty.length / (vals.length || 1), unique: uniq / n, distinct: uniq, integer };
+  // Gösterim ondalığı (K30): sütundaki en çok ondalık (en çok 2). Toplamlar hep bu kadar ondalıkla yazılır:
+  // "1.131.547,65 → 1.100.559,7" gibi aynı cümlede iki ayrı ondalık görünmez.
+  const decimals = type !== 'number' || integer ? 0 : Math.min(2, Math.max(0, ...nonEmpty.map(v => { const x = parseNumber(v, style); if (x == null) return 0; const m = /\.(\d+)/.exec(String(+x.toPrecision(15))); return m ? m[1].length : 0; })));
+  return { type, style, blank: 1 - nonEmpty.length / (vals.length || 1), unique: uniq / n, distinct: uniq, integer, decimals };
 }
 
 /** Karşılaştırma için tek biçim: sayı → number, tarih → ISO, metin → kırpılmış dize. */
@@ -210,6 +213,12 @@ export function guessKey(A, B, map) {
   const top = cands.slice(0, 12).map(c => c.k);
   if (!found) { const l = []; for (let i = 0; i < top.length; i++) for (let j = i + 1; j < top.length; j++) l.push([top[i], top[j]]); found = choose(l); }
   if (!found) { const t8 = top.slice(0, 8), l = []; for (let i = 0; i < t8.length; i++) for (let j = i + 1; j < t8.length; j++) for (let k = j + 1; k < t8.length; k++) l.push([t8[i], t8[j], t8[k]]); found = choose(l); }
+  // K72: kısmen boş sütun (ör. bazı satırlarda boş "Alt Kod") tek başına anahtar olamaz, ama dolu bir sütunla birlikte
+  // satırları benzersiz kılıyorsa bileşik anahtara girer: "Grup" yinelenirken "Grup + Kod" benzersizse o seçilir.
+  if (!found) {
+    const part = pairs.map((p, k) => ({ k, p })).filter(x => { const ca = A.columns[x.p.a], cb = B.columns[x.p.b]; return !ok(x.p) && ca.blank < 0.5 && cb.blank < 0.5 && ca.distinct > 1 && (ca.type !== 'number' || (ca.integer && KEY_NAME.test(ca.name))); }).map(x => x.k);
+    const l = []; top.forEach(f => part.forEach(k => l.push([f, k].sort((x, y) => x - y)))); found = choose(l);
+  }
   let ks, unique = true, dupA = 0, dupB = 0, reason;
   if (found) { ks = found.ks; reason = ks.length === 1 ? 'single' : 'combo'; }
   else { ks = cands.length ? [cands[0].k] : []; const r = ks.length ? test(ks) : { a: 0, b: 0 }; unique = false; dupA = r.a; dupB = r.b; reason = ks.length ? 'notUnique' : 'none'; }
@@ -242,8 +251,10 @@ export const numSame = (a, b, tol = 0) => Math.abs(a - b) <= tol + 8 * Number.EP
 export function diffTables(A, B, map, opts = {}) {
   const pairs = map.pairs, key = opts.key || [], tol = opts.tol || 0;
   const kA = key.map(k => pairs[k].a), kB = key.map(k => pairs[k].b);
-  const index = (T, idx) => { const m = new Map(), occ = new Map(); T.rows.forEach((r, i) => { const base = keyOf(T, r, idx, opts), n = (occ.get(base) || 0) + 1; occ.set(base, n); m.set(n > 1 ? base + '\u0002' + n : base, i); }); return { m, occ }; };
+  const index = (T, idx) => { const m = new Map(), occ = new Map(), nth = new Map(); T.rows.forEach((r, i) => { const base = keyOf(T, r, idx, opts), n = (occ.get(base) || 0) + 1; occ.set(base, n); nth.set(i, n); m.set(n > 1 ? base + '\u0002' + n : base, i); }); return { m, occ, nth }; };
   const IA = index(A, kA), IB = index(B, kB);
+  // Yinelenen anahtar (K51): hangi anahtar kaç kez geçiyor; eşlenen satırda kaçıncı tekrar olduğu (m.dup) yazılır
+  const baseA = i => keyOf(A, A.rows[i], kA, opts), isDup = base => (IA.occ.get(base) || 0) > 1 || (IB.occ.get(base) || 0) > 1;
   const valueCols = pairs.map((p, k) => k).filter(k => !key.includes(k));
   const same = (x, y, ca) => {
     const a = normValue(x, ca.type, ca.style, opts), b = normValue(y, ca.type, ca.style, opts);
@@ -257,13 +268,20 @@ export function diffTables(A, B, map, opts = {}) {
     if (ib == null) { removed.push(ia); return; }
     const ra = A.rows[ia], rb = B.rows[ib], cells = [];
     valueCols.forEach(c => { const p = pairs[c]; if (!same(ra[p.a], rb[p.b], A.columns[p.a])) cells.push(c); });
-    (cells.length ? changed : unchanged).push({ a: ia, b: ib, cells });
+    const m = { a: ia, b: ib, cells }; if (key.length && isDup(baseA(ia))) m.dup = IA.nth.get(ia);
+    (cells.length ? changed : unchanged).push(m);
   });
   IB.m.forEach((ib, k) => { if (!IA.m.has(k)) added.push(ib); });
   // Anahtar yoksa bütün satırların anahtarı aynıdır ve satırlar dosyadaki sırayla eşlenir: bu "yinelenen anahtar" değil, sıra eşlemesidir.
   const positional = !key.length;
   const dupKeys = !positional && [...IA.occ.values(), ...IB.occ.values()].some(n => n > 1);
-  return { key, valueCols, changed, added, removed, unchanged, dupKeys, positional, tol };
+  const dups = [];
+  if (dupKeys) {
+    const label = (T, r, idx) => idx.map(i => (r[i] == null ? '' : String(r[i]).trim())).join(' + ');
+    const first = new Map(); A.rows.forEach((r, i) => { const b = keyOf(A, r, kA, opts); if (!first.has(b)) first.set(b, label(A, r, kA)); }); B.rows.forEach((r, i) => { const b = keyOf(B, r, kB, opts); if (!first.has(b)) first.set(b, label(B, r, kB)); });
+    first.forEach((lab, b) => { const a = IA.occ.get(b) || 0, n = IB.occ.get(b) || 0; if (a > 1 || n > 1) dups.push({ label: lab, a, b: n }); });
+  }
+  return { key, valueCols, changed, added, removed, unchanged, dupKeys, dups, positional, tol };
 }
 
 /* ---------------------------------------------------------------- Toplam köprüsü */

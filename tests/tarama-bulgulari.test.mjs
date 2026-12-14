@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { compare, toTable, parseNumber, missingNames, numSame, unlikePair, settingsOf } from '../web/js/core.js';
 import { readWorkbook } from '../web/js/read.js';
-import { makeT, summaryText, keyText, resultNotes, noteText, digitsFor, fmt } from '../web/js/i18n.js';
+import { makeT, summaryText, keyText, resultNotes, noteText, digitsFor, fmt, fmtFixed, fmtDate, dayDiff, pairName, DICT } from '../web/js/i18n.js';
 import { diffSheets, buildXlsx } from '../web/js/export.js';
 import { sampleRows } from '../web/js/sample.js';
 
@@ -246,4 +246,73 @@ test('K29 İngilizcede tekil: "1 new row", "1 row removed"', () => {
   const r = compare([['Kod', 'Tutar'], ['A', 1], ['B', 2]], [['Kod', 'Tutar'], ['A', 1], ['C', 5]]);
   const s = summaryText(en, 'en', r);
   assert.match(s, /1 new row \+5/); assert.match(s, /1 row removed/); assert.doesNotMatch(s, /1 (new )?rows/);
+});
+
+/* ---------- Kalan maddeler (14 Aralık 2026, ikinci tur) ---------- */
+
+test('K30 toplamlar ölçü sütununun ondalığıyla, hep aynı sayıda ondalık', () => {
+  const a = [['Kod', 'Tutar'], ['A', 1000.65], ['B', 500.25]], b = [['Kod', 'Tutar'], ['A', 1000.7], ['B', 500.25]];
+  const r = compare(a, b), s = summaryText(tr, 'tr', r);
+  assert.match(s, /1\.500,90 → 1\.500,95 \(\+0,05/, s);
+  assert.doesNotMatch(s, /1\.500,9 /, 'tek ondalıklı toplam yok');
+  // Tam sayı sütunda ondalık yazılmaz
+  const ri = compare([['Kod', 'Adet'], ['A', 10], ['B', 5]], [['Kod', 'Adet'], ['A', 12], ['B', 5]]);
+  assert.match(summaryText(tr, 'tr', ri), /15 → 17 \(\+2,/);
+  assert.equal(fmtFixed('tr', -0.001, true, 2), '0,00', 'sıfıra yuvarlanan değerde işaret yok');
+});
+
+test('K32 tarih TR arayüzde GG.AA.YYYY, fark gün olarak', () => {
+  assert.equal(fmtDate('tr', '2026-02-01'), '01.02.2026');
+  assert.equal(fmtDate('tr', '2026-02-01 08:30'), '01.02.2026 08:30');
+  assert.equal(fmtDate('en', '2026-02-01'), '2026-02-01', 'İngilizcede ISO kalır (gün/ay karışmaz)');
+  assert.equal(fmtDate('tr', 'K-1001'), 'K-1001');
+  assert.equal(dayDiff('2026-02-01', '2026-02-03'), 2);
+  assert.equal(dayDiff('2026-03-01', '2026-02-27'), -2);
+  assert.equal(dayDiff('2026-02-01', 'yok'), null);
+  assert.equal(tr('tbl.days', { n: 2 }), '2 gün'); assert.equal(en('tbl.days', { n: 1 }), '1 day');
+});
+
+test('K33 K34 ürün adı her dilde "Kıyas"; ayar paneli iki dilde çoğul', () => {
+  ['doc.title', 'foot.text', 'ex.note', 'set.bad'].forEach(k => { assert.doesNotMatch(DICT.en[k], /Kiyas/, k); });
+  assert.match(DICT.en['doc.title'], /^Kıyas/);
+  assert.equal(DICT.tr['set.title'], 'Karşılaştırma ayarları');
+  Object.entries(DICT.tr).forEach(([k, v]) => assert.doesNotMatch(v, /"Karşılaştırma ayarı"/, `${k} eski ad`));
+  assert.match(DICT.tr['ex.btn'], /\(Excel\)$/); assert.match(DICT.en['ex.btn'], /\(Excel\)$/);
+});
+
+test('K42 adı değişen sütun her yerde yeni sürümdeki adıyla (özet, Excel sayfaları)', () => {
+  const S = sampleRows('tr'), r = compare(S.a, S.b);
+  assert.match(summaryText(tr, 'tr', r), /^Tutar \(TL\) toplamı/);
+  const k = r.map.pairs.findIndex(p => r.A.columns[p.a].name === 'Tutar');
+  assert.equal(pairName(r, k), 'Tutar (TL)');
+  const sh = diffSheets(tr, 'tr', r, { fileA: 'a.xlsx', fileB: 'b.xlsx', date: '2026-12-14' });
+  const heads = n => sh[n].rows[0].map(c => (typeof c === 'object' ? c.v : c));
+  assert.ok(heads('Eklenenler').includes('Tutar (TL)') && heads('Kalkanlar').includes('Tutar (TL)'), 'iki sayfa aynı başlık');
+  assert.ok(!heads('Kalkanlar').includes('Tutar'));
+  assert.ok(heads('Değişenler').includes('Tutar (TL) (eski)'));
+});
+
+test('K51 yinelenen anahtarlar adıyla listelenir, eşlenen satırda kaçıncı tekrar olduğu yazılır', () => {
+  const r = compare([['Kod', 'Tutar'], ['X1', 50], ['X1', 60], ['X2', 10]], [['Kod', 'Tutar'], ['X1', 70], ['X1', 60], ['X2', 10]]);
+  assert.deepEqual(r.diff.dups, [{ label: 'X1', a: 2, b: 2 }]);
+  assert.equal(r.diff.changed[0].dup, 1, 'değişen X1 birinci tekrar');
+  assert.equal(r.diff.unchanged.find(m => m.a === 1).dup, 2);
+  assert.equal(r.diff.unchanged.find(m => m.a === 2).dup, undefined, 'tekil anahtarda işaret yok');
+  const n = resultNotes(tr, r).find(x => x.code === 'dupKeys');
+  assert.match(noteText(tr, n.code, n.args).text, /X1 \(eski 2, yeni 2 satır\)/);
+  assert.match(noteText(en, 'dupKeys', resultNotes(en, r).find(x => x.code === 'dupKeys').args).text, /X1 \(old 2, new 2 rows\)/);
+});
+
+test('K72 yinelenen "Grup" yerine benzersiz anahtar; kısmen boş sütun bileşik anahtara girer', () => {
+  // İncelemedeki dosya: "Ara Toplam" satırı artık veri sayılmadığı için Kod tek başına benzersiz
+  const sa = [['Grup', 'Kod', 'Tutar'], ['G1', 'A', 100], ['G1', 'B', 200], ['Ara Toplam', null, 300], ['G2', 'C', 50]];
+  const sb = [['Grup', 'Kod', 'Tutar'], ['G1', 'A', 120], ['G1', 'B', 240], ['Ara Toplam', null, 360], ['G2', 'C', 50]];
+  const r = compare(sa, sb);
+  assert.equal(keyText(tr, r), '"Kod" iki dosyada da her satır için benzersiz.');
+  // Gerçek veri satırında boş Kod: tek başına anahtar olamaz ama Grup + Kod satırları benzersiz kılar
+  const a = [['Grup', 'Kod', 'Tutar'], ['G1', 'A', 1], ['G1', null, 2], ['G2', 'C', 3], ['G2', 'D', 4]];
+  const b = [['Grup', 'Kod', 'Tutar'], ['G1', 'A', 1], ['G1', null, 5], ['G2', 'C', 3], ['G2', 'D', 4]];
+  const r2 = compare(a, b);
+  assert.equal(r2.key.reason, 'combo'); assert.equal(r2.diff.dupKeys, false);
+  assert.equal(r2.diff.changed.length, 1); assert.equal(r2.diff.added.length + r2.diff.removed.length, 0);
 });
