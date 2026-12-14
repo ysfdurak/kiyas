@@ -5,8 +5,8 @@
 import os from 'node:os';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { McpServer } from '@modelcontextprotocol/server';
+import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import JSZip from 'jszip';
 import { readFile, pickSheet } from './files.mjs';
@@ -46,14 +46,14 @@ const server = new McpServer({ name: 'kiyas', version: '0.1.0' }, {
 server.registerTool('kiyasla', {
   title: 'İki sürümü karşılaştır',
   description: 'İki Excel/CSV dosyasını karşılaştırır: tek cümlelik özet (toplam farkı ve kaynakları), anahtar ve nedeni, eklenen/kalkan/değişen satır sayıları, sütun eşleştirmesi ve isteğe bağlı boyut dağılımı. Satır sırası ve yeniden adlandırılmış sütunlar sorun değildir.',
-  inputSchema: {
+  inputSchema: z.object({
     eski: z.string().describe('Eski sürümün yolu (xlsx ya da csv)'), yeni: z.string().describe('Yeni sürümün yolu'),
     sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional().describe('Boşsa eski sürümdeki sayfayla aynı adlı sayfa'),
     anahtar: z.array(z.string()).optional().describe('Satırları eşleştiren sütun adları (eski sürümdeki adlarla); boşsa önerilir'),
     olcu: z.string().optional().describe('Toplamı izlenecek sayısal sütun; boşsa tutar/maliyet ya da miktar sütunu seçilir'),
     boyut: z.string().optional().describe('Farkı dağıtmak için sütun (ör. Depo, Kategori)'),
     tolerans: z.number().min(0).optional().describe('Bu kadarlık sayısal fark yok sayılır'), buyuk_kucuk_harf_yok: z.boolean().optional(), dil: LANG
-  },
+  }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async args => {
   const lang = args.dil || 'tr', t = makeT(lang), { res, fa, fb, sa, sb } = await run(args), { A, B, map, diff: d, bridge: b } = res;
@@ -76,7 +76,7 @@ server.registerTool('kiyasla', {
 server.registerTool('farklari_listele', {
   title: 'Farkları listele',
   description: 'Eklenen, kalkan ya da değişen satırları listeler (en çok 200). Değişenlerde her hücre eski → yeni ve sayısal fark.',
-  inputSchema: { eski: z.string(), yeni: z.string(), tur: z.enum(['degisen', 'eklenen', 'kalkan']).describe('Hangi satırlar'), sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional(), anahtar: z.array(z.string()).optional(), tolerans: z.number().min(0).optional(), dil: LANG },
+  inputSchema: z.object({ eski: z.string(), yeni: z.string(), tur: z.enum(['degisen', 'eklenen', 'kalkan']).describe('Hangi satırlar'), sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional(), anahtar: z.array(z.string()).optional(), tolerans: z.number().min(0).optional(), dil: LANG }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async args => {
   const lang = args.dil || 'tr', { res } = await run(args), { A, B, map, diff: d } = res, P = map.pairs, kc = res.key.cols;
@@ -92,7 +92,7 @@ server.registerTool('farklari_listele', {
 server.registerTool('farklari_kaydet', {
   title: 'Farkları Excel olarak kaydet',
   description: 'Farkları yeni bir .xlsx dosyasına yazar (Özet, Değişenler, Eklenenler, Kalkanlar; değişen hücreler renkli). Var olan dosyanın üzerine yazmaz; yalnız izinli klasöre yazar.',
-  inputSchema: { eski: z.string(), yeni: z.string(), hedef: z.string().describe('Yazılacak yeni .xlsx yolu'), sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional(), anahtar: z.array(z.string()).optional(), olcu: z.string().optional(), boyut: z.string().optional(), tolerans: z.number().min(0).optional(), dil: LANG },
+  inputSchema: z.object({ eski: z.string(), yeni: z.string(), hedef: z.string().describe('Yazılacak yeni .xlsx yolu'), sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional(), anahtar: z.array(z.string()).optional(), olcu: z.string().optional(), boyut: z.string().optional(), tolerans: z.number().min(0).optional(), dil: LANG }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 }, async args => {
   if (!/\.xlsx$/i.test(args.hedef)) return text('Yalnız .xlsx dosyasına yazılır / only .xlsx files.');

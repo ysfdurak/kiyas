@@ -14,8 +14,8 @@ import { readWorkbook } from '../web/js/read.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const req = createRequire(path.join(here, '../mcp/package.json'));
-const { Client } = await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/client/index.js')).href);
-const { StdioClientTransport } = await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/client/stdio.js')).href);
+const { Client } = await import(pathToFileURL(req.resolve('@modelcontextprotocol/client')).href);
+const { StdioClientTransport } = await import(pathToFileURL(req.resolve('@modelcontextprotocol/client/stdio')).href);
 const JSZip = req('jszip');
 const csv = rows => rows.map(r => r.map(v => (v == null ? '' : /[;"\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))).join(';')).join('\r\n');
 
