@@ -69,27 +69,61 @@ export function findHeader(rows) {
   return 0;
 }
 
-/** Ham satırlardan tablo: başlık, benzersiz sütun adları, sütun türü ve sayı biçimi (TR/EN). */
+/**
+ * İki satırlı başlık (birleştirilmiş üst hücre + alt başlık: "Tutar" üstünde "Plan | Gerçek"):
+ * başlıkta boş olup altındaki satırda metin bulunan sütun varsa ve alt satırdaki o metinlerin altında sayı geliyorsa
+ * iki satır tek başlıkta birleşir ("Tutar Plan", "Tutar Gerçek"). Alt satır veri sayılmaz.
+ */
+function subHeader(rawRows, h) {
+  const head = rawRows[h] || [], sub = rawRows[h + 1] || [], after = rawRows.slice(h + 2, h + 8);
+  const width = Math.max(head.length, sub.length);
+  const textCell = v => typeof v === 'string' && v.trim() && parseNumber(v) == null;
+  let gap = false, ok = true, used = 0;
+  for (let c = 0; c < width; c++) {
+    if (isBlank(sub[c])) continue;
+    if (!textCell(sub[c])) { ok = false; break; }
+    used++;
+    if (isBlank(head[c])) gap = true;
+    // alt başlığın altında sayı gelmeli; yoksa bu satır başlık değil, metin verisidir
+    if (!after.some(r => r && typeof r[c] === 'number' || (r && typeof r[c] === 'string' && parseNumber(r[c]) != null))) { ok = false; break; }
+  }
+  if (!ok || !gap || used < 2) return null;
+  const names = []; let top = null;
+  for (let c = 0; c < width; c++) {
+    if (!isBlank(head[c])) top = String(head[c]).trim(); else if (isBlank(sub[c])) top = null;
+    const s = isBlank(sub[c]) ? null : String(sub[c]).trim();
+    names.push(s ? (top ? `${top} ${s}` : s) : (isBlank(head[c]) ? null : String(head[c]).trim()));
+  }
+  return names;
+}
+
+// Toplam satırı (ilk dolu hücrede): "Toplam", "Genel Toplam", "Ara Toplam", "Alt Toplam", "Total", "Grand Total", "Subtotal"
+// ve Excel'in Alt Toplam komutunun yazdığı "<değer> Toplam" / "<value> Total". Kıyasa girmez, etiketiyle bildirilir.
+export const TOTAL_RE = /^((genel|ara|alt)\s+)?toplam\b|^((grand|sub)[\s-]*)?total\b|\s(toplam|total)$/i;
+
+/** Ham satırlardan tablo: başlık, benzersiz sütun adları, sütun türü ve sayı biçimi (TR/EN). rowNo: kaynak dosyadaki satır numarası (1'den). */
 export function toTable(rawRows, opts = {}) {
   const h = opts.headerRow != null ? opts.headerRow : findHeader(rawRows);
-  const head = rawRows[h] || [], body = rawRows.slice(h + 1).filter(r => r && r.some(v => !isBlank(v)));
-  const width = Math.max(head.length, ...body.slice(0, 1000).map(r => r.length));
+  const merged = opts.headerRow != null ? null : subHeader(rawRows, h);
+  const head = merged || rawRows[h] || [], start = h + (merged ? 2 : 1);
+  const body = [];
+  rawRows.slice(start).forEach((r, i) => { if (r && r.some(v => !isBlank(v))) body.push({ r, no: start + i + 1 }); });
+  const width = Math.max(head.length, ...body.slice(0, 1000).map(x => x.r.length));
   const seen = new Map(), columns = [];
   for (let c = 0; c < width; c++) {
     let name = isBlank(head[c]) ? null : String(head[c]).trim().replace(/\s+/g, ' ');
-    if (name == null) { if (!body.some(r => !isBlank(r[c]))) continue; name = `#${c + 1}`; }
+    if (name == null) { if (!body.some(x => !isBlank(x.r[c]))) continue; name = `#${c + 1}`; }
     const k = norm(name); const n = (seen.get(k) || 0) + 1; seen.set(k, n);
     columns.push({ name: n > 1 ? `${name} (${n})` : name, src: c });
   }
-  // Toplam satırı (ilk sütunda "Toplam"/"Genel Toplam"/"Total") kıyasa girmez, ayrıca bildirilir
-  const totalRe = /^(genel\s+)?toplam|^(grand\s+)?total/i;
-  const totals = [], rows = [];
-  body.forEach(r => {
+  const totals = [], rows = [], rowNo = [];
+  body.forEach(({ r, no }) => {
     const first = columns.map(c => r[c.src]).find(v => !isBlank(v));
-    if (typeof first === 'string' && totalRe.test(first.trim())) totals.push(r); else rows.push(columns.map(c => (isBlank(r[c.src]) ? null : r[c.src])));
+    if (typeof first === 'string' && TOTAL_RE.test(first.trim())) totals.push({ label: first.trim().replace(/\s+/g, ' '), no });
+    else { rows.push(columns.map(c => (isBlank(r[c.src]) ? null : r[c.src]))); rowNo.push(no); }
   });
   columns.forEach((col, i) => Object.assign(col, profile(rows.map(r => r[i]))));
-  return { headerRow: h, columns, rows, skippedTotals: totals.length };
+  return { headerRow: h, headerRows: merged ? 2 : 1, columns, rows, rowNo, skippedTotals: totals.length, totals };
 }
 
 /** Sütun profili: tür (number/date/text), sayı biçimi, boşluk oranı, benzersizlik. */
@@ -181,6 +215,13 @@ function overlap(A, B, ps) {
  * Satır farkı. opts: { key: [eşleşme indisi], tol: sayısal tolerans (mutlak), ci: büyük/küçük harf yok say, trim }
  * Yinelenen anahtarlar sırayla eşlenir (1. ile 1., 2. ile 2.) ve sonuçta işaretlenir.
  */
+/**
+ * İki sayının farkı tolerans içinde mi? Tolerans mutlaktır; üstüne yalnız kayan nokta gürültüsü kadar (≈1e-15 göreli) pay eklenir.
+ * Eskiden 1e-9 göreli pay vardı: 1e12'lik tutarda +1'lik gerçek değişikliği yutuyordu (köprü sayıyor, liste saymıyordu).
+ * Köprü ve satır listesi bu fonksiyonu ortak kullanır.
+ */
+export const numSame = (a, b, tol = 0) => Math.abs(a - b) <= tol + 8 * Number.EPSILON * Math.max(1, Math.abs(a), Math.abs(b));
+
 export function diffTables(A, B, map, opts = {}) {
   const pairs = map.pairs, key = opts.key || [], tol = opts.tol || 0;
   const kA = key.map(k => pairs[k].a), kB = key.map(k => pairs[k].b);
@@ -190,7 +231,7 @@ export function diffTables(A, B, map, opts = {}) {
   const same = (x, y, ca) => {
     const a = normValue(x, ca.type, ca.style, opts), b = normValue(y, ca.type, ca.style, opts);
     if (a == null && b == null) return true; if (a == null || b == null) return false;
-    if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= tol + 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+    if (typeof a === 'number' && typeof b === 'number') return numSame(a, b, tol);
     return a === b;
   };
   const changed = [], added = [], removed = [], unchanged = [];
@@ -202,8 +243,10 @@ export function diffTables(A, B, map, opts = {}) {
     (cells.length ? changed : unchanged).push({ a: ia, b: ib, cells });
   });
   IB.m.forEach((ib, k) => { if (!IA.m.has(k)) added.push(ib); });
-  const dupKeys = [...IA.occ.values(), ...IB.occ.values()].some(n => n > 1);
-  return { key, valueCols, changed, added, removed, unchanged, dupKeys };
+  // Anahtar yoksa bütün satırların anahtarı aynıdır ve satırlar dosyadaki sırayla eşlenir: bu "yinelenen anahtar" değil, sıra eşlemesidir.
+  const positional = !key.length;
+  const dupKeys = !positional && [...IA.occ.values(), ...IB.occ.values()].some(n => n > 1);
+  return { key, valueCols, changed, added, removed, unchanged, dupKeys, positional, tol };
 }
 
 /* ---------------------------------------------------------------- Toplam köprüsü */
@@ -214,15 +257,19 @@ export function diffTables(A, B, map, opts = {}) {
  * dim verilirse (eşleşme indisi) aynı köprü o boyutun değerlerine dağıtılır.
  */
 export function bridge(A, B, map, d, measure, dim) {
-  const p = map.pairs[measure], ca = A.columns[p.a], cb = B.columns[p.b];
+  const p = map.pairs[measure], ca = A.columns[p.a], cb = B.columns[p.b], tol = d.tol || 0;
   const va = r => parseNumber(r[p.a], ca.style) || 0, vb = r => parseNumber(r[p.b], cb.style) || 0;
   const oldTotal = A.rows.reduce((s, r) => s + va(r), 0), newTotal = B.rows.reduce((s, r) => s + vb(r), 0);
   const addedSum = d.added.reduce((s, i) => s + vb(B.rows[i]), 0), removedSum = d.removed.reduce((s, i) => s + va(A.rows[i]), 0);
   const matched = [...d.changed, ...d.unchanged];
-  const changedSum = matched.reduce((s, m) => s + vb(B.rows[m.b]) - va(A.rows[m.a]), 0);
-  const changedRows = matched.filter(m => vb(B.rows[m.b]) !== va(A.rows[m.a])).length;
-  const out = { measure, dim: dim == null ? null : dim, oldTotal, newTotal, delta: newTotal - oldTotal, added: addedSum, removed: removedSum, changed: changedSum,
-    counts: { added: d.added.length, removed: d.removed.length, changed: changedRows, oldRows: A.rows.length, newRows: B.rows.length } };
+  // Değişen satır = ölçüsü tolerans dışında değişen satır (satır listesiyle aynı kural, numSame).
+  // Tolerans içindeki farkların toplamı ayrı tutulur ("tolerans altı"), köprü yine kapanır. Tolerans 0 ise bu pay yalnız
+  // kayan nokta gürültüsüdür ve değişen tutara katılır.
+  let changedSum = 0, within = 0, changedRows = 0, withinRows = 0;
+  matched.forEach(m => { const x = vb(B.rows[m.b]), y = va(A.rows[m.a]); if (x === y) return; if (numSame(x, y, tol)) { within += x - y; withinRows++; } else { changedSum += x - y; changedRows++; } });
+  if (!tol) { changedSum += within; within = 0; withinRows = 0; }
+  const out = { measure, dim: dim == null ? null : dim, oldTotal, newTotal, delta: newTotal - oldTotal, added: addedSum, removed: removedSum, changed: changedSum, within,
+    counts: { added: d.added.length, removed: d.removed.length, changed: changedRows, within: withinRows, oldRows: A.rows.length, newRows: B.rows.length } };
   if (dim != null) {
     const dp = map.pairs[dim], g = new Map();
     const bump = (label, k, x) => { const key = label == null ? '' : String(normValue(label, A.columns[dp.a].type, A.columns[dp.a].style)); if (!g.has(key)) g.set(key, { label: label == null ? null : String(label).trim(), added: 0, removed: 0, changed: 0 }); g.get(key)[k] += x; };
@@ -245,26 +292,61 @@ export function defaultMeasure(A, map, key) {
   return money ?? qty ?? additive[0] ?? null;
 }
 
-/** Tek çağrıda tüm akış; ayar (settings) verilirse anahtar ve eşleştirme ondan alınır. */
+/** Anahtar değerinin baştaki sıfırsız biçimi ("00123" → "123"); sayı değilse null. */
+const zeroless = v => { const s = typeof v === 'number' ? (Number.isInteger(v) ? String(v) : null) : typeof v === 'string' && /^\s*\d+\s*$/.test(v) ? String(Number(v.trim())) : null; return s; };
+/** Eklenen ve kalkan satırlarda yalnız baştaki sıfırla ayrılan anahtar çiftleri ("00123" ↔ 123). Davranışı değiştirmez, uyarı içindir. */
+export function zeroKeyPairs(A, B, map, d, key) {
+  if (key.length !== 1 || !d.added.length || !d.removed.length) return [];
+  const p = map.pairs[key[0]], rem = new Map();
+  d.removed.forEach(i => { const v = A.rows[i][p.a], z = zeroless(v); if (z != null && !rem.has(z)) rem.set(z, v); });
+  const out = [];
+  d.added.forEach(i => { const v = B.rows[i][p.b], z = zeroless(v); if (z != null && rem.has(z) && String(rem.get(z)).trim() !== String(v).trim()) out.push([rem.get(z), v]); });
+  return out;
+}
+
+/**
+ * Tek çağrıda tüm akış; ayar (settings) verilirse anahtar ve eşleştirme ondan alınır.
+ * settings.keyAuto: eşleştirme ayardan gelse de anahtar yeniden önerilir (kullanıcı anahtara dokunmadıysa).
+ * settings.source: 'file' (ayar dosyası) ya da 'manual' (ekranda elle); yalnız açıklama metnini değiştirir.
+ * blocked: 'noCommon' → iki dosyada adı ya da ayarı tutan tek sütun yok; sonuç sayılmaz, kullanıcıya söylenir.
+ */
 export function compare(rawA, rawB, settings = {}) {
   const A = toTable(rawA, { headerRow: settings.headerA }), B = toTable(rawB, { headerRow: settings.headerB });
-  const map = settings.pairs ? applyPairs(A, B, settings.pairs) : mapColumns(A, B);
-  const key = settings.key ? namesToKey(A, map, settings.key) : guessKey(A, B, map);
-  const d = diffTables(A, B, map, { key: key.cols, tol: settings.tol || 0, ci: !!settings.ci });
+  const auto = mapColumns(A, B);
+  const map = settings.pairs ? applyPairs(A, B, settings.pairs, auto, settings.source) : auto;
+  const key = settings.key && !settings.keyAuto ? namesToKey(A, map, settings.key, settings.source) : guessKey(A, B, map);
+  const tol = settings.tol || 0, ci = !!settings.ci;
+  const d = diffTables(A, B, map, { key: key.cols, tol, ci });
   const measure = settings.measure != null ? map.pairs.findIndex(p => norm(A.columns[p.a].name) === norm(settings.measure)) : defaultMeasure(A, map, key.cols);
   const dim = settings.dim != null ? map.pairs.findIndex(p => norm(A.columns[p.a].name) === norm(settings.dim)) : null;
   const br = measure != null && measure >= 0 ? bridge(A, B, map, d, measure, dim != null && dim >= 0 ? dim : null) : null;
-  return { A, B, map, key, diff: d, bridge: br };
+  // Yalnız değer benzerliğiyle tahmin edilmiş eşleşme (ör. "Tutar" ↔ "Maaş") iki dosyayı ilişkili kılmaz.
+  // Kullanıcı ayara dokunduysa (eşleştirmeyi elle onayladıysa) durdurulmaz.
+  const blocked = !settings.pairs && !map.pairs.some(p => p.how !== 'similar') ? 'noCommon' : null;
+  return { A, B, map, key, diff: d, bridge: br, opts: { tol, ci }, blocked, zeroKeys: zeroKeyPairs(A, B, map, d, key.cols) };
 }
-/** Kaydedilmiş ayar: sütun adlarıyla eşleştirme ve anahtar (bir sonraki ayın dosyalarına uygulanır). */
-export function applyPairs(A, B, named) {
-  const pairs = []; named.forEach(([na, nb]) => { const a = A.columns.findIndex(c => norm(c.name) === norm(na)), b = B.columns.findIndex(c => norm(c.name) === norm(nb)); if (a >= 0 && b >= 0) pairs.push({ a, b, how: 'saved', score: 1 }); });
+/** Kaydedilmiş ayar: sütun adlarıyla eşleştirme ve anahtar (bir sonraki ayın dosyalarına uygulanır).
+ *  auto verilirse, otomatik eşleştirmeyle aynı olan çiftler kendi nedenini ("aynı ad", "benzer") korur. */
+export function applyPairs(A, B, named, auto, source) {
+  const pairs = []; named.forEach(([na, nb]) => {
+    const a = A.columns.findIndex(c => norm(c.name) === norm(na)), b = B.columns.findIndex(c => norm(c.name) === norm(nb));
+    if (a < 0 || b < 0) return;
+    const same = auto && auto.pairs.find(p => p.a === a && p.b === b);
+    pairs.push(same ? { ...same } : { a, b, how: source === 'manual' ? 'manual' : 'saved', score: 1 });
+  });
   const ua = new Set(pairs.map(p => p.a)), ub = new Set(pairs.map(p => p.b));
   return { pairs, removed: A.columns.map((c, i) => i).filter(i => !ua.has(i)), added: B.columns.map((c, j) => j).filter(j => !ub.has(j)) };
 }
-function namesToKey(A, map, names) {
+function namesToKey(A, map, names, source) {
   const cols = names.map(n => map.pairs.findIndex(p => norm(A.columns[p.a].name) === norm(n))).filter(k => k >= 0);
-  return { cols, unique: true, dupA: 0, dupB: 0, overlap: 1, reason: 'saved' };
+  return { cols, unique: true, dupA: 0, dupB: 0, overlap: 1, reason: source === 'manual' ? 'manual' : 'saved' };
+}
+/** Ayar dosyasındaki adlar bu dosyalarda var mı? Eksik adların listesi (boşsa ayar uyar). */
+export function missingNames(A, B, s) {
+  const inA = n => A.columns.some(c => norm(c.name) === norm(n)), inB = n => B.columns.some(c => norm(c.name) === norm(n)), miss = new Set();
+  (s.pairs || []).forEach(([na, nb]) => { if (!inA(na)) miss.add(na); if (!inB(nb)) miss.add(nb); });
+  [...(s.key || []), ...(s.measure ? [s.measure] : []), ...(s.dim ? [s.dim] : [])].forEach(n => { if (!inA(n)) miss.add(n); });
+  return [...miss];
 }
 export function settingsOf(res, extra = {}) {
   const { A, B, map, key } = res;

@@ -25,7 +25,7 @@
 * { box-sizing: border-box }
 [hidden] { display: none !important }
 body { background: var(--bg); color: var(--ink); font: 400 15px/1.5 var(--f-body); margin: 0 }
-.wrap { max-width: 1160px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; display: grid; gap: 28px }
+.wrap { max-width: 1160px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px }
 h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0 }
 button, select { font: inherit; color: inherit; cursor: pointer }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
@@ -63,7 +63,7 @@ a { color: var(--accent) }
 .vhead { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between }
 .tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); padding: 3px; gap: 2px; flex-wrap: wrap }
 .tab { border: 0; background: transparent; border-radius: 3px; padding: 6px 12px; font-weight: 500; font-size: 14px; font-variant-numeric: tabular-nums }
-.tab b { font-weight: 600; margin-left: 4px; color: var(--muted) }
+.tab b { font-weight: 600; margin-left: 2px; color: var(--muted) }
 .tab[aria-selected="true"] { background: var(--ink); color: var(--bg) }
 .tab[aria-selected="true"] b { color: inherit; opacity: .75 }
 .modelpick { display: flex; gap: 8px; align-items: center; font-size: 14px }
@@ -262,7 +262,7 @@ ul.plain code { font: 13px var(--f-mono); background: var(--code); padding: 1px 
 .sides .drop { padding: 14px; gap: 8px; align-content: start }
 .drop-file { font-weight: 600; overflow-wrap: anywhere; min-height: 1.5em }
 .sheet { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px }
-.sheet select, .formgrid select, .formgrid input[type=number], .maptable select { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 4px; padding: 5px 7px; font-size: 14px; max-width: 100%; min-width: 0 }
+.sheet select, .formgrid select, .formgrid input[type=number], .formgrid input[type=text], .maptable select { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 4px; padding: 5px 7px; font-size: 14px; max-width: 100%; min-width: 0 }
 .result { display: grid; gap: 14px }
 .result > h2 { font-size: clamp(19px, 2.3vw, 25px); font-weight: 600; line-height: 1.3; max-width: 70ch }
 .chips .chip.quiet { cursor: default; color: var(--muted) }
@@ -280,6 +280,17 @@ svg.bridge .k { font: 500 12px var(--f-body); fill: var(--muted) }
 svg.bridge .k.n { font-size: 11.5px }
 svg.bridge .link { stroke: var(--muted); stroke-dasharray: 3 3 }
 svg.bridge .cut { stroke: var(--line); stroke-dasharray: 6 4 }
+svg.bridge .zero { stroke: var(--ink); stroke-width: 1 }
+svg.bridge .brk { fill: none; stroke: var(--surface); stroke-width: 4 }
+.axisnote { margin: 4px 0 0 }
+/* Sonuç yokken yalnız notlar; ortak sütun yokken sayılar ve köprü gizli (yalnız açıklama ve ayar) */
+.result.only-notes > :not(#notices) { display: none }
+.result.blocked #chips, .result.blocked .exportrow, .result.blocked .cols2 > .minw0 { display: none }
+.result.blocked .cols2 { grid-template-columns: minmax(0, 1fr) }
+.difftable td.key { white-space: nowrap }
+@media (max-width: 640px) { .difftable .ctx { display: none } }   /* dar ekranda değişen hücreler görünür kalsın; açıklayıcı sütunlar Excel'de */
+.difftable .blank { font-style: italic; color: var(--muted) }
+.maptable input[type=checkbox], .formgrid input[type=checkbox] { width: 20px; height: 20px; margin: 2px }
 #byDim h3 { margin-top: 16px }
 .settings { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px }
 .settings summary { cursor: pointer; font-weight: 600 }

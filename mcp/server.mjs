@@ -10,8 +10,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import JSZip from 'jszip';
 import { readFile, pickSheet } from './files.mjs';
-import { compare } from '../web/js/core.js';
-import { makeT, summaryText, keyText, noteText, fmt } from '../web/js/i18n.js';
+import { compare, parseNumber } from '../web/js/core.js';
+import { makeT, summaryText, keyText, noteText, fmt, digitsFor, resultNotes } from '../web/js/i18n.js';
 import { diffSheets, buildXlsx } from '../web/js/export.js';
 
 const ROOTS = (process.argv.slice(2).filter(a => !a.startsWith('--')).length ? process.argv.slice(2).filter(a => !a.startsWith('--')) : [os.homedir()]).map(r => path.resolve(r));
@@ -59,11 +59,12 @@ server.registerTool('kiyasla', {
   const lang = args.dil || 'tr', t = makeT(lang), { res, fa, fb, sa, sb } = await run(args), { A, B, map, diff: d, bridge: b } = res;
   const out = [`## ${fa.name} (${sa.name}) → ${fb.name} (${sb.name})`, '', summaryText(t, lang, res), ''];
   out.push(`${t('key.title')}: ${res.key.cols.map(k => A.columns[map.pairs[k].a].name).join(' + ') || '—'} — ${keyText(t, res)}`);
-  out.push(`${t('chip.changed')}: ${d.changed.length} · ${t('chip.added')}: ${d.added.length} · ${t('chip.removed')}: ${d.removed.length} · ${t('chip.same')}: ${d.unchanged.length} (${t('sum.rows', { o: A.rows.length, n: B.rows.length })})`);
-  if (A.headerRow || B.headerRow) { const n = noteText(t, 'header', { a: A.headerRow + 1, b: B.headerRow + 1 }); out.push(`! ${n.title}: ${n.text}`); }
-  if (A.skippedTotals + B.skippedTotals) { const n = noteText(t, 'totals', { n: A.skippedTotals + B.skippedTotals }); out.push(`! ${n.title}: ${n.text}`); }
-  if (d.dupKeys) { const n = noteText(t, 'dupKeys'); out.push(`! ${n.title}: ${n.text}`); }
-  out.push('', `### ${t('set.pairs')}`, ...map.pairs.map(p => `- ${A.columns[p.a].name} → ${B.columns[p.b].name} (${t('set.how.' + p.how, { s: Math.round(p.score * 100) + '%' })})`));
+  if (!res.blocked) out.push(`${t('chip.changed')}: ${d.changed.length} · ${t('chip.added')}: ${d.added.length} · ${t('chip.removed')}: ${d.removed.length} · ${t('chip.same')}: ${d.unchanged.length} (${t('sum.rows', { o: A.rows.length, n: B.rows.length })})`);
+  const notes = [...resultNotes(t, res)];
+  if (!res.blocked && sa.name.toLocaleLowerCase('tr') !== sb.name.toLocaleLowerCase('tr') && (fa.sheets.length > 1 || fb.sheets.length > 1)) notes.push({ code: 'sheets', args: { a: sa.name, b: sb.name } });
+  [[fa, sa], [fb, sb]].forEach(([f, sh]) => { if (sh.noValue) notes.push({ code: 'noValue', args: { name: f.name, n: sh.noValue } }); });
+  notes.forEach(x => { const n = noteText(t, x.code, x.args); out.push(`! ${n.title}: ${n.text}`); });
+  out.push('', `### ${t('set.pairs')}`, ...map.pairs.map(p => `- ${A.columns[p.a].name} → ${B.columns[p.b].name} (${t('set.how.' + p.how, { s: Math.round(p.score * 100) })})`));
   if (map.removed.length) out.push(t('set.onlyA', { names: map.removed.map(i => A.columns[i].name).join(', ') }));
   if (map.added.length) out.push(t('set.onlyB', { names: map.added.map(j => B.columns[j].name).join(', ') }));
   if (b && b.byDim && b.dim != null) {
@@ -79,10 +80,16 @@ server.registerTool('farklari_listele', {
   inputSchema: z.object({ eski: z.string(), yeni: z.string(), tur: z.enum(['degisen', 'eklenen', 'kalkan']).describe('Hangi satırlar'), sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional(), anahtar: z.array(z.string()).optional(), tolerans: z.number().min(0).optional(), dil: LANG }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async args => {
-  const lang = args.dil || 'tr', { res } = await run(args), { A, B, map, diff: d } = res, P = map.pairs, kc = res.key.cols;
-  const show = v => (v == null ? '' : typeof v === 'number' ? fmt(lang, v) : String(v).replace(/\s+/g, ' '));
+  const lang = args.dil || 'tr', t = makeT(lang), { res } = await run(args), { A, B, map, diff: d } = res, P = map.pairs, kc = res.key.cols;
+  if (res.blocked) return text(summaryText(t, lang, res));
+  const show = (v, dg) => (v == null ? t('br.blank') : typeof v === 'number' ? fmt(lang, v, false, dg) : String(v).replace(/\s+/g, ' '));
   const lines = [];
-  if (args.tur === 'degisen') d.changed.slice(0, 200).forEach(m => lines.push(`- ${kc.map(k => show(A.rows[m.a][P[k].a])).join(' / ')}: ${m.cells.map(c => { const ov = A.rows[m.a][P[c].a], nv = B.rows[m.b][P[c].b]; return `${A.columns[P[c].a].name} ${show(ov)} → ${show(nv)}${typeof ov === 'number' && typeof nv === 'number' ? ` (${fmt(lang, nv - ov, true)})` : ''}`; }).join('; ')}`));
+  const id = m => (kc.length ? kc.map(k => show(A.rows[m.a][P[k].a])).join(' / ') : `${t('tbl.row')} ${A.rowNo[m.a]} → ${B.rowNo[m.b]}`);
+  if (args.tur === 'degisen') d.changed.slice(0, 200).forEach(m => lines.push(`- ${id(m)}: ${m.cells.map(c => {
+    const ca = A.columns[P[c].a], cb = B.columns[P[c].b], ov = A.rows[m.a][P[c].a], nv = B.rows[m.b][P[c].b];
+    const on = ca.type === 'number' ? parseNumber(ov, ca.style) : null, nn = ca.type === 'number' ? parseNumber(nv, cb.style) : null, num = on != null && nn != null, dg = num ? digitsFor(lang, on, nn) : 2;
+    return `${ca.name} ${show(ov, dg)} → ${show(nv, dg)}${num ? ` (${fmt(lang, nn - on, true, dg)})` : ''}`;
+  }).join('; ')}`));
   else { const T = args.tur === 'eklenen' ? B : A, list = args.tur === 'eklenen' ? d.added : d.removed; lines.push(T.columns.map(c => c.name).join(' | ')); list.slice(0, 200).forEach(i => lines.push(T.rows[i].map(show).join(' | '))); }
   const total = args.tur === 'degisen' ? d.changed.length : args.tur === 'eklenen' ? d.added.length : d.removed.length;
   if (total > 200) lines.push(`… +${total - 200}`);
@@ -96,8 +103,9 @@ server.registerTool('farklari_kaydet', {
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 }, async args => {
   if (!/\.xlsx$/i.test(args.hedef)) return text('Yalnız .xlsx dosyasına yazılır / only .xlsx files.');
-  const lang = args.dil || 'tr', t = makeT(lang), target = await checkTarget(args.hedef), { res, fa, fb } = await run(args);
-  const bytes = await buildXlsx(JSZip, diffSheets(t, lang, res, { fileA: fa.name, fileB: fb.name, date: new Date().toISOString().slice(0, 10) }));
+  const lang = args.dil || 'tr', t = makeT(lang), target = await checkTarget(args.hedef), { res, fa, fb, sa, sb } = await run(args);
+  if (res.blocked) return text(summaryText(t, lang, res));
+  const bytes = await buildXlsx(JSZip, diffSheets(t, lang, res, { fileA: fa.name, fileB: fb.name, sheetA: fa.kind === 'xlsx' ? sa.name : '', sheetB: fb.kind === 'xlsx' ? sb.name : '', date: new Date().toISOString().slice(0, 10) }));
   await fs.writeFile(target, bytes);
   return text(`Kaydedildi / saved: ${target}\n\n${summaryText(t, lang, res)}`);
 });

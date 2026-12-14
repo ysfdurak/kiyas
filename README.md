@@ -48,6 +48,7 @@ docs/             Proje rehberi, MCP kurulumu
 ```bash
 cd mcp && npm install && npm test     # çekirdek, okuyucu, Excel çıktısı, MCP
 npm run web                           # http://localhost:8090
+python3 tests/arayuz_test.py          # gerçek tarayıcıda arayüz testi (pip install playwright)
 ```
 
 ## Güvenlik ve gizlilik

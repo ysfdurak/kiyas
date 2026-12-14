@@ -114,14 +114,15 @@ export async function readXlsxEntries(has, read) {
     let target = relMap.get(rid); if (!target) continue;
     target = target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, '');
     if (!has(target)) continue;
-    const xml = await read(target);
-    sheets.push({ name, hidden: state === 'hidden' || state === 'veryHidden', rows: sheetRows(xml, shared, dateStyle, date1904) });
+    const xml = await read(target), info = {};
+    const rows = sheetRows(xml, shared, dateStyle, date1904, info);
+    sheets.push({ name, hidden: state === 'hidden' || state === 'veryHidden', rows, noValue: info.noValue });
   }
   return { sheets, date1904 };
 }
 
-function sheetRows(xml, shared, dateStyle, date1904) {
-  const rows = []; let cells = 0;
+function sheetRows(xml, shared, dateStyle, date1904, info = {}) {
+  const rows = []; let cells = 0; info.noValue = 0;
   const rowRe = /<row\b([^>]*)>([\s\S]*?)<\/row>|<row\b[^>]*\/>/g; let rm, nextRow = 0;
   while ((rm = rowRe.exec(xml))) {
     const ra = rm[1] || '', r = /\sr="(\d+)"/.exec(ra), ri = r ? +r[1] - 1 : nextRow; nextRow = ri + 1;
@@ -132,12 +133,15 @@ function sheetRows(xml, shared, dateStyle, date1904) {
       const t = (/\st="(\w+)"/.exec(a) || [])[1] || 'n', s = +((/\ss="(\d+)"/.exec(a) || [])[1] || 0);
       const vm = /<v>([\s\S]*?)<\/v>/.exec(body);
       let v = null;
+      // Formülü olup hesaplanmış değeri olmayan hücre (betikle ya da ERP ile yazılmış, Excel'de hiç açılmamış dosya):
+      // değeri bilinmez. Eskiden boş <v></v> Number('') = 0 okunuyordu; şimdi boş sayılır ve sayfa bilgisine yazılır.
+      if (/<f[\s>\/]/.test(body) && (!vm || (vm[1] === '' && t !== 'str'))) { info.noValue++; continue; }
       if (t === 's') v = vm ? (shared[+vm[1]] ?? null) : null;
       else if (t === 'inlineStr') v = textOf(body);
       else if (t === 'str') v = vm ? unesc(vm[1]) : null;
       else if (t === 'b') v = vm ? (vm[1] === '1' ? 'TRUE' : 'FALSE') : null;
       else if (t === 'e') v = null;
-      else if (vm) { const num = Number(vm[1]); v = dateStyle[s] ? serialToDate(num, date1904) : num; }
+      else if (vm && vm[1].trim() !== '') { const num = Number(vm[1]); v = dateStyle[s] ? serialToDate(num, date1904) : num; }
       if (v === '') v = null;
       if (v != null) { out[ci] = v; if (++cells > LIMITS.cells) throw Object.assign(new Error('tooManyCells'), { code: 'tooManyCells' }); }
     }
@@ -168,21 +172,37 @@ function readEntry(entry, max) {
   });
 }
 
+/** Metin dosyası mı? NUL baytı ya da çok sayıda denetim karakteri varsa ikili dosyadır (resim, pdf, zip olmayan Office). */
+export function looksBinary(bytes) {
+  const n = Math.min(bytes.length, 4096); if (!n) return false;
+  if (bytes[0] === 0xFF && bytes[1] === 0xFE || bytes[0] === 0xFE && bytes[1] === 0xFF) return false;   // UTF-16 metin
+  let ctrl = 0;
+  for (let i = 0; i < n; i++) { const b = bytes[i]; if (b === 0) return true; if (b < 9 || (b > 13 && b < 32)) ctrl++; }
+  return ctrl / n > 0.05;
+}
+const filled = sheets => sheets.some(s => s.rows.some(r => r && r.some(v => v != null && String(v).trim() !== '')));
+
 /**
  * Bir dosyanın baytlarından çalışma kitabı: { sheets: [{ name, hidden, rows }], kind }.
- * JSZip web'de window.JSZip, Node'da paket olarak verilir. Hata kodları: tooLarge, xls, protected, notTable.
+ * JSZip web'de window.JSZip, Node'da paket olarak verilir. Hata kodları: tooLarge, xls, protected, notTable, empty.
+ * Okunamayan dosya sessizce "0 satır" sayılmaz: öbür dosyanın her satırı "eklendi" görünürdü.
  */
 export async function readWorkbook(bytes, name, JSZip) {
   if (bytes.length > LIMITS.fileBytes) throw Object.assign(new Error('tooLarge'), { code: 'tooLarge' });
   const kind = sniff(bytes.subarray(0, 8));
   if (kind === 'ole') throw Object.assign(new Error(/\.xls$/i.test(name) ? 'xls' : 'protected'), { code: /\.xls$/i.test(name) ? 'xls' : 'protected' });
+  let wb;
   if (kind === 'zip') {
-    const zip = await JSZip.loadAsync(bytes), dec = new TextDecoder('utf-8');
+    const zip = await JSZip.loadAsync(bytes).catch(() => { throw Object.assign(new Error('notTable'), { code: 'notTable' }); }), dec = new TextDecoder('utf-8');
     const files = new Map(); zip.forEach((p, e) => { if (!e.dir) files.set(p.toLowerCase(), e); });
     if (!files.has('xl/workbook.xml')) throw Object.assign(new Error('notTable'), { code: 'notTable' });
-    const wb = await readXlsxEntries(p => files.has(p.toLowerCase()), async p => dec.decode(await readEntry(files.get(p.toLowerCase()), LIMITS.entryBytes)));
-    return { ...wb, kind: 'xlsx' };
+    wb = { ...(await readXlsxEntries(p => files.has(p.toLowerCase()), async p => dec.decode(await readEntry(files.get(p.toLowerCase()), LIMITS.entryBytes)))), kind: 'xlsx' };
+  } else {
+    // .xlsx/.xlsm uzantılı ama zip olmayan dosya Excel çalışma kitabı değildir (adı değiştirilmiş metin ya da bozuk dosya).
+    // .xls uzantılı metin ise bırakılır: ERP'lerin çoğu sekmeyle ayrılmış metni .xls adıyla verir.
+    if (/\.xls[xm]$/i.test(name) || looksBinary(bytes)) throw Object.assign(new Error('notTable'), { code: 'notTable' });
+    wb = { ...readCsv(bytes, name.replace(/\.[^.]+$/, '')), kind: 'csv' };
   }
-  const base = name.replace(/\.[^.]+$/, '');
-  return { ...readCsv(bytes, base), kind: 'csv' };
+  if (!wb.sheets.length || !filled(wb.sheets)) throw Object.assign(new Error('empty'), { code: 'empty' });
+  return wb;
 }

@@ -1,8 +1,8 @@
 // Kıyas · tarayıcı arayüzü. Dosyaları okur (read.js), karşılaştırmayı Worker'a yaptırır (core.js), sonucu çizer.
 // Modelden ya da dosyadan gelen HER değer esc() ile kaçışlanır.
 import { readWorkbook } from './read.js';
-import { compare, settingsOf } from './core.js';
-import { makeT, LANGS, summaryText, keyText, noteText, fmt } from './i18n.js';
+import { compare, settingsOf, missingNames, parseNumber, norm } from './core.js';
+import { makeT, LANGS, summaryText, keyText, noteText, fmt, digitsFor, resultNotes } from './i18n.js';
 import { sampleRows, sampleNames } from './sample.js';
 import { diffSheets, buildXlsx } from './export.js';
 
@@ -27,7 +27,7 @@ function applyStatic() {
 }
 
 /* ---------- Durum ---------- */
-const state = { sample: true, wb: { a: null, b: null }, sheet: { a: 0, b: 0 }, name: { a: '', b: '' }, settings: {}, res: null, tab: 'changed', q: '', limit: PAGE, notes: [], busy: false, run: 0 };
+const state = { sample: true, wb: { a: null, b: null }, sheet: { a: 0, b: 0 }, name: { a: '', b: '' }, settings: {}, res: null, tab: 'changed', q: '', limit: PAGE, notes: [], busy: false, run: 0, setMsg: '' };
 
 /* ---------- Karşılaştırma (Worker) ---------- */
 let worker = null;
@@ -40,7 +40,13 @@ const rowsOf = side => { const wb = state.wb[side]; return wb ? wb.sheets[state.
 async function run() {
   const a = rowsOf('a'), b = rowsOf('b'); if (!a || !b) { render(); return; }
   const my = ++state.run; setBusy(true);
-  try { const res = await runCompare(a, b, state.settings); if (my !== state.run) return; state.res = res; state.limit = PAGE; }
+  try {
+    const res = await runCompare(a, b, state.settings); if (my !== state.run) return;
+    const fresh = !state.res || state.res.A.rows.length !== res.A.rows.length || state.res.B.rows.length !== res.B.rows.length;
+    state.res = res; state.limit = PAGE;
+    // Yeni sonuç boş "Değişenler" sekmesinde açılmaz: satırı olan ilk sekme seçilir
+    if (fresh && !res.diff[state.tab].length) state.tab = ['changed', 'added', 'removed'].find(k => res.diff[k].length) || 'changed';
+  }
   catch (e) { state.notes = [{ code: 'notTable', args: { name: String(e.message || e) } }]; }
   finally { if (my === state.run) setBusy(false); }
   render();
@@ -49,7 +55,7 @@ function setBusy(b) { state.busy = b; document.body.classList.toggle('busy', b);
 
 /* ---------- Dosya okuma ---------- */
 async function load(side, file) {
-  state.notes = state.notes.filter(n => n.side !== side);
+  state.notes = state.notes.filter(n => n.side !== side); state.setMsg = '';
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const wb = await readWorkbook(bytes, file.name, window.JSZip);
@@ -61,13 +67,18 @@ async function load(side, file) {
     const other = side === 'a' ? 'b' : 'a', ow = state.wb[other];
     const same = ow ? wb.sheets.findIndex(s => s.name === ow.sheets[state.sheet[other]].name) : -1;
     state.sheet[side] = same >= 0 ? same : best.i;
-  } catch (e) { state.notes.push({ side, code: e && e.code ? e.code : 'notTable', args: { name: file.name } }); }
+  } catch (e) {
+    // Okunamayan dosya o tarafı boşaltır: eski dosyanın (ya da örneğin) sonucu yeni dosyanınmış gibi görünmesin
+    if (state.sample) { state.sample = false; state.wb = { a: null, b: null }; state.name = { a: '', b: '' }; }
+    state.wb[side] = null; state.name[side] = '';
+    state.notes.push({ side, code: e && e.code ? e.code : 'notTable', args: { name: file.name } });
+  }
   renderFiles();
   if (state.wb.a && state.wb.b) run(); else { state.res = null; render(); }
 }
 function loadSample() {
   const S = sampleRows(lang), N = sampleNames(lang);
-  state.sample = true; state.settings = {}; state.notes = [];
+  state.sample = true; state.settings = {}; state.notes = []; state.setMsg = '';
   state.wb = { a: { sheets: [{ name: 'Rapor', rows: S.a }] }, b: { sheets: [{ name: 'Rapor', rows: S.b }] } };
   state.sheet = { a: 0, b: 0 }; state.name = { a: N.a, b: N.b };
   renderFiles(); run();
@@ -87,50 +98,78 @@ function renderFiles() {
   $('#reset').hidden = state.sample;
 }
 const colName = (T, i) => T.columns[i].name;
+const filledRows = sheet => sheet.rows.filter(r => r && r.some(v => v != null && String(v).trim() !== '')).length;
 function notesHtml() {
-  const R = state.res, list = [...state.notes];
-  if (R) {
-    if (R.A.headerRow || R.B.headerRow) list.push({ code: 'header', info: true, args: { a: R.A.headerRow + 1, b: R.B.headerRow + 1 } });
-    const tot = R.A.skippedTotals + R.B.skippedTotals; if (tot) list.push({ code: 'totals', info: true, args: { n: tot } });
-    if (R.diff.dupKeys) list.push({ code: 'dupKeys' });
+  const R = state.res, list = state.notes.map(n => ({ ...n, level: 'err' }));
+  if (!R) {
+    // Tek dosya seçildiyse sayfa boş kalmaz: ne okunduğu ve sıradaki adım yazılır
+    const one = !state.sample && (state.wb.a ? !state.wb.b : !!state.wb.b);
+    if (one) { const side = state.wb.a ? 'a' : 'b', sh = state.wb[side].sheets[state.sheet[side]]; list.push({ code: side === 'a' ? 'waitB' : 'waitA', level: 'info', args: { name: state.name[side], n: fmt(lang, filledRows(sh)) } }); }
+  } else if (!R.blocked) {
+    list.push(...resultNotes(t, R));
+    const wa = state.wb.a, wb = state.wb.b;
+    if (wa && wb) {
+      const sa = wa.sheets[state.sheet.a], sb = wb.sheets[state.sheet.b];
+      if (wa.kind === 'xlsx' && wb.kind === 'xlsx' && (wa.sheets.length > 1 || wb.sheets.length > 1) && norm(sa.name) !== norm(sb.name)) list.push({ code: 'sheets', args: { a: sa.name, b: sb.name } });
+      [['a', sa], ['b', sb]].forEach(([side, sh]) => { if (sh.noValue) list.push({ code: 'noValue', args: { name: state.name[side], n: fmt(lang, sh.noValue) } }); });
+    }
   }
-  return list.map(n => { const x = noteText(t, n.code, n.args); return `<div class="notice${n.info ? ' info' : n.side || n.code === 'dupKeys' ? ' err' : ''}"><b>${esc(x.title)}</b><span>${esc(x.text)}</span></div>`; }).join('');
+  return list.map(n => { const x = noteText(t, n.code, n.args); return `<div class="notice${n.level ? ' ' + n.level : ''}"><b>${esc(x.title)}</b><span>${esc(x.text)}</span></div>`; }).join('');
 }
 function render() {
-  const R = state.res;
-  $('#notices').innerHTML = notesHtml();
-  $('#result').hidden = !R; document.querySelector('.rows').hidden = !R;
+  const R = state.res, notes = notesHtml(), res = $('#result');
+  $('#notices').innerHTML = notes;
+  // Sonuç yoksa yalnız notlar görünür (okunamayan dosya, ikinci dosya bekleniyor); ortak sütun yoksa sayılar gösterilmez
+  res.hidden = !R && !notes; res.classList.toggle('only-notes', !R); res.classList.toggle('blocked', !!(R && R.blocked));
+  document.querySelector('.rows').hidden = !R || !!R.blocked;
+  $('#exMsg').textContent = '';
   if (!R) return;
   $('#summary').textContent = summaryText(t, lang, R);
-  const d = R.diff, chip = (k, n) => `<button class="chip" type="button" data-tab="${k}" data-k="${k}" aria-pressed="${state.tab === k}"><b>${n}</b> ${esc(t('chip.' + (k === 'changed' ? 'changed' : k === 'added' ? 'added' : 'removed')))}</button>`;
-  $('#chips').innerHTML = chip('changed', d.changed.length) + chip('added', d.added.length) + chip('removed', d.removed.length) + `<span class="chip quiet"><b>${d.unchanged.length}</b> ${esc(t('chip.same'))}</span><span class="muted fs13">${esc(t('sum.rows', { o: fmt(lang, R.A.rows.length), n: fmt(lang, R.B.rows.length) }))}</span>`;
   const kc = R.key.cols.map(k => colName(R.A, R.map.pairs[k].a)).join(' + ');
   $('#keyline').innerHTML = `<b>${esc(t('key.title'))}:</b> ${esc(kc || '—')} <span class="muted">· ${esc(keyText(t, R))}</span>`;
+  $('#settingsBody').innerHTML = settingsHtml(R);
+  if (R.blocked) { $('#settings').open = true; $('#chips').innerHTML = ''; $('#bridge').innerHTML = ''; $('#byDim').innerHTML = ''; return; }
+  const d = R.diff, chip = (k, n) => `<button class="chip" type="button" data-tab="${k}" data-k="${k}" aria-pressed="${state.tab === k}"><b>${esc(fmt(lang, n))}</b> ${esc(t('chip.' + (k === 'changed' ? 'changed' : k === 'added' ? 'added' : 'removed')))}</button>`;
+  $('#chips').innerHTML = chip('changed', d.changed.length) + chip('added', d.added.length) + chip('removed', d.removed.length) + `<span class="chip quiet"><b>${esc(fmt(lang, d.unchanged.length))}</b> ${esc(t('chip.same'))}</span><span class="muted fs13">${esc(t('sum.rows', { o: fmt(lang, R.A.rows.length), n: fmt(lang, R.B.rows.length) }))}</span>`;
   $('#bridge').innerHTML = bridgeSvg(R);
   $('#byDim').innerHTML = byDimHtml(R);
-  $('#settingsBody').innerHTML = settingsHtml(R);
   renderTable();
 }
 
-/** Şelale: eski toplam → +yeni satırlar → ±değişen → −kalkan → yeni toplam. */
+/**
+ * Şelale: eski toplam → +yeni satırlar → ±değişen (→ ±tolerans altı) → −kalkan → yeni toplam.
+ * Toplamlar adımlara göre çok büyükse eksen sıfırdan değil, toplamın biraz altından başlar; bu durumda
+ * taban çizgisinin değeri yazılır ve toplam çubuklarında kırık işareti çizilir (çubuk boyu toplamla orantılı değildir).
+ * Negatif değerler için sıfır çizgisi çizilir; negatif toplam sıfırdan aşağı iner, artış her zaman yukarı adımdır.
+ */
 function bridgeSvg(R) {
-  const b = R.bridge; if (!b) return `<p class="muted">${esc(t('sum.noMeasure', { c: R.diff.changed.length, a: R.diff.added.length, r: R.diff.removed.length }))}</p>`;
-  const steps = [{ k: 'old', v: b.oldTotal, base: 0, total: true }, { k: 'added', v: b.added }, { k: 'changed', v: b.changed }, { k: 'removed', v: -b.removed }, { k: 'new', v: b.newTotal, total: true }];
+  const b = R.bridge;
+  if (!b) {
+    // Özet cümlesini tekrar etme; neden köprü olmadığını söyle (birim fiyat/oran sütunu varsayılan ölçü olmaz)
+    const nums = R.map.pairs.filter((p, k) => R.A.columns[p.a].type === 'number' && !R.key.cols.includes(k)).map(p => R.A.columns[p.a].name);
+    return `<p class="muted">${esc(nums.length ? t('br.pickMeasure', { cols: nums.join(', ') }) : t('br.noNumeric'))}</p>`;
+  }
+  const m = colName(R.A, R.map.pairs[b.measure].a);
+  const steps = [{ k: 'old', v: b.oldTotal, total: true }, { k: 'added', v: b.added }, { k: 'changed', v: b.changed }, ...(b.counts.within ? [{ k: 'within', v: b.within }] : []), { k: 'removed', v: -b.removed }, { k: 'new', v: b.newTotal, total: true }];
   let run = 0; steps.forEach(s => { if (s.total) { s.from = 0; s.to = s.v; run = s.v; } else { s.from = run; s.to = run + s.v; run = s.to; } });
-  const lo = Math.min(0, ...steps.map(s => Math.min(s.from, s.to))), hi = Math.max(...steps.map(s => Math.max(s.from, s.to)));
-  // Toplamlar büyük, adımlar küçükse ölçek tabanı toplamın biraz altından başlar (adımlar görünür kalsın); taban çizgisi bunu belirtir
+  const lo = Math.min(0, ...steps.map(s => Math.min(s.from, s.to))), hi = Math.max(0, ...steps.map(s => Math.max(s.from, s.to)));
   const minT = Math.min(b.oldTotal, b.newTotal), cut = minT > 0 && hi - minT < hi * 0.35 ? minT - (hi - minT) * 0.6 : lo;
-  const W = 640, H = 230, L = 8, top = 22, bot = 52, bw = 84, gap = (W - L * 2 - bw * 5) / 4;
+  const n = steps.length, W = 640, H = 230, L = 8, top = 22, bot = 52, bw = n > 5 ? 72 : 84, gap = (W - L * 2 - bw * n) / (n - 1);
   const y = v => top + (H - top - bot) * (1 - (v - cut) / (hi - cut || 1));
+  const rows = (k, c) => (c ? (k === 'changed' ? t('br.rowsIn', { n: fmt(lang, c), m: m.length > 14 ? m.slice(0, 13) + '…' : m }) : t('br.rows', { n: fmt(lang, c) })) : '');
   const bars = steps.map((s, i) => {
     const x = L + i * (bw + gap), y1 = y(Math.max(s.from, s.to)), y2 = Math.min(H - bot, y(Math.min(s.from, s.to))), h = Math.max(2, y2 - y1);   // kesilen eksende çubuk taban çizgisinde biter
     const cls = s.total ? 'tot' : s.v >= 0 ? 'up' : 'down';
     const lab = s.total ? fmt(lang, s.v) : fmt(lang, s.v, true);
-    const link = i < 4 ? `<line class="link" x1="${x + bw}" x2="${x + bw + gap}" y1="${y(s.to)}" y2="${y(s.to)}"/>` : '';
-    return `<g class="${cls}"><rect x="${x}" y="${y1}" width="${bw}" height="${h}" rx="3"/><text class="v" x="${x + bw / 2}" y="${y1 - 6}" text-anchor="middle">${esc(lab)}</text><text class="k" x="${x + bw / 2}" y="${H - bot + 18}" text-anchor="middle">${esc(t('br.' + s.k))}</text>${s.k !== 'old' && s.k !== 'new' ? `<text class="k n" x="${x + bw / 2}" y="${H - bot + 34}" text-anchor="middle">${esc(b.counts[s.k] ? b.counts[s.k] + ' ' + (lang === 'tr' ? 'satır' : 'rows') : '')}</text>` : ''}</g>${link}`;
+    const link = i < n - 1 ? `<line class="link" x1="${x + bw}" x2="${x + bw + gap}" y1="${y(s.to)}" y2="${y(s.to)}"/>` : '';
+    const brk = s.total && cut > lo ? `<path class="brk" d="M${x - 2} ${H - bot - 9} l${bw / 2 + 2} -6 l${bw / 2 + 2} 6"/>` : '';
+    return `<g class="${cls}"><rect x="${x}" y="${y1}" width="${bw}" height="${h}" rx="3"/>${brk}<text class="v" x="${x + bw / 2}" y="${y1 - 6}" text-anchor="middle">${esc(lab)}</text><text class="k" x="${x + bw / 2}" y="${H - bot + 18}" text-anchor="middle">${esc(t('br.' + s.k))}</text>${s.total ? '' : `<text class="k n" x="${x + bw / 2}" y="${H - bot + 34}" text-anchor="middle">${esc(rows(s.k, b.counts[s.k]))}</text>`}</g>${link}`;
   }).join('');
-  const m = colName(R.A, R.map.pairs[b.measure].a);
-  return `<div class="bridgewrap" tabindex="0"><svg class="bridge" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('br.title') + ': ' + m)}">${bars}${cut > lo ? `<line class="cut" x1="0" x2="${W}" y1="${H - bot}" y2="${H - bot}"/>` : ''}</svg></div>`;
+  const zero = lo < 0 ? `<line class="zero" x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}"/>` : '';
+  const axis = cut > lo ? `<line class="cut" x1="0" x2="${W}" y1="${H - bot}" y2="${H - bot}"/>` : '';
+  const axisNote = cut > lo ? `<p class="muted fs13 axisnote">${esc(t('br.axis', { v: fmt(lang, cut, false, 0) }))}</p>` : '';
+  const aria = t('br.aria', { m, o: fmt(lang, b.oldTotal), a: fmt(lang, b.added, true), c: fmt(lang, b.changed + b.within, true), r: fmt(lang, -b.removed, true), n: fmt(lang, b.newTotal) });
+  return `<div class="bridgewrap" tabindex="0"><svg class="bridge" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(aria)}">${zero}${bars}${axis}</svg></div>${axisNote}`;
 }
 function byDimHtml(R) {
   const b = R.bridge; if (!b || !b.byDim || b.dim == null) return '';
@@ -141,12 +180,13 @@ function settingsHtml(R) {
   const { A, B, map, key } = R, inKey = new Set(key.cols), mBy = new Map(map.pairs.map((p, k) => [p.a, { ...p, k }]));
   const rows = A.columns.map((c, i) => {
     const p = mBy.get(i);
-    const how = p ? t('set.how.' + p.how, { s: Math.round(p.score * 100) + '%' }) : '';
+    const how = p ? t('set.how.' + p.how, { s: Math.round(p.score * 100) }) : '';
     return `<tr><td>${p ? `<input type="checkbox" data-key="${p.k}" ${inKey.has(p.k) ? 'checked' : ''} aria-label="${esc(t('key.title'))}: ${esc(c.name)}">` : ''}</td><td>${esc(c.name)}</td>
-      <td><select data-map="${i}"><option value="-1">${esc(t('set.none'))}</option>${B.columns.map((cb, j) => `<option value="${j}" ${p && p.b === j ? 'selected' : ''}>${esc(cb.name)}</option>`).join('')}</select></td><td class="muted fs13">${esc(how)}</td></tr>`;
+      <td><select data-map="${i}" aria-label="${esc(t('set.mapLabel', { c: c.name }))}"><option value="-1">${esc(t('set.none'))}</option>${B.columns.map((cb, j) => `<option value="${j}" ${p && p.b === j ? 'selected' : ''}>${esc(cb.name)}</option>`).join('')}</select></td><td class="muted fs13">${esc(how)}</td></tr>`;
   }).join('');
   const nums = map.pairs.map((p, k) => k).filter(k => A.columns[map.pairs[k].a].type === 'number' && !inKey.has(k));
-  const dims = map.pairs.map((p, k) => k).filter(k => A.columns[map.pairs[k].a].type !== 'number' || inKey.has(k));
+  // Her satırda tek olan sütun (ör. Kalem No) dağılım için anlamsız: satır listesinin aynısını verir
+  const dims = map.pairs.map((p, k) => k).filter(k => { const c = A.columns[map.pairs[k].a]; return (c.type !== 'number' || inKey.has(k)) && !(c.unique >= 0.999 && c.distinct > 1); });
   const b = R.bridge, opt = (k, sel) => `<option value="${esc(colName(A, map.pairs[k].a))}" ${sel ? 'selected' : ''}>${esc(colName(A, map.pairs[k].a))}</option>`;
   const onlyB = map.added.map(j => B.columns[j].name), onlyA = map.removed.map(i => A.columns[i].name);
   return `<div class="tablewrap"><table class="dtable maptable"><thead><tr><th>${esc(t('key.title'))}</th><th>${esc(t('set.colA'))}</th><th>${esc(t('set.colB'))}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -154,45 +194,65 @@ function settingsHtml(R) {
     <div class="formgrid">
       <label>${esc(t('set.measure'))}<select id="setMeasure">${nums.map(k => opt(k, b && b.measure === k)).join('')}</select></label>
       <label>${esc(t('set.dim'))}<select id="setDim"><option value="">${esc(t('set.dimNone'))}</option>${dims.map(k => opt(k, b && b.dim === k)).join('')}</select></label>
-      <label>${esc(t('set.tol'))}<input id="setTol" type="number" min="0" step="any" value="${esc(state.settings.tol || 0)}"><small class="muted">${esc(t('set.tolHint'))}</small></label>
+      <label>${esc(t('set.tol'))}<input id="setTol" type="text" inputmode="decimal" autocomplete="off" value="${esc(fmt(lang, state.settings.tol || 0, false, 10))}"><small class="muted">${esc(t('set.tolHint'))}</small></label>
       <label class="check"><input id="setCi" type="checkbox" ${state.settings.ci ? 'checked' : ''}> ${esc(t('set.ci'))}</label>
     </div>
-    <div class="btns"><button class="btn" type="button" id="saveSettings">${esc(t('set.save'))}</button><button class="btn" type="button" id="loadSettings">${esc(t('set.load'))}</button><span class="copied" id="setMsg" role="status"></span></div>`;
+    <div class="btns"><button class="btn" type="button" id="saveSettings">${esc(t('set.save'))}</button><button class="btn" type="button" id="loadSettings">${esc(t('set.load'))}</button>${state.settings.pairs ? `<button class="btn" type="button" id="resetSettings">${esc(t('set.reset'))}</button>` : ''}<span class="copied" id="setMsg" role="status">${esc(state.setMsg)}</span></div>`;
 }
+/** Arama için Türkçe harfleri katlar: "hadimkoy" "Hadımköy"ü bulur. */
+const fold = x => String(x ?? '').toLocaleLowerCase('tr').replace(/[ıİ]/g, 'i').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
 function renderTable() {
   const R = state.res, d = R.diff, { A, B, map } = R, pairs = map.pairs, kc = R.key.cols;
-  $('#tabs').innerHTML = ['changed', 'added', 'removed'].map(k => `<button class="tab" role="tab" type="button" data-tab="${k}" aria-selected="${state.tab === k}">${esc(t('tab.' + k))}<b>${d[k].length}</b></button>`).join('');
-  const q = state.q.trim().toLocaleLowerCase('tr');
-  const show = v => (v == null ? '' : typeof v === 'number' ? fmt(lang, v) : String(v));
+  const q = fold(state.q.trim());
+  const show = (v, digits) => (v == null ? '' : typeof v === 'number' ? fmt(lang, v, false, digits) : String(v));
+  // Arama satırın bütün değerlerinde (iki sürüm, ham ve ekranda görünen biçim) yapılır
+  const hay = (T, r) => r.map(v => (typeof v === 'number' ? `${v} ${fmt(lang, v)}` : String(v ?? ''))).join(' ');
+  const hit = text => !q || fold(text).includes(q);
+  const lists = {
+    changed: d.changed.filter(m => hit(hay(A, A.rows[m.a]) + ' ' + hay(B, B.rows[m.b]) + ' ' + m.cells.map(c => colName(A, pairs[c].a)).join(' '))),
+    added: d.added.filter(i => hit(hay(B, B.rows[i]))),
+    removed: d.removed.filter(i => hit(hay(A, A.rows[i])))
+  };
+  $('#tabs').innerHTML = ['changed', 'added', 'removed'].map(k => `<button class="tab" role="tab" type="button" data-tab="${k}" aria-selected="${state.tab === k}">${esc(t('tab.' + k))} <b>${esc(q ? `${fmt(lang, lists[k].length)} / ${fmt(lang, d[k].length)}` : fmt(lang, d[k].length))}</b></button>`).join('');
   let head, body, total;
   if (state.tab === 'changed') {
-    head = [...kc.map(k => colName(A, pairs[k].a)), t('tbl.cols')];
-    let list = d.changed.map(m => ({ m, key: kc.map(k => A.rows[m.a][pairs[k].a]) }));
-    if (q) list = list.filter(x => x.key.some(v => String(v ?? '').toLocaleLowerCase('tr').includes(q)) || x.m.cells.some(c => colName(A, pairs[c].a).toLocaleLowerCase('tr').includes(q)));
-    total = list.length;
-    body = list.slice(0, state.limit).map(({ m, key }) => `<tr>${key.map(v => `<td>${esc(show(v))}</td>`).join('')}<td class="cells">${m.cells.map(c => {
-      const p = pairs[c], ca = A.columns[p.a], ov = A.rows[m.a][p.a], nv = B.rows[m.b][p.b];
-      const delta = ca.type === 'number' && typeof ov === 'number' && typeof nv === 'number' ? ` <span class="delta">${esc(fmt(lang, nv - ov, true))}</span>` : '';
-      return `<span class="chg"><b>${esc(ca.name)}</b> <s>${esc(show(ov))}</s> → <ins>${esc(show(nv))}</ins>${delta}</span>`;
-    }).join('')}</td></tr>`).join('');
+    // Anahtar yoksa satır numarası tanıtıcıdır; anahtarın yanında açıklayıcı metin sütunları (Depo, Kalem…) en çok 3 tane
+    const ctx = pairs.map((p, k) => k).filter(k => !kc.includes(k) && A.columns[pairs[k].a].type !== 'number').slice(0, 3);
+    head = [...(kc.length ? kc.map(k => colName(A, pairs[k].a)) : [t('tbl.row')]), ...ctx.map(k => colName(B, pairs[k].b)), t('tbl.cols')];
+    const list = lists.changed; total = list.length;
+    body = list.slice(0, state.limit).map(m => {
+      const ids = kc.length ? kc.map(k => `<td class="key">${esc(show(A.rows[m.a][pairs[k].a]))}</td>`).join('') : `<td class="key">${esc(`${A.rowNo[m.a]} → ${B.rowNo[m.b]}`)}</td>`;
+      const ctxs = ctx.map(k => `<td class="ctx">${esc(show(B.rows[m.b][pairs[k].b] ?? A.rows[m.a][pairs[k].a]))}</td>`).join('');
+      return `<tr>${ids}${ctxs}<td class="cells">${m.cells.map(c => {
+        const p = pairs[c], ca = A.columns[p.a], cb = B.columns[p.b], ov = A.rows[m.a][p.a], nv = B.rows[m.b][p.b];
+        // Metin olarak saklanmış sayıda da (CSV, "₺2.000,00") fark yazılır; iki taraf aynı görünüyorsa ondalık artar
+        const on = ca.type === 'number' ? parseNumber(ov, ca.style) : null, nn = ca.type === 'number' ? parseNumber(nv, cb.style) : null;
+        const num = on != null && nn != null, dg = num ? digitsFor(lang, on, nn) : 2;
+        const ot = ov == null ? t('br.blank') : num && typeof ov === 'number' ? show(ov, dg) : show(ov), nt = nv == null ? t('br.blank') : num && typeof nv === 'number' ? show(nv, dg) : show(nv);
+        const delta = num ? ` <span class="delta">${esc(fmt(lang, nn - on, true, dg))}</span>` : '';
+        return `<span class="chg"><b>${esc(ca.name)}</b> <s${ov == null ? ' class="blank"' : ''}>${esc(ot)}</s> → <ins${nv == null ? ' class="blank"' : ''}>${esc(nt)}</ins>${delta}</span>`;
+      }).join('')}</td></tr>`;
+    }).join('');
   } else {
-    const T = state.tab === 'added' ? B : A, idx = d[state.tab];
+    const T = state.tab === 'added' ? B : A, list = lists[state.tab];
     head = T.columns.map(c => c.name);
-    let list = idx.map(i => T.rows[i]);
-    if (q) list = list.filter(r => r.some(v => String(v ?? '').toLocaleLowerCase('tr').includes(q)));
     total = list.length;
-    body = list.slice(0, state.limit).map(r => `<tr class="${state.tab}">${T.columns.map((c, i) => `<td${c.type === 'number' ? ' class="num"' : ''}>${esc(show(r[i]))}</td>`).join('')}</tr>`).join('');
+    const keyIdx = new Set(kc.map(k => pairs[k][state.tab === 'added' ? 'b' : 'a']));
+    body = list.slice(0, state.limit).map(i => `<tr class="${state.tab}">${T.columns.map((c, ci) => `<td class="${keyIdx.has(ci) ? 'key' : c.type === 'number' ? 'num' : ''}">${esc(show(T.rows[i][ci]))}</td>`).join('')}</tr>`).join('');
   }
-  $('#table').innerHTML = total ? `<table class="dtable difftable"><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>` : `<p class="muted">${esc(t('tbl.empty'))}</p>`;
+  const nId = state.tab === 'changed' ? Math.max(1, kc.length) : 0, nCtx = state.tab === 'changed' ? head.length - nId - 1 : 0;
+  $('#table').innerHTML = total ? `<table class="dtable difftable"><thead><tr>${head.map((h, i) => `<th${i >= nId && i < nId + nCtx ? ' class="ctx"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>` : `<p class="muted">${esc(q && d[state.tab].length ? t('tbl.noHit', { q: state.q.trim() }) : t('tbl.empty'))}</p>`;
   $('#more').innerHTML = total > state.limit ? `<button class="btn morebtn" type="button" id="showMore">${esc(t('tbl.more', { n: fmt(lang, total - state.limit) }))}</button>` : '';
   document.querySelectorAll('#chips [data-k]').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.k === state.tab)));
 }
 
 /* ---------- Ayar ---------- */
 function currentSettings() {
-  const R = state.res; return settingsOf(R, { tol: state.settings.tol || 0, ci: !!state.settings.ci, measure: R.bridge ? colName(R.A, R.map.pairs[R.bridge.measure].a) : null, dim: R.bridge && R.bridge.dim != null ? colName(R.A, R.map.pairs[R.bridge.dim].a) : null });
+  const R = state.res, auto = !['saved', 'manual'].includes(R.key.reason);
+  // Anahtara dokunulmadıysa (otomatik önerildiyse) ölçü ya da tolerans değişince anahtar "elle seçildi" sayılmaz, yeniden önerilir
+  return settingsOf(R, { tol: state.settings.tol || 0, ci: !!state.settings.ci, measure: R.bridge ? colName(R.A, R.map.pairs[R.bridge.measure].a) : null, dim: R.bridge && R.bridge.dim != null ? colName(R.A, R.map.pairs[R.bridge.dim].a) : null, source: 'manual', ...(auto ? { keyAuto: true } : {}) });
 }
-function onSettingsChange(fn) { const s = currentSettings(); fn(s); state.settings = s; run(); }
+function onSettingsChange(fn, msg = '') { const s = currentSettings(); fn(s); state.settings = s; state.setMsg = msg; run(); }
 
 /* ---------- İndirme ---------- */
 async function download(blob, name) {
@@ -203,8 +263,9 @@ async function download(blob, name) {
 }
 const ascii = x => x.replace(/[çÇğĞıİöÖşŞüÜ]/g, ch => ({ ç: 'c', Ç: 'C', ğ: 'g', Ğ: 'G', ı: 'i', İ: 'I', ö: 'o', Ö: 'O', ş: 's', Ş: 'S', ü: 'u', Ü: 'U' }[ch])).normalize('NFKD').replace(/[^\w.\- ]+/g, '').trim();
 async function exportXlsx() {
-  const R = state.res; if (!R) return;
-  const sheets = diffSheets(t, lang, R, { fileA: state.name.a, fileB: state.name.b, date: new Date().toISOString().slice(0, 10) });
+  const R = state.res; if (!R || R.blocked) return;
+  const sh = side => (state.wb[side] && state.wb[side].kind === 'xlsx' ? state.wb[side].sheets[state.sheet[side]].name : '');
+  const sheets = diffSheets(t, lang, R, { fileA: state.name.a, fileB: state.name.b, sheetA: sh('a'), sheetB: sh('b'), date: new Date().toISOString().slice(0, 10) });
   const bytes = await buildXlsx(window.JSZip, sheets), name = (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + (lang === 'tr' ? '-farklar.xlsx' : '-differences.xlsx');
   await download(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name);
   $('#exMsg').textContent = t('ex.done', { name });
@@ -212,13 +273,14 @@ async function exportXlsx() {
 
 /* ---------- Olaylar ---------- */
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#reset,#langSwitch'); if (!el) return;
+  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#langSwitch'); if (!el) return;
   if (el.dataset.pick) { $('#input' + el.dataset.pick.toUpperCase()).click(); return; }
   if (el.dataset.tab) { state.tab = el.dataset.tab; state.limit = PAGE; renderTable(); const b = document.querySelector(`#tabs [data-tab="${state.tab}"]`); if (b && el.closest('#tabs')) b.focus(); if (el.closest('#chips')) document.querySelector('.rows').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
   if (el.id === 'showMore') { state.limit += PAGE; renderTable(); return; }
   if (el.id === 'export') { exportXlsx(); return; }
-  if (el.id === 'saveSettings') { const s = currentSettings(); download(new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' }), (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + '.kiyas.json'); return; }
+  if (el.id === 'saveSettings') { const s = currentSettings(); delete s.keyAuto; delete s.source; download(new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' }), (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + '.kiyas.json'); return; }
   if (el.id === 'loadSettings') { $('#settingsInput').click(); return; }
+  if (el.id === 'resetSettings') { state.settings = {}; state.setMsg = ''; run(); return; }
   if (el.id === 'reset') { loadSample(); return; }
   if (el.id === 'langSwitch') {
     lang = lang === 'tr' ? 'en' : 'tr'; t = makeT(lang); store.set('kiyas.lang', lang);
@@ -230,27 +292,38 @@ document.addEventListener('change', e => {
   const el = e.target;
   if (el.id === 'inputA' || el.id === 'inputB') { const f = el.files[0]; if (f) load(el.id === 'inputA' ? 'a' : 'b', f); el.value = ''; return; }
   if (el.dataset.sheet) { state.sheet[el.dataset.sheet] = +el.value; run(); return; }
-  if (el.dataset.key != null) { onSettingsChange(s => { const R = state.res, ks = new Set(R.key.cols); el.checked ? ks.add(+el.dataset.key) : ks.delete(+el.dataset.key); s.key = [...ks].map(k => colName(R.A, R.map.pairs[k].a)); }); return; }
+  if (el.dataset.key != null) { onSettingsChange(s => { const R = state.res, ks = new Set(R.key.cols); el.checked ? ks.add(+el.dataset.key) : ks.delete(+el.dataset.key); s.key = [...ks].map(k => colName(R.A, R.map.pairs[k].a)); delete s.keyAuto; }); return; }
   if (el.dataset.map != null) {
+    const R = state.res, a = +el.dataset.map, bj = +el.value, an = colName(R.A, a), bn = bj >= 0 ? colName(R.B, bj) : null;
+    // Yeni sütun başka bir eski sütuna eşliyse o eşleşme kalkar: bunu sessizce yapma, söyle
+    const prev = bn != null ? currentSettings().pairs.find(([na, nb]) => nb === bn && na !== an) : null;
     onSettingsChange(s => {
-      const R = state.res, a = +el.dataset.map, bj = +el.value, an = colName(R.A, a);
-      s.pairs = s.pairs.filter(([na, nb]) => na !== an && (bj < 0 || nb !== colName(R.B, bj)));
-      if (bj >= 0) s.pairs.push([an, colName(R.B, bj)]);
+      s.pairs = s.pairs.filter(([na, nb]) => na !== an && (bn == null || nb !== bn));
+      if (bn != null) s.pairs.push([an, bn]);
       s.key = s.key.filter(k => s.pairs.some(([na]) => na === k));
-    }); return;
+    }, prev ? t('set.unmapped', { b: bn, a: an, old: prev[0] }) : ''); return;
   }
   if (el.id === 'setMeasure') { onSettingsChange(s => { s.measure = el.value; }); return; }
   if (el.id === 'setDim') { onSettingsChange(s => { s.dim = el.value || null; }); return; }
-  if (el.id === 'setTol') { onSettingsChange(s => { s.tol = Math.max(0, Number(el.value) || 0); }); return; }
+  if (el.id === 'setTol') {
+    // "3,5" Türkçe ondalık: 35 değil 3,5. Negatif ya da sayı olmayan değer sessizce 0 yapılmaz; uyarılır, önceki değer kalır
+    const raw = el.value.trim(), v = raw === '' ? 0 : parseNumber(raw, lang === 'tr' ? 'tr' : 'en');
+    if (v == null || v < 0) { el.value = fmt(lang, state.settings.tol || 0, false, 10); const m = $('#setMsg'); state.setMsg = t('set.tolBad'); if (m) m.textContent = state.setMsg; return; }
+    onSettingsChange(s => { s.tol = v; }); return;
+  }
   if (el.id === 'setCi') { onSettingsChange(s => { s.ci = el.checked; }); return; }
   if (el.id === 'settingsInput') {
     const f = el.files[0]; el.value = ''; if (!f) return;
     f.text().then(txt => {
       let s = null; try { s = JSON.parse(txt); } catch (x) { s = null; }
       const ok = s && s.version === 1 && Array.isArray(s.pairs) && Array.isArray(s.key) && s.pairs.every(p => Array.isArray(p) && p.length === 2 && p.every(v => typeof v === 'string'));
-      if (!ok) { $('#setMsg').textContent = t('set.bad'); return; }
-      state.settings = { version: 1, pairs: s.pairs, key: s.key.filter(k => typeof k === 'string'), tol: Math.max(0, Number(s.tol) || 0), ci: !!s.ci, measure: typeof s.measure === 'string' ? s.measure : null, dim: typeof s.dim === 'string' ? s.dim : null };
-      run().then(() => { const m = $('#setMsg'); if (m) m.textContent = t('set.loaded', { name: f.name }); });
+      if (!ok) { state.setMsg = t('set.bad'); $('#setMsg').textContent = state.setMsg; return; }
+      const next = { version: 1, pairs: s.pairs, key: s.key.filter(k => typeof k === 'string'), tol: Math.max(0, Number(s.tol) || 0), ci: !!s.ci, measure: typeof s.measure === 'string' ? s.measure : null, dim: typeof s.dim === 'string' ? s.dim : null, source: 'file' };
+      // Ayardaki sütunlar bu dosyalarda yoksa uygulanmaz: eskiden "Ayar uygulandı" deyip bütün eşleştirmeyi kaldırıyordu
+      const miss = state.res ? missingNames(state.res.A, state.res.B, next) : [];
+      if (miss.length) { state.setMsg = t('set.mismatch', { names: miss.map(n => `"${n}"`).join(', ') }); $('#setMsg').textContent = state.setMsg; return; }
+      state.settings = next; state.setMsg = t('set.loaded', { name: f.name });
+      run();
     });
   }
 });

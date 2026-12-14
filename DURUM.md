@@ -6,8 +6,8 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 | Alan | Değer |
 |---|---|
 | **Sürüm** | 0.1.2 |
-| **Son doğrulama** | 2026-12-08 · ortak ajan (gezgin, telefon, erişilebilirlik, dosya: boş/bozuk/sıkıştırma bombası/Latin-5/25 MB) 0 bulgu; MCP bağlantısı başlıkta; 20 test · önceki: 2026-12-01 · GitHub proje denetim kaydı (GH-001…038) gözden geçirmesi, CI yeşil |
-| **Test** | `npm test` (sınır durumlar dahil) |
+| **Son doğrulama** | 2026-12-14 · çok gözlü kullanıcı incelemesi (72 küme) düzeltmeleri; `npm test` 44 test, `tests/arayuz_test.py` gerçek Chromium 43 kontrol · önceki: 2026-12-08 ortak ajan 0 bulgu |
+| **Test** | `npm test` (sınır durumlar, tarama bulguları, i18n kataloğu) · `python3 tests/arayuz_test.py` (Playwright, CI'da) |
 | **Demo** | https://kiyas.ysfdurak.com/ |
 | **Yayın** | Cloudflare Workers (statik varlık, `cf-derleme.yml`) |
 | **Bilinen sınır** | Tarayıcıda çalışır; çok büyük dosyalarda bellek sınırı. |

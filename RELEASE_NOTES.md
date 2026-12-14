@@ -9,6 +9,20 @@
 
 ## Yayınlanmamış · Aralık 2026
 
+Çok gözlü kullanıcı incelemesi (14 Aralık 2026) bulguları; her biri `tests/tarama-bulgulari.test.mjs` ve `tests/arayuz_test.py` ile korunur.
+
+- **Yanlış "aynı" sonucu kalktı.** Ortak sütunu olmayan iki dosya karşılaştırılmaz ("ortak sütun yok"); okunamayan (adı değiştirilmiş, resim) ya da boş dosya hata verir, "0 satır" sayılmaz; sütun kalkınca "iki sürüm aynı" denmez, sütun farkı sonuçta not olarak yazılır.
+- **Ara toplam.** "Ara Toplam", "Alt Toplam", "Subtotal" ve Excel'in "<değer> Toplam" satırları toplama ikinci kez girmez; not hangi satırların ayrıldığını adıyla yazar.
+- **Tek sayım kuralı.** Tolerans özet cümlesinde, köprüde, listede ve Excel'de aynı uygulanır; tolerans içindeki farkın tutarı köprüde ayrı adımdır ("Tolerans altı"). Özet, değişen satır sayısını izlenen sütunla yazar ("12 satırda Tutar değişti"). 1e12'lik tutarda +1 artık listede de görünür.
+- **Okunur fark.** Metin olarak saklanmış sayıda (CSV, "₺2.000,00") fark yazılır; iki ondalıkta aynı görünen farklı değerler yeterli ondalıkla gösterilir ("+0,004"); boş eski değer "(boş)".
+- **Ayar.** Bu dosyalarda olmayan sütunlu ayar reddedilir; "Otomatik ayara dön" düğmesi; elle değişiklik "kaydedilmiş ayardan" yazmaz; bir eşleşme başka sütuna geçince söylenir; tolerans "3,5" Türkçe ondalık kabul eder, geçersiz değer uyarı verir.
+- **Anahtarsız eşleme.** Anahtar yokken "yinelenen anahtar" değil "satırlar sırayla eşlendi" uyarısı; değişen satırlar kaynak satır numarasıyla tanınır (ekran ve Excel).
+- **Bağlam.** Değişenler tablosunda ve Excel sayfasında Depo, Kategori, Kalem gibi açıklayıcı sütunlar; arama bütün sütunlarda ve Türkçe harf duyarsız; farklı sayfalar ve hesaplanmış değeri olmayan formül uyarılır; iki satırlı (birleştirilmiş) başlık birleşir.
+- **Köprü.** Kesik eksenin başlangıç değeri ve kırık işareti; negatif toplamda sıfır çizgisi; ekran okuyucu için değerler.
+- **Excel Özet sayfası** kullanılan ayarı (tolerans, büyük/küçük harf, sayfa, sütun farkı) yazar; kayan nokta gürültüsü yazılmaz.
+- **Baştaki sıfır uyarısı:** yalnız baştaki sıfırla ayrılan eklenen/kalkan anahtar çiftleri ("00123 ↔ 123") not olarak gösterilir (eşleştirme kuralı değişmedi, GH-019).
+- Küçükler: TR yüzde "%77", İngilizce tekil ("1 row"), çiplerde binlik ayraç, eşleştirme seçimlerinin erişilebilir adı, 20 px onay kutuları, ilk dolu sekmenin açılması.
+
 - **Düzeltme (denetim GH-019):** Baştaki sıfırlı kodlar ("001", "0042") artık metin sayılır; önceden sayıya çevrildiği için "001" ile "1" aynı anahtar oluyor ve iki farklı sicil birbirine eşleniyordu.
 - **Düzeltme:** "Büyük/küçük harf duyarsız" seçeneği anahtar sütununa da uygulanır, Türkçe kuralla (İSTANBUL = istanbul, IĞDIR = ığdır). Önceden yalnız değer sütunlarında geçerliydi.
 - Sınır durumu testleri: boş anahtar, boşluk, yinelenen anahtar raporu, 50.000 satırlık dosya 10 saniye bütçesi (`tests/sinir-durumlari.test.mjs`).

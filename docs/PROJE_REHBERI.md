@@ -117,6 +117,8 @@ dosya (xlsx/csv) ─► read.js ─► ham satırlar ──┐
 
 ## 11. Değişiklik günlüğü
 
+- **14 Aralık 2026 · çok gözlü inceleme:** İki bağımsız inceleyicinin 72 kümesinden ciddi olanlar düzeltildi (ortak sütun yokken durma, okunamayan/boş dosya, ara toplam, tek tolerans kuralı, ayar doğrulama, anahtarsız eşleme, bağlam sütunları, köprü ekseni). Ders: aynı sayı (değişen satır) dört yerde (çip, cümle, köprü, Excel) ayrı hesaplanıyordu; artık köprü ve liste `numSame` ile aynı kuralı kullanır. Koruma: `tests/tarama-bulgulari.test.mjs`, `tests/i18n.test.mjs`, `tests/arayuz_test.py` (CI).
+
 - **28 Kasım 2026 · 0.1.1:** Farklar Excel'inde binlik ayraç (Windows Excel testindeki bulgu); anahtar sütunlar biçimsiz; yeni test.
 
 - **26 Kasım 2026 · 0.1.0:** Okuyucu, çekirdek, arayüz, farklar Excel'i, ayar kaydet/yükle, Worker, MCP (3 araç), testler; kullanıcı gözüyle ilk düzeltmeler.
