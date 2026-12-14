@@ -38,10 +38,10 @@ npm test        # isteğe bağlı
 | Araç | Ne yapar | Yazar mı? |
 |---|---|---|
 | `kiyasla` | Özet cümlesi, anahtar ve nedeni, eklenen/kalkan/değişen sayıları, sütun eşleştirmesi, isteğe bağlı boyut dağılımı | Hayır |
-| `farklari_listele` | Değişen (eski → yeni, fark), eklenen ya da kalkan satırlar (en çok 200) | Hayır |
+| `farklari_listele` | Değişen (eski → yeni, fark; yüzde sütununda "%12 → %15 (+3 puan)"), eklenen ya da kalkan satırlar (en çok 200) | Hayır |
 | `farklari_kaydet` | Farklar Excel'i (Özet, Değişenler, Eklenenler, Kalkanlar) | Yalnızca yeni `.xlsx` |
 
-Ortak seçenekler: `sayfa_eski`, `sayfa_yeni`, `anahtar` (sütun adları), `olcu`, `boyut`, `tolerans`, `bastaki_sifir_yok` (anahtarda "00123" = 123; varsayılan kapalı), `dil` (`tr`/`en`).
+Ortak seçenekler: `sayfa_eski`, `sayfa_yeni`, `anahtar` (sütun adları), `olcu`, `boyut`, `tolerans` (yüzde sütunlarında puan: 0.5 = 0,5 puan), `bastaki_sifir_yok` (anahtarda "00123" = 123; varsayılan kapalı), `dil` (`tr`/`en`).
 
 ## Örnek sorular
 

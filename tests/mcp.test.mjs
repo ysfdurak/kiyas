@@ -73,3 +73,22 @@ test('MCP: kiyasla, farklari_listele, farklari_kaydet; izinli klasör ve üzerin
     assert.ok(out.isError || /dışında|not found|bulunamadı/.test(out.content[0].text));
   } finally { await client.close(); }
 });
+
+test('MCP: yüzde sütunu (K58) ve artış/azalış (K61) ekranla aynı biçimde', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'kiyas-')), fa = path.join(dir, 'a.csv'), fb = path.join(dir, 'b.csv');
+  await writeFile(fa, 'Kod;Oran;Tutar\nA;12%;100\nB;%40;200\n'); await writeFile(fb, 'Kod;Oran;Tutar\nA;15%;150\nB;%40;180\n');
+  const client = new Client({ name: 'test', version: '1.0.0' });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '../mcp/server.mjs'), dir] }));
+  try {
+    const l = (await client.callTool({ name: 'farklari_listele', arguments: { eski: fa, yeni: fb, tur: 'degisen' } })).content[0].text;
+    assert.match(l, /Oran %12 → %15 \(\+3 puan\)/);
+    const le = (await client.callTool({ name: 'farklari_listele', arguments: { eski: fa, yeni: fb, tur: 'degisen', dil: 'en' } })).content[0].text;
+    assert.match(le, /Oran 12% → 15% \(\+3 pts\)/);
+    const k = (await client.callTool({ name: 'kiyasla', arguments: { eski: fa, yeni: fb } })).content[0].text;
+    assert.match(k, /1 satırda Tutar arttı \+50 · 1 satırda azaldı −20/);
+    const hedef = path.join(dir, 'f.xlsx');
+    await client.callTool({ name: 'farklari_kaydet', arguments: { eski: fa, yeni: fb, hedef } });
+    const z = await JSZip.loadAsync(await readFile(hedef));
+    assert.match(await z.file('xl/styles.xml').async('string'), /General&quot; puan&quot;/);
+  } finally { await client.close(); }
+});

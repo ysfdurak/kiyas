@@ -33,3 +33,10 @@ test('i18n: kullanıcı kararları (14 Ara) metinleri iki dilde (K14 ayar ve dü
     assert.ok(DICT.tr[k] && DICT.en[k], k); assert.notEqual(DICT.en[k], DICT.tr[k], `${k} çevrilmemiş`);
   });
 });
+
+test('i18n: kullanıcı kararları (14 Ara, 2. tur) metinleri iki dilde (K58 puan, K61 artış/azalış)', () => {
+  ['sum.up', 'sum.down', 'sum.downAlso', 'unit.pts', 'ex.pts', 'ex.k.up', 'ex.k.down', 'br.ariaSplit', 'set.tolHint'].forEach(k => {
+    assert.ok(DICT.tr[k] && DICT.en[k], k); assert.notEqual(DICT.en[k], DICT.tr[k], `${k} çevrilmemiş`);
+  });
+  assert.ok(!('sum.changed' in DICT.tr), 'eski tek parça "değişti" metni kalktı');
+});

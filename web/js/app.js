@@ -2,7 +2,7 @@
 // Modelden ya da dosyadan gelen HER değer esc() ile kaçışlanır.
 import { readWorkbook } from './read.js';
 import { compare, settingsOf, missingNames, parseNumber, norm, unlikePair } from './core.js';
-import { makeT, LANGS, summaryText, keyText, noteText, fmt, fmtFixed, measureDigits, pairName, fmtDate, dayDiff, digitsFor, resultNotes } from './i18n.js';
+import { makeT, LANGS, summaryText, keyText, noteText, fmt, fmtFixed, measureDigits, pairName, fmtDate, resultNotes, cellChange, cellText, pctCol } from './i18n.js';
 import { sampleRows, sampleNames } from './sample.js';
 import { diffSheets, buildXlsx } from './export.js';
 
@@ -34,14 +34,16 @@ let worker = null;
 try { worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); } catch (e) { worker = null; }
 const pending = new Map(); let seq = 0;
 if (worker) worker.onmessage = e => { const p = pending.get(e.data.id); if (p) { pending.delete(e.data.id); e.data.ok ? p.res(e.data.res) : p.rej(new Error(e.data.error)); } };
-const runCompare = (a, b, settings) => (worker ? new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); worker.postMessage({ id, a, b, settings }); }) : Promise.resolve(compare(a, b, settings)));
+const runCompare = (a, b, settings, meta) => (worker ? new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); worker.postMessage({ id, a, b, settings, meta }); }) : Promise.resolve(compare(a, b, settings, meta)));
 
 const rowsOf = side => { const wb = state.wb[side]; return wb ? wb.sheets[state.sheet[side]].rows : null; };
+// Excel'de yüzde biçimli hücre sayısı (K58): "15%" metniyle %15 biçimli 0,15 aynı yüzde sütunu sayılır
+const pctOf = side => { const wb = state.wb[side]; return wb ? wb.sheets[state.sheet[side]].pct || [] : []; };
 async function run() {
   const a = rowsOf('a'), b = rowsOf('b'); if (!a || !b) { render(); return; }
   const my = ++state.run; setBusy(true);
   try {
-    const res = await runCompare(a, b, state.settings); if (my !== state.run) return;
+    const res = await runCompare(a, b, state.settings, { pctA: pctOf('a'), pctB: pctOf('b') }); if (my !== state.run) return;
     const fresh = !state.res || state.res.A.rows.length !== res.A.rows.length || state.res.B.rows.length !== res.B.rows.length;
     state.res = res; state.limit = PAGE;
     // Yeni sonuç boş "Değişenler" sekmesinde açılmaz: satırı olan ilk sekme seçilir
@@ -165,7 +167,9 @@ function bridgeSvg(R) {
   let run = 0; steps.forEach(s => { if (s.total) { s.from = 0; s.to = s.v; run = s.v; } else { s.from = run; s.to = run + s.v; run = s.to; } });
   const lo = Math.min(0, ...steps.map(s => Math.min(s.from, s.to))), hi = Math.max(0, ...steps.map(s => Math.max(s.from, s.to)));
   const minT = Math.min(b.oldTotal, b.newTotal), cut = minT > 0 && hi - minT < hi * 0.35 ? minT - (hi - minT) * 0.6 : lo;
-  const n = steps.length, W = 640, H = 230, L = 8, top = 22, bot = 52, bw = n > 5 ? 72 : 84, gap = (W - L * 2 - bw * n) / (n - 1);
+  // Artış ve azalış ayrıysa (K61) "Değişen satırlar" çubuğunun altına iki satır daha yazılır: +artış ve −azalış
+  const split = b.counts.up > 0 && b.counts.down > 0;
+  const n = steps.length, W = 640, H = split ? 262 : 230, L = 8, top = 22, bot = split ? 84 : 52, bw = n > 5 ? 72 : 84, gap = (W - L * 2 - bw * n) / (n - 1);
   const y = v => top + (H - top - bot) * (1 - (v - cut) / (hi - cut || 1));
   // Sıfır adımda da satır sayısı yazılır ("0 satır"): boş etiket "hesaplanmadı" sanılmasın (K71)
   const rows = (k, c) => (c ? (k === 'changed' ? t('br.rowsIn', { n: fmt(lang, c), m: m.length > 14 ? m.slice(0, 13) + '…' : m }) : t('br.rows', { n: fmt(lang, c) })) : t('br.rows', { n: fmt(lang, 0) }));
@@ -175,12 +179,12 @@ function bridgeSvg(R) {
     const lab = s.total ? num(s.v) : num(s.v, true);
     const link = i < n - 1 ? `<line class="link" x1="${x + bw}" x2="${x + bw + gap}" y1="${y(s.to)}" y2="${y(s.to)}"/>` : '';
     const brk = s.total && cut > lo ? `<path class="brk" d="M${x - 2} ${H - bot - 9} l${bw / 2 + 2} -6 l${bw / 2 + 2} 6"/>` : '';
-    return `<g class="${cls}"><rect x="${x}" y="${y1}" width="${bw}" height="${h}" rx="3"/>${brk}<text class="v" x="${x + bw / 2}" y="${y1 - 6}" text-anchor="middle">${esc(lab)}</text><text class="k" x="${x + bw / 2}" y="${H - bot + 18}" text-anchor="middle">${esc(t('br.' + s.k))}</text>${s.total ? '' : `<text class="k n" x="${x + bw / 2}" y="${H - bot + 34}" text-anchor="middle">${esc(rows(s.k, b.counts[s.k]))}</text>`}</g>${link}`;
+    return `<g class="${cls}"><rect x="${x}" y="${y1}" width="${bw}" height="${h}" rx="3"/>${brk}<text class="v" x="${x + bw / 2}" y="${y1 - 6}" text-anchor="middle">${esc(lab)}</text><text class="k" x="${x + bw / 2}" y="${H - bot + 18}" text-anchor="middle">${esc(t('br.' + s.k))}</text>${s.total ? '' : `<text class="k n" x="${x + bw / 2}" y="${H - bot + 34}" text-anchor="middle">${esc(rows(s.k, b.counts[s.k]))}</text>`}${s.k === 'changed' && split ? `<text class="k n split up" x="${x + bw / 2}" y="${H - bot + 52}" text-anchor="middle">${esc(num(b.up, true))}</text><text class="k n split down" x="${x + bw / 2}" y="${H - bot + 68}" text-anchor="middle">${esc(num(b.down, true))}</text>` : ''}</g>${link}`;
   }).join('');
   const zero = lo < 0 ? `<line class="zero" x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}"/>` : '';
   const axis = cut > lo ? `<line class="cut" x1="0" x2="${W}" y1="${H - bot}" y2="${H - bot}"/>` : '';
   const axisNote = cut > lo ? `<p class="muted fs13 axisnote">${esc(t('br.axis', { v: fmt(lang, cut, false, 0) }))}</p>` : '';
-  const aria = t('br.aria', { m, o: num(b.oldTotal), a: num(b.added, true), c: num(b.changed + b.within, true), r: num(-b.removed, true), n: num(b.newTotal) });
+  const aria = t('br.aria', { m, o: num(b.oldTotal), a: num(b.added, true), c: num(b.changed + b.within, true), r: num(-b.removed, true), n: num(b.newTotal) }) + (split ? ' ' + t('br.ariaSplit', { u: num(b.up, true), d: num(b.down, true) }) : '');
   return `<div class="bridgewrap" tabindex="0"><svg class="bridge" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(aria)}">${zero}${bars}${axis}</svg></div><p class="muted fs13 scrollcue" id="bridgeScroll" hidden>${esc(t('br.scroll'))}</p>${axisNote}`;
 }
 function byDimHtml(R) {
@@ -220,8 +224,10 @@ function renderTable() {
   const q = fold(state.q.trim());
   // Tarih sütunu arayüz dilinde (TR 01.02.2026), sayı binlik ayraçlı (K32)
   const show = (v, digits, col) => (v == null ? '' : typeof v === 'number' ? fmt(lang, v, false, digits) : col && col.type === 'date' ? fmtDate(lang, String(v)) : String(v));
+  // Yüzde sütunu (K58) iki sürümden birinde yüzdeyse liste hücresi %15 biçiminde yazılır
+  const pcOf = (side, ci) => { const k = pairs.findIndex(p => p[side] === ci); return k >= 0 ? pctCol(R, k) : !!(side === 'a' ? A : B).columns[ci].percent; };
   // Arama satırın bütün değerlerinde (iki sürüm, ham ve ekranda görünen biçim) yapılır
-  const hay = (T, r) => r.map((v, i) => (typeof v === 'number' ? `${v} ${fmt(lang, v)}` : `${v ?? ''} ${T.columns[i].type === 'date' && v != null ? fmtDate(lang, String(v)) : ''}`)).join(' ');
+  const hay = (T, r) => r.map((v, i) => (typeof v === 'number' ? `${v} ${fmt(lang, v)}${T.columns[i].percent ? ' ' + cellText(lang, v, T.columns[i], true) : ''}` : `${v ?? ''} ${T.columns[i].type === 'date' && v != null ? fmtDate(lang, String(v)) : ''}`)).join(' ');
   const hit = text => !q || fold(text).includes(q);
   const lists = {
     changed: d.changed.filter(m => hit(hay(A, A.rows[m.a]) + ' ' + hay(B, B.rows[m.b]) + ' ' + m.cells.map(c => pairName(R, c)).join(' '))),
@@ -258,14 +264,11 @@ function renderTable() {
       const ids = kc.length ? kc.map((k, i) => `<td class="key">${esc(show(A.rows[m.a][pairs[k].a], 2, A.columns[pairs[k].a]))}${i === kc.length - 1 ? dup : ''}</td>`).join('') : `<td class="key">${esc(`${A.rowNo[m.a]} → ${B.rowNo[m.b]}`)}</td>`;
       const ctxs = ctx.map((k, ci) => `<td class="ctx${ci ? '' : ' ctx1'}">${esc(show(B.rows[m.b][pairs[k].b] ?? A.rows[m.a][pairs[k].a], 2, B.columns[pairs[k].b]))}</td>`).join('');
       return `<tr>${ids}${ctxs}<td class="cells">${m.cells.map(c => {
-        const p = pairs[c], ca = A.columns[p.a], cb = B.columns[p.b], ov = A.rows[m.a][p.a], nv = B.rows[m.b][p.b];
-        // Metin olarak saklanmış sayıda da (CSV, "₺2.000,00") fark yazılır; iki taraf aynı görünüyorsa ondalık artar
-        const on = ca.type === 'number' ? parseNumber(ov, ca.style) : null, nn = ca.type === 'number' ? parseNumber(nv, cb.style) : null;
-        const num = on != null && nn != null, dg = num ? digitsFor(lang, on, nn) : 2;
-        const ot = ov == null ? t('br.blank') : num && typeof ov === 'number' ? show(ov, dg) : show(ov, 2, ca), nt = nv == null ? t('br.blank') : num && typeof nv === 'number' ? show(nv, dg) : show(nv, 2, cb);
-        // Tarihte fark gün olarak yazılır ("+2 gün")
-        const days = ca.type === 'date' ? dayDiff(ov, nv) : null;
-        const delta = num ? ` <span class="delta">${esc(fmt(lang, nn - on, true, dg))}</span>` : days ? ` <span class="delta">${esc((days > 0 ? '+' : '−') + t('tbl.days', { n: fmt(lang, Math.abs(days)) }))}</span>` : '';
+        const p = pairs[c], ov = A.rows[m.a][p.a], nv = B.rows[m.b][p.b];
+        // Metin olarak saklanmış sayıda da (CSV, "₺2.000,00") fark yazılır; iki taraf aynı görünüyorsa ondalık artar.
+        // Yüzde sütununda %12 → %15 ve fark "+3 puan" (K58); tarihte fark gün ("+2 gün"). MCP aynı fonksiyonu kullanır.
+        const ch = cellChange(t, lang, R, c, ov, nv), ot = ch.ot, nt = ch.nt;
+        const delta = ch.delta ? ` <span class="delta">${esc(ch.delta)}</span>` : '';
         // Eski/yeni yalnız üstü çizili ve okla ayrılmasın: ekran okuyucuya metinle söylenir (K49)
         return `<span class="chg"><b>${esc(pairName(R, c))}</b> <s${ov == null ? ' class="blank"' : ''}><span class="sr">${esc(t('tbl.old'))}: </span>${esc(ot)}</s> → <ins${nv == null ? ' class="blank"' : ''}><span class="sr">${esc(t('tbl.new'))}: </span>${esc(nt)}</ins>${delta}</span>`;
       }).join('')}</td></tr>`;
@@ -276,7 +279,8 @@ function renderTable() {
     head = T.columns.map((c, ci) => headOf(side, ci));
     total = list.length;
     const keyIdx = new Set(kc.map(k => pairs[k][side]));
-    body = list.slice(0, state.limit).map(x => { const i = rowOf(x); return `<tr class="${state.tab}">${T.columns.map((c, ci) => `<td class="${keyIdx.has(ci) ? 'key' : c.type === 'number' ? 'num' : ''}">${esc(show(T.rows[i][ci], 2, c))}</td>`).join('')}</tr>`; }).join('');
+    const pcs = T.columns.map((c, ci) => pcOf(side, ci));
+    body = list.slice(0, state.limit).map(x => { const i = rowOf(x); return `<tr class="${state.tab}">${T.columns.map((c, ci) => `<td class="${keyIdx.has(ci) ? 'key' : c.type === 'number' ? 'num' : ''}">${esc(keyIdx.has(ci) ? show(T.rows[i][ci], 2, c) : cellText(lang, T.rows[i][ci], c, pcs[ci]))}</td>`).join('')}</tr>`; }).join('');
   }
   const nId = state.tab === 'changed' ? Math.max(1, kc.length) : 0, nCtx = state.tab === 'changed' ? head.length - nId - 1 : 0;
   $('#table').setAttribute('role', 'tabpanel'); $('#table').setAttribute('aria-labelledby', 'tab-' + state.tab);
@@ -306,7 +310,7 @@ async function exportXlsx() {
   const R = state.res; if (!R || R.blocked) return;
   const sh = side => (state.wb[side] && state.wb[side].kind === 'xlsx' ? state.wb[side].sheets[state.sheet[side]].name : '');
   const sheets = diffSheets(t, lang, R, { fileA: state.name.a, fileB: state.name.b, sheetA: sh('a'), sheetB: sh('b'), date: new Date().toISOString().slice(0, 10) });
-  const bytes = await buildXlsx(window.JSZip, sheets), name = (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + (lang === 'tr' ? '-farklar.xlsx' : '-differences.xlsx');
+  const bytes = await buildXlsx(window.JSZip, sheets, { pts: t('ex.pts') }), name = (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + (lang === 'tr' ? '-farklar.xlsx' : '-differences.xlsx');
   await download(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name);
   $('#exMsg').textContent = t('ex.done', { name });
 }
@@ -351,7 +355,8 @@ document.addEventListener('change', e => {
   if (el.id === 'setDim') { onSettingsChange(s => { s.dim = el.value || null; }); return; }
   if (el.id === 'setTol') {
     // "3,5" Türkçe ondalık: 35 değil 3,5. Negatif ya da sayı olmayan değer sessizce 0 yapılmaz; uyarılır, önceki değer kalır
-    const raw = el.value.trim(), v = raw === '' ? 0 : parseNumber(raw, lang === 'tr' ? 'tr' : 'en');
+    // Toleransta yüzde işareti oran demek değildir: "5%" ve "%5" 5 okunur (yüzde sütununda 5 puan, K58)
+    const raw = el.value.trim().replace(/%/g, ''), v = raw === '' ? 0 : parseNumber(raw, lang === 'tr' ? 'tr' : 'en');
     if (v == null || v < 0) { el.value = fmt(lang, state.settings.tol || 0, false, 10); const m = $('#setMsg'); state.setMsg = t('set.tolBad'); if (m) m.textContent = state.setMsg; return; }
     onSettingsChange(s => { s.tol = v; }); return;
   }

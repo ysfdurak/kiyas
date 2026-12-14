@@ -44,6 +44,12 @@ Kalan maddeler (14 Aralık 2026, ikinci tur):
 - **Anahtar (K72).** Kısmen boş bir sütun, dolu bir sütunla birlikte satırları benzersiz kılıyorsa bileşik anahtara girer.
 - **Ad ve etiket (K33, K34).** Ürün adı İngilizcede de "Kıyas"; "Karşılaştırma ayarları" (iki dilde çoğul); indirme düğmesi "Farkları indir (Excel)".
 
+Kullanıcı kararları (14 Aralık 2026, 2. tur):
+
+- **Yüzde metni (K58 → C).** "15%" ve "%15" 0,15 okunur; Excel'de %15 biçimli hücreyle (0,15) eşit sayılır, CSV ile Excel karışık dosyada yanlış "değişti" kalktı. Yüzde sütununda (hücrelerin çoğu yüzde metni ya da Excel yüzde biçimi) değerler %12 → %15, fark "+3 puan" (EN "+3 pts"); ekranda, farklar Excel'inde (değer yüzde biçimli, fark puan biçimli sayı) ve MCP'de aynı. Tolerans yüzde sütununda puan olarak uygulanır (0,5 = 0,5 puan); yüzde sütunu köprünün varsayılan ölçüsü olmaz. Tolerans kutusuna yazılan "5%" 5 okunur.
+- **Artış ve azalış (K61 → B).** Köprüde "Değişen satırlar" tek çubuk (net) kalır; altında artış ve azalış ayrı yazılır (+120.900 / −25.990). Özet cümlesi iki parça: "8 satırda Tutar arttı +120.900 · 4 satırda azaldı −25.990". Excel Özet'te "Değişen satırlar: artış" ve "Değişen satırlar: azalış" iki satır (toplamları net tutar, köprü yine kapanır). Ekran okuyucu etiketi de iki parçayı söyler.
+- MCP `farklari_listele` artık ekranla aynı biçimi kullanır (yüzde, tarih gün farkı); eklenen/kalkan listesinde sayıların ondalığı sütun sırasına göre değişiyordu, düzeldi.
+
 - **Düzeltme (denetim GH-019):** Baştaki sıfırlı kodlar ("001", "0042") artık metin sayılır; önceden sayıya çevrildiği için "001" ile "1" aynı anahtar oluyor ve iki farklı sicil birbirine eşleniyordu.
 - **Düzeltme:** "Büyük/küçük harf duyarsız" seçeneği anahtar sütununa da uygulanır, Türkçe kuralla (İSTANBUL = istanbul, IĞDIR = ığdır). Önceden yalnız değer sütunlarında geçerliydi.
 - Sınır durumu testleri: boş anahtar, boşluk, yinelenen anahtar raporu, 50.000 satırlık dosya 10 saniye bütçesi (`tests/sinir-durumlari.test.mjs`).

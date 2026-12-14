@@ -4,24 +4,34 @@
 // XML'de geçersiz denetim karakterleri atılır, tüm metin kaçışlanır.
 
 import { parseNumber } from './core.js';
-import { summaryText, keyText, colsText, resultNotes, noteText, pairName } from './i18n.js';
+import { summaryText, keyText, colsText, resultNotes, noteText, pairName, pctCol } from './i18n.js';
 
 const xesc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const colName = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
 // Stiller: 0 normal, 1 başlık, 2 değişen hücre (sarı), 3 yeni satır (yeşil), 4 kalkan satır (kırmızı), 5 kalın, 6 soluk not.
-// 7-13 aynı stiller + tam sayı binlik biçimi (#,##0 → Türkçe Excel'de 1.250.000); 14-20 aynı stiller + ondalıklı (#,##0.0###).
+// Her temel stil 6 sayı biçimiyle yinelenir (indis = temel + 7 × biçim): 0 biçimsiz, 1 tam sayı binlik (#,##0 → Türkçe Excel'de
+// 1.250.000), 2 ondalıklı (#,##0.0###), 3 tam yüzde (0%), 4 ondalıklı yüzde (0.0#%), 5 puan farkı (+3 puan, K58).
 // Biçim yerel ayara uyar: Excel ayraçları kendi dil ayarından alır. Anahtar sütunlar (kod, yıl) biçimlenmez (raw).
-const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+const BASES = [[0, 0], [1, 2], [0, 3], [0, 4], [0, 5], [1, 0], [2, 0]];   // [yazı tipi, dolgu]
+export const FMT = { int: 1, dec: 2, pct: 3, pctDec: 4, pts: 5 };
+function styles(pts) {
+  // Puan biçimi: sayı puan cinsindendir (3 = 3 puan); "+General" ile işaretli, birim dile göre ("puan" / "pts")
+  const unit = String(pts || 'puan').replace(/["\\]/g, '');
+  const ptsCode = `+General" ${unit}";-General" ${unit}";0" ${unit}"`;
+  const fmts = [0, 3, 164, 9, 165, 166];
+  const xfs = fmts.flatMap(f => BASES.map(([font, fill]) => `<xf numFmtId="${f}" fontId="${font}" fillId="${fill}" borderId="0" xfId="0"${font ? ' applyFont="1"' : ''}${fill ? ' applyFill="1"' : ''}${f ? ' applyNumberFormat="1"' : ''}/>`));
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.0###"/></numFmts>
+<numFmts count="3"><numFmt numFmtId="164" formatCode="#,##0.0###"/><numFmt numFmtId="165" formatCode="0.0#%"/><numFmt numFmtId="166" formatCode="${xesc(ptsCode)}"/></numFmts>
 <fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><i/><sz val="10"/><color rgb="FF526771"/><name val="Calibri"/></font></fonts>
 <fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FFDCE8EC"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF1B8"/></patternFill></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FFDDF2E3"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFBE0DA"/></patternFill></fill></fills>
 <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="21"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="5" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="3" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"/><xf numFmtId="3" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1" applyNumberFormat="1"/><xf numFmtId="3" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1" applyNumberFormat="1"/><xf numFmtId="3" fontId="0" fillId="5" borderId="0" xfId="0" applyFill="1" applyNumberFormat="1"/><xf numFmtId="3" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/><xf numFmtId="3" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="5" borderId="0" xfId="0" applyFill="1" applyNumberFormat="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/><xf numFmtId="164" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/></cellXfs>
+<cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
+}
 
 function sheetXml(rows, widths, filter) {
   const body = rows.map((r, ri) => `<row r="${ri + 1}">${r.map((c, ci) => {
@@ -29,7 +39,9 @@ function sheetXml(rows, widths, filter) {
     const cell = typeof c === 'object' ? c : { v: c }, ref = colName(ci) + (ri + 1), s = cell.s ? ` s="${cell.s}"` : '';
     if (cell.v == null || cell.v === '') return cell.s ? `<c r="${ref}"${s}/>` : '';
     if (typeof cell.v === 'number' && Number.isFinite(cell.v)) {
-      const ns = cell.raw ? s : ` s="${(cell.s || 0) + (Number.isInteger(cell.v) ? 7 : 14)}"`;
+      // Yüzde hücresi (0,15 → %15) tam yüzdeyse 0%, değilse 0.0#%; puan farkı "+3 puan"; diğer sayılar binlik ayraçlı
+      const f = cell.pts ? FMT.pts : cell.pct ? (Number.isInteger(+(cell.v * 100).toFixed(10)) ? FMT.pct : FMT.pctDec) : Number.isInteger(cell.v) ? FMT.int : FMT.dec;
+      const ns = cell.raw ? s : ` s="${(cell.s || 0) + 7 * f}"`;
       return `<c r="${ref}"${ns}><v>${cell.v}</v></c>`;
     }
     return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xesc(cell.v)}</t></is></c>`;
@@ -63,6 +75,8 @@ export function diffSheets(t, lang, res, meta) {
   const keyVals = (T, side, r, m) => (keyCols.length ? keyCols.map(k => ({ v: val(T, pairs[k][side], r[pairs[k][side]]), raw: true })) : [`${A.rowNo[m.a]} → ${B.rowNo[m.b]}`]);
   // Değişenler: anahtar + her değer sütunu için eski / yeni (/ fark)
   const changedHead = [...keyHead]; const numCol = c => A.columns[pairs[c].a].type === 'number';
+  // Yüzde sütunu (K58): değer oran olarak yazılır, Excel'de %15 görünür; fark puan cinsinden (3 → "+3 puan")
+  const pc = c => pctCol(res, c);
   // Yalnız en az bir satırda değişen sütunlar (hiç değişmeyen sütun sayfayı kalabalıklaştırır)
   const hitCols = new Set(); d.changed.forEach(m => m.cells.forEach(c => hitCols.add(c)));
   const shownCols = valueCols.filter(c => hitCols.has(c));
@@ -75,12 +89,14 @@ export function diffSheets(t, lang, res, meta) {
     ctxCols.forEach(c => { const p = pairs[c]; out.push(val(B, p.b, rb[p.b] ?? ra[p.a] ?? null) ?? ra[p.a] ?? null); });
     shownCols.forEach(c => {
       const p = pairs[c], s = hit.has(c) ? 2 : 0, ov = val(A, p.a, ra[p.a]), nv = val(B, p.b, rb[p.b]);
-      out.push({ v: ov, s }, { v: nv, s });
-      if (numCol(c)) out.push({ v: typeof ov === 'number' || typeof nv === 'number' ? clean((typeof nv === 'number' ? nv : 0) - (typeof ov === 'number' ? ov : 0), Math.max(Math.abs(typeof nv === 'number' ? nv : 0), Math.abs(typeof ov === 'number' ? ov : 0))) : null, s });
+      const pct = pc(c), k = pct ? 100 : 1;
+      out.push({ v: ov, s, pct }, { v: nv, s, pct });
+      if (numCol(c)) out.push({ v: typeof ov === 'number' || typeof nv === 'number' ? clean(k * ((typeof nv === 'number' ? nv : 0) - (typeof ov === 'number' ? ov : 0)), k * Math.max(Math.abs(typeof nv === 'number' ? nv : 0), Math.abs(typeof ov === 'number' ? ov : 0))) : null, s, pts: pct });
     });
     return out;
   })];
-  const full = (T, side, rows, style) => { const keyIdx = new Set(keyCols.map(k => pairs[k][side])); return [T.columns.map((c, ci) => hdr(headOf(side, ci))), ...rows.map(i => T.columns.map((c, ci) => ({ v: val(T, ci, T.rows[i][ci]), s: style, raw: keyIdx.has(ci) })))]; };
+  const pcOf = (T, side, ci) => { const k = pairs.findIndex(p => p[side] === ci); return k >= 0 ? pc(k) : !!T.columns[ci].percent; };
+  const full = (T, side, rows, style) => { const keyIdx = new Set(keyCols.map(k => pairs[k][side])), pcs = T.columns.map((c, ci) => pcOf(T, side, ci)); return [T.columns.map((c, ci) => hdr(headOf(side, ci))), ...rows.map(i => T.columns.map((c, ci) => ({ v: val(T, ci, T.rows[i][ci]), s: style, raw: keyIdx.has(ci), pct: pcs[ci] })))]; };
   const summary = [[{ v: 'Kıyas', s: 5 }], [summaryText(t, lang, res)], [],
     [{ v: t('ex.k.file'), s: 5 }, `${meta.fileA} → ${meta.fileB}`], ...(meta.sheetA || meta.sheetB ? [[{ v: t('ex.k.sheet'), s: 5 }, `${meta.sheetA || '—'} → ${meta.sheetB || '—'}`]] : []), [{ v: t('ex.k.date'), s: 5 }, meta.date],
     [{ v: t('ex.k.key'), s: 5 }, keyCols.map(k => pairName(res, k)).join(' + ')], ['', keyText(t, res)],
@@ -92,7 +108,8 @@ export function diffSheets(t, lang, res, meta) {
     [{ v: t('chip.changed'), s: 5 }, d.changed.length], [{ v: t('chip.added'), s: 5 }, d.added.length], [{ v: t('chip.removed'), s: 5 }, d.removed.length], [{ v: t('chip.same'), s: 5 }, d.unchanged.length], []];
   if (b) {
     summary.push([{ v: t('br.title'), s: 1 }, { v: pairName(res, b.measure), s: 1 }],
-      [t('br.old'), clean(b.oldTotal)], [t('br.added'), clean(b.added)], [t('br.changed'), clean(b.changed, b.oldTotal)], ...(b.counts.within ? [[t('ex.k.within'), clean(b.within, b.oldTotal)]] : []), [t('br.removed'), clean(-b.removed)], [{ v: t('br.new'), s: 5 }, clean(b.newTotal)], []);
+      [t('br.old'), clean(b.oldTotal)], [t('br.added'), clean(b.added)], // Değişen satırlar artış ve azalış olarak iki satır (K61); toplamları köprüdeki net "Değişen satırlar" tutarıdır, köprü yine kapanır
+      [t('ex.k.up'), clean(b.up, b.oldTotal)], [t('ex.k.down'), clean(b.down, b.oldTotal)], ...(b.counts.within ? [[t('ex.k.within'), clean(b.within, b.oldTotal)]] : []), [t('br.removed'), clean(-b.removed)], [{ v: t('br.new'), s: 5 }, clean(b.newTotal)], []);
     if (b.byDim && b.dim != null) {
       const dn = pairName(res, b.dim);
       summary.push([{ v: t('br.dimTitle', { dim: dn }), s: 1 }, { v: t('br.added'), s: 1 }, { v: t('br.changed'), s: 1 }, { v: t('br.removed'), s: 1 }, { v: t('br.net'), s: 1 }]);
@@ -109,15 +126,15 @@ export function diffSheets(t, lang, res, meta) {
   };
 }
 
-/** Çalışma kitabı baytları (Uint8Array). */
-export async function buildXlsx(JSZip, sheets) {
+/** Çalışma kitabı baytları (Uint8Array). opts.pts: puan biçiminin birimi (t('ex.pts'): "puan" / "pts"). */
+export async function buildXlsx(JSZip, sheets, opts = {}) {
   const z = new JSZip(), names = Object.keys(sheets);
   const safe = n => n.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31);
   z.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${names.map((n, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`);
   z.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
   z.file('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${names.map((n, i) => `<sheet name="${xesc(safe(n))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`);
   z.file('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${names.map((n, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${names.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
-  z.file('xl/styles.xml', STYLES);
+  z.file('xl/styles.xml', styles(opts.pts));
   names.forEach((n, i) => z.file(`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sheets[n].rows, sheets[n].widths, sheets[n].filter)));
   return z.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }

@@ -279,6 +279,10 @@ svg.bridge .down rect { fill: var(--cand) }
 svg.bridge .v { font: 600 12.5px var(--f-body); fill: var(--ink) }
 svg.bridge .k { font: 500 12px var(--f-body); fill: var(--muted) }
 svg.bridge .k.n { font-size: 11.5px }
+/* Değişen satırlarda artış ve azalış ayrı (K61): çubuk net tutarı gösterir, altındaki iki satır brüt hareketi */
+svg.bridge text.split { font-weight: 600 }
+svg.bridge text.split.up { fill: var(--used) }
+svg.bridge text.split.down { fill: var(--cand) }
 svg.bridge .link { stroke: var(--muted); stroke-dasharray: 3 3 }
 svg.bridge .cut { stroke: var(--line); stroke-dasharray: 6 4 }
 svg.bridge .zero { stroke: var(--ink); stroke-width: 1 }
