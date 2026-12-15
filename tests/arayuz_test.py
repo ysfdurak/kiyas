@@ -30,10 +30,11 @@ def kontrol(ad, kosul, ayrinti=''):
 
 
 def xlsx(yol, sayfalar):
-    """sayfalar: {ad: [[hücre, ...], ...]}; hücre sayı, metin, None ya da {'f': formül} (değersiz formül)."""
+    """sayfalar: {ad: [[hücre, ...], ...]}; hücre sayı, metin, None, {'f': formül} (değersiz formül) ya da {'pct': 0.15} (Excel'de %15 biçimli sayı)."""
     adlar = list(sayfalar)
     with zipfile.ZipFile(yol, 'w') as z:
         z.writestr('[Content_Types].xml', '<Types/>')
+        z.writestr('xl/styles.xml', '<styleSheet><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="9"/></cellXfs></styleSheet>')
         z.writestr('xl/workbook.xml', '<workbook><sheets>' + ''.join(
             f'<sheet name="{a}" sheetId="{i + 1}" r:id="rId{i + 1}"/>' for i, a in enumerate(adlar)) + '</sheets></workbook>')
         z.writestr('xl/_rels/workbook.xml.rels', '<Relationships>' + ''.join(
@@ -46,7 +47,9 @@ def xlsx(yol, sayfalar):
                     ref = chr(65 + ci) + str(ri + 1)
                     if v is None:
                         continue
-                    if isinstance(v, dict):
+                    if isinstance(v, dict) and 'pct' in v:
+                        hucre.append(f'<c r="{ref}" s="1"><v>{v["pct"]}</v></c>')
+                    elif isinstance(v, dict):
                         hucre.append(f'<c r="{ref}"><f>{v["f"]}</f><v></v></c>')
                     elif isinstance(v, (int, float)):
                         hucre.append(f'<c r="{ref}"><v>{v}</v></c>')
@@ -77,6 +80,14 @@ def dosyalar(d):
         f.write('Kod;Tutar\n00123;10\n00124;20\n')
     with open(p('kod_b.csv'), 'w', encoding='utf-8') as f:
         f.write('Kod;Tutar\n123;10\n124;20\n')
+    xlsx(p('tarih_a.xlsx'), {'R': [['Kod', 'Termin', 'Tutar'], ['T1', '2026-02-01', 10], ['T2', '2026-03-01', 20]]})
+    xlsx(p('tarih_b.xlsx'), {'R': [['Kod', 'Termin', 'Tutar'], ['T1', '2026-02-03', 10], ['T2', '2026-03-01', 20]]})
+    xlsx(p('dup_a.xlsx'), {'R': [['Kod', 'Tutar'], ['X1', 50], ['X1', 60], ['X2', 10]]})
+    xlsx(p('dup_b.xlsx'), {'R': [['Kod', 'Tutar'], ['X1', 70], ['X1', 60], ['X2', 10]]})
+    # K58: eski dosya Excel (%15 biçimli 0,15), yeni dosya CSV ("15%" metni)
+    xlsx(p('oran_a.xlsx'), {'R': [['Kod', 'Oran', 'Tutar'], ['A', {'pct': 0.15}, 100], ['B', {'pct': 0.12}, 200]]})
+    with open(p('oran_b.csv'), 'w', encoding='utf-8') as f:
+        f.write('Kod;Oran;Tutar\nA;15%;100\nB;15%;200\n')
     with open(p('kotu_ayar.json'), 'w', encoding='utf-8') as f:
         json.dump({'version': 1, 'pairs': [['Foo', 'Bar']], 'key': ['Foo'], 'measure': 'Yok'}, f)
     return p
@@ -116,6 +127,13 @@ def metin(page, sec):
     return page.eval_on_selector(sec, 'e => e.innerText') if page.query_selector(sec) else ''
 
 
+def kapat_sor(page):
+    """Sayfayı beforeunload çalıştırarak kapatır; soru çıkarsa sayfa açık kalır (dialog dinleyicisi reddeder)."""
+    page.close(run_before_unload=True)
+    with contextlib.suppress(Exception):
+        page.wait_for_timeout(400)
+
+
 def ayar_ac(page):
     page.evaluate("document.querySelector('#settings').open = true")
 
@@ -130,9 +148,13 @@ def main():
         print('Örnek veri')
         page = yeni(); page.on('pageerror', lambda e: konsol.append(str(e))); page.goto(url); bekle(page)
         ozet = metin(page, '#summary')
-        kontrol('K09 özet değişen sayısını sütunla adlandırır', 'satırda Tutar değişti' in ozet, ozet)
+        kontrol('K09 özet değişen sayısını sütunla adlandırır', 'satırda Tutar (TL) arttı' in ozet, ozet)
+        kontrol('K61 özette artış ve azalış iki parça', re.search(r'\d+ satırda Tutar \(TL\) arttı \+[\d.]+ · \d+ satırda azaldı −[\d.]+', ozet) is not None, ozet)
+        ayri = page.eval_on_selector_all('svg.bridge text.split', 'l => l.map(x => x.textContent)')
+        kontrol('K61 köprüde "Değişen satırlar" tek çubuk, altında +artış ve −azalış', len(page.query_selector_all('svg.bridge rect')) == 5 and len(ayri) == 2 and ayri[0].startswith('+') and ayri[1].startswith('−') and ayri[0] in ozet and ayri[1] in ozet, ayri)
         aria = page.get_attribute('svg.bridge', 'aria-label') or ''
         kontrol('K46 köprü değerleri ekran okuyucuya', 'eski toplam' in aria and 'yeni toplam' in aria, aria)
+        kontrol('K61 artış ve azalış ekran okuyucuya', 'artış +' in aria and 'azalış −' in aria, aria)
         kontrol('K22 kesik eksenin başlangıç değeri yazılı', 'sıfırdan değil' in metin(page, '#bridge') and page.query_selector('svg.bridge .brk') is not None, metin(page, '#bridge'))
         ayar_ac(page)
         etiket = page.eval_on_selector_all('select[data-map]', 'l => l.map(s => s.getAttribute("aria-label"))')
@@ -152,13 +174,28 @@ def main():
         ayar_ac(page); page.focus('#setTol'); page.keyboard.press('Escape')
         kontrol('K48 Escape ayar panelini kapatır', not page.evaluate("document.querySelector('#settings').open"))
         ayar_ac(page)
+        kontrol('K34 ayar paneli "Karşılaştırma ayarları"', metin(page, '#settings summary') == 'Karşılaştırma ayarları', metin(page, '#settings summary'))
+
+        print('K42 K43 K60 sekmeler, adlar, sıralama')
+        page.click('#chips [data-k=same]'); page.wait_for_timeout(100)
+        kontrol('K43 "Aynı" çipi değişmeyen satırları listeler', page.eval_on_selector('#tabs [aria-selected=true]', 'e => e.dataset.tab') == 'same' and page.eval_on_selector_all('.difftable tbody tr', 'l => l.length') > 0, metin(page, '#tabs'))
+        page.click('#tabs [data-tab=removed]'); page.wait_for_timeout(100)
+        bas = page.eval_on_selector_all('.difftable th', 'l => l.map(x => [x.innerText.trim(), x.title])')
+        kontrol('K42 Kalkanlar sekmesinde ölçü yeni adıyla, eski adı ipucunda', any(b[0].lower() == 'tutar (tl)' and 'Tutar' in b[1] for b in bas) and not any(b[0].lower() == 'tutar' for b in bas), bas)
+        page.click('#tabs [data-tab=changed]'); page.wait_for_timeout(100)
+        kontrol('K60 sıralama seçimi görünür, varsayılan dosya sırası', page.is_visible('#sort') and page.eval_on_selector('#sort', 'e => e.value') == 'file')
+        page.select_option('#sort', 'impact'); page.wait_for_timeout(100)
+        farklar = page.evaluate('''[...document.querySelectorAll(".difftable tbody tr")].map(tr => { const c = [...tr.querySelectorAll(".chg")].find(x => x.querySelector("b").innerText === "Tutar (TL)");
+          return c ? Math.abs(+c.querySelector(".delta").innerText.replace(/[^0-9,]/g, "").replace(",", ".")) : 0; })''')
+        kontrol('K60 "Büyük fark önce" en büyük Tutar farkını başa alır', farklar and farklar[0] == max(farklar) and farklar == sorted(farklar, reverse=True), farklar[:5])
+        page.select_option('#sort', 'file'); page.wait_for_timeout(100)
 
         print('K07 K21 tolerans')
         page.fill('#setTol', '5000'); page.press('#setTol', 'Tab'); bekle(page)
         ozet = metin(page, '#summary'); cip = int(page.eval_on_selector('#chips [data-k=changed] b', 'e => e.innerText'))
         kontrol('K07 tolerans altı fark özette ve köprüde ayrı', 'tolerans altı' in ozet and 'Tolerans altı' in metin(page, '#bridge'), ozet)
-        m = re.search(r'(\d+) satırda Tutar değişti', ozet)
-        kontrol('K07 özet ve çip aynı tolerans kuralıyla sayar', m is not None and int(m.group(1)) <= cip, f'{ozet} / çip {cip}')
+        say = sum(int(x) for x in re.findall(r'(\d+) satırda (?:Tutar \(TL\) )?(?:arttı|azaldı)', ozet))
+        kontrol('K07 özet ve çip aynı tolerans kuralıyla sayar', 0 < say <= cip, f'{ozet} / çip {cip}')
         ayar_ac(page); page.fill('#setTol', '3,5'); page.press('#setTol', 'Tab'); bekle(page)
         tol = page.evaluate('window.__kiyas.state.settings.tol')
         kontrol('K21 "3,5" 3,5 olarak okunur', tol == 3.5, tol)
@@ -264,8 +301,49 @@ def main():
         kontrol('K13 para birimli metinde fark yazılır', '+100' in metin(page, '.difftable tbody'), metin(page, '.difftable tbody'))
         kontrol('K13 K59 köprü yoksa nedeni yazılır (özet tekrarlanmaz)', 'Fiyat' in metin(page, '#bridge') and 'birim fiyat' in metin(page, '#bridge'), metin(page, '#bridge'))
 
+        page = yeni(); page.goto(url); bekle(page)
+        yukle(page, p('oran_a.xlsx'), p('oran_b.csv'))
+        hucre = metin(page, '.difftable tbody')
+        kontrol('K58 Excel %15 ile CSV "15%" aynı: yalnız B değişti', metin(page, '#chips [data-k=changed] b') == '1' and metin(page, '#chips [data-k=same] b') == '1', metin(page, '#chips'))
+        kontrol('K58 yüzde sütununda fark puan olarak', '%12' in hucre and '%15' in hucre and '+3 puan' in hucre and '0,15' not in hucre, hucre)
+        page.click('#tabs [data-tab=same]'); page.wait_for_timeout(100)
+        kontrol('K58 değişmeyenlerde yüzde biçimi', '%15' in metin(page, '.difftable tbody'), metin(page, '.difftable tbody'))
+        ayar_ac(page)
+        kontrol('K58 tolerans ipucu yüzde sütununu anlatır', 'puan' in metin(page, '#settingsBody'), metin(page, '#settingsBody')[-300:])
+        with page.expect_download() as dl:
+            page.click('#export')
+        with zipfile.ZipFile(dl.value.path()) as z:
+            stil = z.read('xl/styles.xml').decode('utf-8')
+        kontrol('K58 Excel\'de fark puan biçimli', 'General&quot; puan&quot;' in stil and 'numFmtId="9"' in stil)
+
+        page = yeni(); page.goto(url); bekle(page)
+        yukle(page, p('tarih_a.xlsx'), p('tarih_b.xlsx'))
+        hucre = metin(page, '.difftable tbody')
+        kontrol('K32 tarih Türkçe biçimde, fark gün olarak', '01.02.2026' in hucre and '03.02.2026' in hucre and '+2 gün' in hucre and '2026-02' not in hucre, hucre)
+
+        page = yeni(); page.goto(url); bekle(page)
+        yukle(page, p('dup_a.xlsx'), p('dup_b.xlsx'))
+        kontrol('K51 yinelenen anahtar notu anahtarı adıyla yazar', 'X1 (eski 2, yeni 2 satır)' in metin(page, '#notices'), metin(page, '#notices'))
+        kontrol('K51 değişen satırda kaçıncı tekrar ve kaynak satır', '1. tekrar · satır 2 → 2' in metin(page, '.difftable tbody'), metin(page, '.difftable tbody'))
+        page.click('#tabs [data-tab=changed]')   # tarayıcı beforeunload'ı yalnız kullanıcı etkileşiminden sonra sorar
+        sorular = []
+        page.on('dialog', lambda dl: (sorular.append(dl.type), dl.dismiss()))
+        kapat_sor(page)
+        kontrol('K52 kullanıcı dosyası yüklüyken sayfadan çıkış sorulur', 'beforeunload' in sorular, sorular)
+        page = yeni(); page.goto(url); bekle(page); page.click('#tabs [data-tab=changed]')
+        sorular2 = []
+        page.on('dialog', lambda dl: (sorular2.append(dl.type), dl.dismiss()))
+        kapat_sor(page)
+        kontrol('K52 örnekte çıkış sorulmaz', not sorular2, sorular2)
+
         print('Telefon (390 px)')
         page = br.new_context(locale='tr-TR', viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True).new_page(); page.goto(url); bekle(page)
+        kontrol('K24 telefonda köprü yana kayıyorsa ipucu görünür', page.is_visible('#bridgeScroll') and page.query_selector('.bridgewrap.scrolls') is not None, metin(page, '#bridge'))
+        # K61: artış/azalış satırları grafiğin içinde, okunur boyutta ve birbirinin üstüne binmiyor
+        kutu = page.evaluate('''(() => { const s = document.querySelector("svg.bridge").getBoundingClientRect();
+          const l = [...document.querySelectorAll("svg.bridge text.split")].map(e => e.getBoundingClientRect());
+          return { n: l.length, ic: l.every(r => r.left >= s.left - 1 && r.right <= s.right + 1 && r.bottom <= s.bottom + 1), ust: l.length === 2 && l[0].bottom <= l[1].top + 1, h: Math.min(...l.map(r => r.height)) }; })()''')
+        kontrol('K61 telefonda artış/azalış köprünün içinde, üst üste binmiyor', kutu['n'] == 2 and kutu['ic'] and kutu['ust'] and kutu['h'] >= 10, kutu)
         page.click('#tabs [data-tab=changed]'); page.wait_for_timeout(100)
         ctx = page.eval_on_selector_all('.difftable th.ctx', 'l => l.filter(x => getComputedStyle(x).display !== "none").map(x => x.innerText)')
         kontrol('K38 telefonda yalnız ilk açıklayıcı sütun görünür', len(ctx) == 1 and ctx[0].lower() == 'depo', ctx)
@@ -283,6 +361,8 @@ def main():
         govde = page.evaluate('document.body.innerText')
         kontrol('K29 İngilizcede "1 rows" yok', not re.search(r'\b1 (new )?rows\b', govde), re.findall(r'.{20}\b1 (?:new )?rows.{10}', govde))
         page = br.new_context(locale='en-US', viewport={'width': 1366, 'height': 900}).new_page(); page.goto(url); bekle(page); ayar_ac(page)
+        kontrol('K33 İngilizcede de ürün adı "Kıyas"', page.title().startswith('Kıyas') and 'Kiyas' not in page.evaluate('document.body.innerText'), page.title())
+        kontrol('K24 masaüstünde kaydırma ipucu yok', not page.is_visible('#bridgeScroll'))
         govde = page.evaluate('document.body.innerText').replace('Kıyas', '').replace('Türkçe', '')
         kontrol('İngilizce ekranda Türkçe harf yok', not re.search('[çğıöşüÇĞİÖŞÜ]', govde), re.findall('.{15}[çğıöşüÇĞİÖŞÜ].{15}', govde)[:5])
 

@@ -2,7 +2,7 @@
 // Modelden ya da dosyadan gelen HER değer esc() ile kaçışlanır.
 import { readWorkbook } from './read.js';
 import { compare, settingsOf, missingNames, parseNumber, norm, unlikePair } from './core.js';
-import { makeT, LANGS, summaryText, keyText, noteText, fmt, digitsFor, resultNotes } from './i18n.js';
+import { makeT, LANGS, summaryText, keyText, noteText, fmt, fmtFixed, measureDigits, pairName, fmtDate, resultNotes, cellChange, cellText, pctCol } from './i18n.js';
 import { sampleRows, sampleNames } from './sample.js';
 import { diffSheets, buildXlsx } from './export.js';
 
@@ -27,25 +27,27 @@ function applyStatic() {
 }
 
 /* ---------- Durum ---------- */
-const state = { sample: true, wb: { a: null, b: null }, sheet: { a: 0, b: 0 }, name: { a: '', b: '' }, settings: {}, res: null, tab: 'changed', q: '', limit: PAGE, notes: [], busy: false, run: 0, setMsg: '' };
+const state = { sample: true, wb: { a: null, b: null }, sheet: { a: 0, b: 0 }, name: { a: '', b: '' }, settings: {}, res: null, tab: 'changed', q: '', sort: 'file', limit: PAGE, notes: [], busy: false, run: 0, setMsg: '' };
 
 /* ---------- Karşılaştırma (Worker) ---------- */
 let worker = null;
 try { worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); } catch (e) { worker = null; }
 const pending = new Map(); let seq = 0;
 if (worker) worker.onmessage = e => { const p = pending.get(e.data.id); if (p) { pending.delete(e.data.id); e.data.ok ? p.res(e.data.res) : p.rej(new Error(e.data.error)); } };
-const runCompare = (a, b, settings) => (worker ? new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); worker.postMessage({ id, a, b, settings }); }) : Promise.resolve(compare(a, b, settings)));
+const runCompare = (a, b, settings, meta) => (worker ? new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); worker.postMessage({ id, a, b, settings, meta }); }) : Promise.resolve(compare(a, b, settings, meta)));
 
 const rowsOf = side => { const wb = state.wb[side]; return wb ? wb.sheets[state.sheet[side]].rows : null; };
+// Excel'de yüzde biçimli hücre sayısı (K58): "15%" metniyle %15 biçimli 0,15 aynı yüzde sütunu sayılır
+const pctOf = side => { const wb = state.wb[side]; return wb ? wb.sheets[state.sheet[side]].pct || [] : []; };
 async function run() {
   const a = rowsOf('a'), b = rowsOf('b'); if (!a || !b) { render(); return; }
   const my = ++state.run; setBusy(true);
   try {
-    const res = await runCompare(a, b, state.settings); if (my !== state.run) return;
+    const res = await runCompare(a, b, state.settings, { pctA: pctOf('a'), pctB: pctOf('b') }); if (my !== state.run) return;
     const fresh = !state.res || state.res.A.rows.length !== res.A.rows.length || state.res.B.rows.length !== res.B.rows.length;
     state.res = res; state.limit = PAGE;
     // Yeni sonuç boş "Değişenler" sekmesinde açılmaz: satırı olan ilk sekme seçilir
-    if (fresh && !res.diff[state.tab].length) state.tab = ['changed', 'added', 'removed'].find(k => res.diff[k].length) || 'changed';
+    if (fresh && !(state.tab === 'same' ? res.diff.unchanged : res.diff[state.tab]).length) state.tab = ['changed', 'added', 'removed'].find(k => res.diff[k].length) || 'changed';
   }
   catch (e) { state.notes = [{ code: 'notTable', args: { name: String(e.message || e) } }]; }
   finally { if (my === state.run) setBusy(false); }
@@ -128,16 +130,24 @@ function render() {
   $('#exMsg').textContent = '';
   if (!R) return;
   $('#summary').textContent = summaryText(t, lang, R);
-  const kc = R.key.cols.map(k => colName(R.A, R.map.pairs[k].a)).join(' + ');
+  const kc = R.key.cols.map(k => pairName(R, k)).join(' + ');
   $('#keyline').innerHTML = `<b>${esc(t('key.title'))}:</b> ${esc(kc || '—')} <span class="muted">· ${esc(keyText(t, R))}</span>`;
   $('#settingsBody').innerHTML = settingsHtml(R);
   if (R.blocked) { $('#settings').open = true; $('#chips').innerHTML = ''; $('#bridge').innerHTML = ''; $('#byDim').innerHTML = ''; return; }
-  const d = R.diff, chip = (k, n) => `<button class="chip" type="button" data-tab="${k}" data-k="${k}" aria-pressed="${state.tab === k}"><b>${esc(fmt(lang, n))}</b> ${esc(t('chip.' + (k === 'changed' ? 'changed' : k === 'added' ? 'added' : 'removed')))}</button>`;
-  $('#chips').innerHTML = chip('changed', d.changed.length) + chip('added', d.added.length) + chip('removed', d.removed.length) + `<span class="chip quiet"><b>${esc(fmt(lang, d.unchanged.length))}</b> ${esc(t('chip.same'))}</span><span class="muted fs13">${esc(t('sum.rows', { o: fmt(lang, R.A.rows.length), n: fmt(lang, R.B.rows.length) }))}</span>`;
+  const d = R.diff, chip = (k, n) => `<button class="chip" type="button" data-tab="${k}" data-k="${k}" aria-pressed="${state.tab === k}"><b>${esc(fmt(lang, n))}</b> ${esc(t('chip.' + k))}</button>`;
+  $('#chips').innerHTML = chip('changed', d.changed.length) + chip('added', d.added.length) + chip('removed', d.removed.length) + chip('same', d.unchanged.length) + `<span class="muted fs13">${esc(t('sum.rows', { o: fmt(lang, R.A.rows.length), n: fmt(lang, R.B.rows.length) }))}</span>`;
   $('#bridge').innerHTML = bridgeSvg(R);
   $('#byDim').innerHTML = byDimHtml(R);
+  scrollCue();
   renderTable();
 }
+/** Telefonda köprü yana kayıyorsa bunu söyle (K24): kesik görünen grafik "bitti" sanılmasın. */
+function scrollCue() {
+  const w = document.querySelector('#bridge .bridgewrap'), h = $('#bridgeScroll'); if (!h) return;
+  const over = !!w && w.scrollWidth > w.clientWidth + 1;
+  h.hidden = !over; if (w) w.classList.toggle('scrolls', over);
+}
+addEventListener('resize', scrollCue);
 
 /**
  * Şelale: eski toplam → +yeni satırlar → ±değişen (→ ±tolerans altı) → −kalkan → yeni toplam.
@@ -152,33 +162,35 @@ function bridgeSvg(R) {
     const nums = R.map.pairs.filter((p, k) => R.A.columns[p.a].type === 'number' && !R.key.cols.includes(k)).map(p => R.A.columns[p.a].name);
     return `<p class="muted">${esc(nums.length ? t('br.pickMeasure', { cols: nums.join(', ') }) : t('br.noNumeric'))}</p>`;
   }
-  const m = colName(R.A, R.map.pairs[b.measure].a);
+  const m = pairName(R, b.measure), dp = measureDigits(R), num = (x, sg) => fmtFixed(lang, x, sg, dp);
   const steps = [{ k: 'old', v: b.oldTotal, total: true }, { k: 'added', v: b.added }, { k: 'changed', v: b.changed }, ...(b.counts.within ? [{ k: 'within', v: b.within }] : []), { k: 'removed', v: -b.removed }, { k: 'new', v: b.newTotal, total: true }];
   let run = 0; steps.forEach(s => { if (s.total) { s.from = 0; s.to = s.v; run = s.v; } else { s.from = run; s.to = run + s.v; run = s.to; } });
   const lo = Math.min(0, ...steps.map(s => Math.min(s.from, s.to))), hi = Math.max(0, ...steps.map(s => Math.max(s.from, s.to)));
   const minT = Math.min(b.oldTotal, b.newTotal), cut = minT > 0 && hi - minT < hi * 0.35 ? minT - (hi - minT) * 0.6 : lo;
-  const n = steps.length, W = 640, H = 230, L = 8, top = 22, bot = 52, bw = n > 5 ? 72 : 84, gap = (W - L * 2 - bw * n) / (n - 1);
+  // Artış ve azalış ayrıysa (K61) "Değişen satırlar" çubuğunun altına iki satır daha yazılır: +artış ve −azalış
+  const split = b.counts.up > 0 && b.counts.down > 0;
+  const n = steps.length, W = 640, H = split ? 262 : 230, L = 8, top = 22, bot = split ? 84 : 52, bw = n > 5 ? 72 : 84, gap = (W - L * 2 - bw * n) / (n - 1);
   const y = v => top + (H - top - bot) * (1 - (v - cut) / (hi - cut || 1));
   // Sıfır adımda da satır sayısı yazılır ("0 satır"): boş etiket "hesaplanmadı" sanılmasın (K71)
   const rows = (k, c) => (c ? (k === 'changed' ? t('br.rowsIn', { n: fmt(lang, c), m: m.length > 14 ? m.slice(0, 13) + '…' : m }) : t('br.rows', { n: fmt(lang, c) })) : t('br.rows', { n: fmt(lang, 0) }));
   const bars = steps.map((s, i) => {
     const x = L + i * (bw + gap), y1 = y(Math.max(s.from, s.to)), y2 = Math.min(H - bot, y(Math.min(s.from, s.to))), h = Math.max(2, y2 - y1);   // kesilen eksende çubuk taban çizgisinde biter
     const cls = s.total ? 'tot' : s.v >= 0 ? 'up' : 'down';
-    const lab = s.total ? fmt(lang, s.v) : fmt(lang, s.v, true);
+    const lab = s.total ? num(s.v) : num(s.v, true);
     const link = i < n - 1 ? `<line class="link" x1="${x + bw}" x2="${x + bw + gap}" y1="${y(s.to)}" y2="${y(s.to)}"/>` : '';
     const brk = s.total && cut > lo ? `<path class="brk" d="M${x - 2} ${H - bot - 9} l${bw / 2 + 2} -6 l${bw / 2 + 2} 6"/>` : '';
-    return `<g class="${cls}"><rect x="${x}" y="${y1}" width="${bw}" height="${h}" rx="3"/>${brk}<text class="v" x="${x + bw / 2}" y="${y1 - 6}" text-anchor="middle">${esc(lab)}</text><text class="k" x="${x + bw / 2}" y="${H - bot + 18}" text-anchor="middle">${esc(t('br.' + s.k))}</text>${s.total ? '' : `<text class="k n" x="${x + bw / 2}" y="${H - bot + 34}" text-anchor="middle">${esc(rows(s.k, b.counts[s.k]))}</text>`}</g>${link}`;
+    return `<g class="${cls}"><rect x="${x}" y="${y1}" width="${bw}" height="${h}" rx="3"/>${brk}<text class="v" x="${x + bw / 2}" y="${y1 - 6}" text-anchor="middle">${esc(lab)}</text><text class="k" x="${x + bw / 2}" y="${H - bot + 18}" text-anchor="middle">${esc(t('br.' + s.k))}</text>${s.total ? '' : `<text class="k n" x="${x + bw / 2}" y="${H - bot + 34}" text-anchor="middle">${esc(rows(s.k, b.counts[s.k]))}</text>`}${s.k === 'changed' && split ? `<text class="k n split up" x="${x + bw / 2}" y="${H - bot + 52}" text-anchor="middle">${esc(num(b.up, true))}</text><text class="k n split down" x="${x + bw / 2}" y="${H - bot + 68}" text-anchor="middle">${esc(num(b.down, true))}</text>` : ''}</g>${link}`;
   }).join('');
   const zero = lo < 0 ? `<line class="zero" x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}"/>` : '';
   const axis = cut > lo ? `<line class="cut" x1="0" x2="${W}" y1="${H - bot}" y2="${H - bot}"/>` : '';
   const axisNote = cut > lo ? `<p class="muted fs13 axisnote">${esc(t('br.axis', { v: fmt(lang, cut, false, 0) }))}</p>` : '';
-  const aria = t('br.aria', { m, o: fmt(lang, b.oldTotal), a: fmt(lang, b.added, true), c: fmt(lang, b.changed + b.within, true), r: fmt(lang, -b.removed, true), n: fmt(lang, b.newTotal) });
-  return `<div class="bridgewrap" tabindex="0"><svg class="bridge" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(aria)}">${zero}${bars}${axis}</svg></div>${axisNote}`;
+  const aria = t('br.aria', { m, o: num(b.oldTotal), a: num(b.added, true), c: num(b.changed + b.within, true), r: num(-b.removed, true), n: num(b.newTotal) }) + (split ? ' ' + t('br.ariaSplit', { u: num(b.up, true), d: num(b.down, true) }) : '');
+  return `<div class="bridgewrap" tabindex="0"><svg class="bridge" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(aria)}">${zero}${bars}${axis}</svg></div><p class="muted fs13 scrollcue" id="bridgeScroll" hidden>${esc(t('br.scroll'))}</p>${axisNote}`;
 }
 function byDimHtml(R) {
   const b = R.bridge; if (!b || !b.byDim || b.dim == null) return '';
-  const dn = colName(R.A, R.map.pairs[b.dim].a);
-  return `<h3>${esc(t('br.dimTitle', { dim: dn }))}</h3><div class="tablewrap"><table class="dtable"><caption class="sr">${esc(t('br.dimTitle', { dim: dn }))}</caption><thead><tr><th scope="col">${esc(dn)}</th><th scope="col" class="num">${esc(t('br.added'))}</th><th scope="col" class="num">${esc(t('br.changed'))}</th><th scope="col" class="num">${esc(t('br.removed'))}</th><th scope="col" class="num">${esc(t('br.net'))}</th></tr></thead><tbody>${b.byDim.slice(0, 10).map(x => `<tr><td>${esc(x.label == null ? t('br.blank') : x.label)}</td><td class="num">${esc(fmt(lang, x.added, true))}</td><td class="num">${esc(fmt(lang, x.changed, true))}</td><td class="num">${esc(fmt(lang, -x.removed, true))}</td><td class="num"><b>${esc(fmt(lang, x.net, true))}</b></td></tr>`).join('')}</tbody></table></div>`;
+  const dn = pairName(R, b.dim), dp = measureDigits(R), v = (x, sg) => fmtFixed(lang, x, sg, dp);
+  return `<h3>${esc(t('br.dimTitle', { dim: dn }))}</h3><div class="tablewrap"><table class="dtable"><caption class="sr">${esc(t('br.dimTitle', { dim: dn }))}</caption><thead><tr><th scope="col">${esc(dn)}</th><th scope="col" class="num">${esc(t('br.added'))}</th><th scope="col" class="num">${esc(t('br.changed'))}</th><th scope="col" class="num">${esc(t('br.removed'))}</th><th scope="col" class="num">${esc(t('br.net'))}</th></tr></thead><tbody>${b.byDim.slice(0, 10).map(x => `<tr><td>${esc(x.label == null ? t('br.blank') : x.label)}</td><td class="num">${esc(v(x.added, true))}</td><td class="num">${esc(v(x.changed, true))}</td><td class="num">${esc(v(-x.removed, true))}</td><td class="num"><b>${esc(v(x.net, true))}</b></td></tr>`).join('')}</tbody></table></div>`;
 }
 function settingsHtml(R) {
   const { A, B, map, key } = R, inKey = new Set(key.cols), mBy = new Map(map.pairs.map((p, k) => [p.a, { ...p, k }]));
@@ -210,47 +222,70 @@ const fold = x => String(x ?? '').toLocaleLowerCase('tr').replace(/[ıİ]/g, 'i'
 function renderTable() {
   const R = state.res, d = R.diff, { A, B, map } = R, pairs = map.pairs, kc = R.key.cols;
   const q = fold(state.q.trim());
-  const show = (v, digits) => (v == null ? '' : typeof v === 'number' ? fmt(lang, v, false, digits) : String(v));
+  // Tarih sütunu arayüz dilinde (TR 01.02.2026), sayı binlik ayraçlı (K32)
+  const show = (v, digits, col) => (v == null ? '' : typeof v === 'number' ? fmt(lang, v, false, digits) : col && col.type === 'date' ? fmtDate(lang, String(v)) : String(v));
+  // Yüzde sütunu (K58) iki sürümden birinde yüzdeyse liste hücresi %15 biçiminde yazılır
+  const pcOf = (side, ci) => { const k = pairs.findIndex(p => p[side] === ci); return k >= 0 ? pctCol(R, k) : !!(side === 'a' ? A : B).columns[ci].percent; };
   // Arama satırın bütün değerlerinde (iki sürüm, ham ve ekranda görünen biçim) yapılır
-  const hay = (T, r) => r.map(v => (typeof v === 'number' ? `${v} ${fmt(lang, v)}` : String(v ?? ''))).join(' ');
+  const hay = (T, r) => r.map((v, i) => (typeof v === 'number' ? `${v} ${fmt(lang, v)}${T.columns[i].percent ? ' ' + cellText(lang, v, T.columns[i], true) : ''}` : `${v ?? ''} ${T.columns[i].type === 'date' && v != null ? fmtDate(lang, String(v)) : ''}`)).join(' ');
   const hit = text => !q || fold(text).includes(q);
   const lists = {
-    changed: d.changed.filter(m => hit(hay(A, A.rows[m.a]) + ' ' + hay(B, B.rows[m.b]) + ' ' + m.cells.map(c => colName(A, pairs[c].a)).join(' '))),
+    changed: d.changed.filter(m => hit(hay(A, A.rows[m.a]) + ' ' + hay(B, B.rows[m.b]) + ' ' + m.cells.map(c => pairName(R, c)).join(' '))),
     added: d.added.filter(i => hit(hay(B, B.rows[i]))),
-    removed: d.removed.filter(i => hit(hay(A, A.rows[i])))
+    removed: d.removed.filter(i => hit(hay(A, A.rows[i]))),
+    same: d.unchanged.filter(m => hit(hay(B, B.rows[m.b])))
   };
+  // Sıralama (K60): dosyadaki sıra (varsayılan) ya da izlenen sütundaki farkın büyüklüğü; eşitlerde dosya sırası korunur
+  const b = R.bridge, sortable = !!b && state.tab !== 'same';
+  if (sortable && state.sort === 'impact') {
+    const p = pairs[b.measure], va = i => parseNumber(A.rows[i][p.a], A.columns[p.a].style) || 0, vb = i => parseNumber(B.rows[i][p.b], B.columns[p.b].style) || 0;
+    const size = { changed: m => Math.abs(vb(m.b) - va(m.a)), added: i => Math.abs(vb(i)), removed: i => Math.abs(va(i)) }[state.tab];
+    lists[state.tab] = lists[state.tab].map((x, i) => [x, size(x), i]).sort((x, y) => y[1] - x[1] || x[2] - y[2]).map(x => x[0]);
+  }
+  const tabs = ['changed', 'added', 'removed', 'same'];
   // ARIA sekme deseni (K65): seçili sekme sekme sırasında, diğerleri ok tuşuyla; panel #table
-  $('#tabs').innerHTML = ['changed', 'added', 'removed'].map(k => `<button class="tab" role="tab" type="button" id="tab-${k}" aria-controls="table" tabindex="${state.tab === k ? 0 : -1}" data-tab="${k}" aria-selected="${state.tab === k}">${esc(t('tab.' + k))} <b>${esc(q ? `${fmt(lang, lists[k].length)} / ${fmt(lang, d[k].length)}` : fmt(lang, d[k].length))}</b></button>`).join('');
+  $('#tabs').innerHTML = tabs.map(k => { const all = k === 'same' ? d.unchanged.length : d[k].length; return `<button class="tab" role="tab" type="button" id="tab-${k}" aria-controls="table" tabindex="${state.tab === k ? 0 : -1}" data-tab="${k}" aria-selected="${state.tab === k}">${esc(t('tab.' + k))} <b>${esc(q ? `${fmt(lang, lists[k].length)} / ${fmt(lang, all)}` : fmt(lang, all))}</b></button>`; }).join('');
+  const sel = $('#sort');
+  if (sel) {
+    sel.hidden = !sortable;
+    if (sortable) sel.innerHTML = `<option value="file"${state.sort === 'file' ? ' selected' : ''}>${esc(t('tbl.sortFile'))}</option><option value="impact"${state.sort === 'impact' ? ' selected' : ''}>${esc(t('tbl.sortImpact', { m: pairName(R, b.measure) }))}</option>`;
+  }
+  // Eşlenen sütunun başlığı her sekmede yeni sürümdeki adıdır (K42); eski adı farklıysa başlığın ipucunda yazar
+  const headOf = (side, ci) => { const k = pairs.findIndex(p => p[side] === ci), T = side === 'a' ? A : B; if (k < 0) return { name: T.columns[ci].name }; const nb = pairName(R, k), na = A.columns[pairs[k].a].name; return { name: nb, old: na !== nb ? na : null }; };
   let head, body, total;
   if (state.tab === 'changed') {
     // Anahtar yoksa satır numarası tanıtıcıdır; anahtarın yanında açıklayıcı metin sütunları (Depo, Kalem…) en çok 3 tane
     const ctx = pairs.map((p, k) => k).filter(k => !kc.includes(k) && A.columns[pairs[k].a].type !== 'number').slice(0, 3);
-    head = [...(kc.length ? kc.map(k => colName(A, pairs[k].a)) : [t('tbl.row')]), ...ctx.map(k => colName(B, pairs[k].b)), t('tbl.cols')];
+    head = [...(kc.length ? kc.map(k => ({ name: pairName(R, k) })) : [{ name: t('tbl.row') }]), ...ctx.map(k => ({ name: pairName(R, k) })), { name: t('tbl.cols') }];
     const list = lists.changed; total = list.length;
     body = list.slice(0, state.limit).map(m => {
-      const ids = kc.length ? kc.map(k => `<td class="key">${esc(show(A.rows[m.a][pairs[k].a]))}</td>`).join('') : `<td class="key">${esc(`${A.rowNo[m.a]} → ${B.rowNo[m.b]}`)}</td>`;
-      const ctxs = ctx.map((k, ci) => `<td class="ctx${ci ? '' : ' ctx1'}">${esc(show(B.rows[m.b][pairs[k].b] ?? A.rows[m.a][pairs[k].a]))}</td>`).join('');
+      // Yinelenen anahtarda kaçıncı tekrar ve kaynak satır numaraları yazılır: hangi "X1" satırının değiştiği okunur (K51)
+      const dup = m.dup ? `<small class="muted dupat">${esc(t('tbl.dupAt', { n: m.dup, a: A.rowNo[m.a], b: B.rowNo[m.b] }))}</small>` : '';
+      const ids = kc.length ? kc.map((k, i) => `<td class="key">${esc(show(A.rows[m.a][pairs[k].a], 2, A.columns[pairs[k].a]))}${i === kc.length - 1 ? dup : ''}</td>`).join('') : `<td class="key">${esc(`${A.rowNo[m.a]} → ${B.rowNo[m.b]}`)}</td>`;
+      const ctxs = ctx.map((k, ci) => `<td class="ctx${ci ? '' : ' ctx1'}">${esc(show(B.rows[m.b][pairs[k].b] ?? A.rows[m.a][pairs[k].a], 2, B.columns[pairs[k].b]))}</td>`).join('');
       return `<tr>${ids}${ctxs}<td class="cells">${m.cells.map(c => {
-        const p = pairs[c], ca = A.columns[p.a], cb = B.columns[p.b], ov = A.rows[m.a][p.a], nv = B.rows[m.b][p.b];
-        // Metin olarak saklanmış sayıda da (CSV, "₺2.000,00") fark yazılır; iki taraf aynı görünüyorsa ondalık artar
-        const on = ca.type === 'number' ? parseNumber(ov, ca.style) : null, nn = ca.type === 'number' ? parseNumber(nv, cb.style) : null;
-        const num = on != null && nn != null, dg = num ? digitsFor(lang, on, nn) : 2;
-        const ot = ov == null ? t('br.blank') : num && typeof ov === 'number' ? show(ov, dg) : show(ov), nt = nv == null ? t('br.blank') : num && typeof nv === 'number' ? show(nv, dg) : show(nv);
-        const delta = num ? ` <span class="delta">${esc(fmt(lang, nn - on, true, dg))}</span>` : '';
+        const p = pairs[c], ov = A.rows[m.a][p.a], nv = B.rows[m.b][p.b];
+        // Metin olarak saklanmış sayıda da (CSV, "₺2.000,00") fark yazılır; iki taraf aynı görünüyorsa ondalık artar.
+        // Yüzde sütununda %12 → %15 ve fark "+3 puan" (K58); tarihte fark gün ("+2 gün"). MCP aynı fonksiyonu kullanır.
+        const ch = cellChange(t, lang, R, c, ov, nv), ot = ch.ot, nt = ch.nt;
+        const delta = ch.delta ? ` <span class="delta">${esc(ch.delta)}</span>` : '';
         // Eski/yeni yalnız üstü çizili ve okla ayrılmasın: ekran okuyucuya metinle söylenir (K49)
-        return `<span class="chg"><b>${esc(ca.name)}</b> <s${ov == null ? ' class="blank"' : ''}><span class="sr">${esc(t('tbl.old'))}: </span>${esc(ot)}</s> → <ins${nv == null ? ' class="blank"' : ''}><span class="sr">${esc(t('tbl.new'))}: </span>${esc(nt)}</ins>${delta}</span>`;
+        return `<span class="chg"><b>${esc(pairName(R, c))}</b> <s${ov == null ? ' class="blank"' : ''}><span class="sr">${esc(t('tbl.old'))}: </span>${esc(ot)}</s> → <ins${nv == null ? ' class="blank"' : ''}><span class="sr">${esc(t('tbl.new'))}: </span>${esc(nt)}</ins>${delta}</span>`;
       }).join('')}</td></tr>`;
     }).join('');
   } else {
-    const T = state.tab === 'added' ? B : A, list = lists[state.tab];
-    head = T.columns.map(c => c.name);
+    // Değişmeyenler yeni sürümdeki satırlarıyla listelenir (K43)
+    const side = state.tab === 'removed' ? 'a' : 'b', T = side === 'a' ? A : B, list = lists[state.tab], rowOf = x => (state.tab === 'same' ? x.b : x);
+    head = T.columns.map((c, ci) => headOf(side, ci));
     total = list.length;
-    const keyIdx = new Set(kc.map(k => pairs[k][state.tab === 'added' ? 'b' : 'a']));
-    body = list.slice(0, state.limit).map(i => `<tr class="${state.tab}">${T.columns.map((c, ci) => `<td class="${keyIdx.has(ci) ? 'key' : c.type === 'number' ? 'num' : ''}">${esc(show(T.rows[i][ci]))}</td>`).join('')}</tr>`).join('');
+    const keyIdx = new Set(kc.map(k => pairs[k][side]));
+    const pcs = T.columns.map((c, ci) => pcOf(side, ci));
+    body = list.slice(0, state.limit).map(x => { const i = rowOf(x); return `<tr class="${state.tab}">${T.columns.map((c, ci) => `<td class="${keyIdx.has(ci) ? 'key' : c.type === 'number' ? 'num' : ''}">${esc(keyIdx.has(ci) ? show(T.rows[i][ci], 2, c) : cellText(lang, T.rows[i][ci], c, pcs[ci]))}</td>`).join('')}</tr>`; }).join('');
   }
   const nId = state.tab === 'changed' ? Math.max(1, kc.length) : 0, nCtx = state.tab === 'changed' ? head.length - nId - 1 : 0;
   $('#table').setAttribute('role', 'tabpanel'); $('#table').setAttribute('aria-labelledby', 'tab-' + state.tab);
-  $('#table').innerHTML = total ? `<table class="dtable difftable"><caption class="sr">${esc(t('tab.' + state.tab))}</caption><thead><tr>${head.map((h, i) => `<th scope="col"${i >= nId && i < nId + nCtx ? ` class="ctx${i === nId ? ' ctx1' : ''}"` : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>` : `<p class="muted">${esc(q && d[state.tab].length ? t('tbl.noHit', { q: state.q.trim() }) : t('tbl.empty'))}</p>`;
+  const all = state.tab === 'same' ? d.unchanged.length : d[state.tab].length;
+  $('#table').innerHTML = total ? `<table class="dtable difftable"><caption class="sr">${esc(t('tab.' + state.tab))}</caption><thead><tr>${head.map((h, i) => `<th scope="col"${i >= nId && i < nId + nCtx ? ` class="ctx${i === nId ? ' ctx1' : ''}"` : ''}${h.old ? ` title="${esc(t('set.colA'))}: ${esc(h.old)}"` : ''}>${esc(h.name)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>` : `<p class="muted">${esc(q && all ? t('tbl.noHit', { q: state.q.trim() }) : t('tbl.empty'))}</p>`;
   $('#more').innerHTML = total > state.limit ? `<button class="btn morebtn" type="button" id="showMore">${esc(t('tbl.more', { n: fmt(lang, total - state.limit) }))}</button>` : '';
   document.querySelectorAll('#chips [data-k]').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.k === state.tab)));
 }
@@ -275,7 +310,7 @@ async function exportXlsx() {
   const R = state.res; if (!R || R.blocked) return;
   const sh = side => (state.wb[side] && state.wb[side].kind === 'xlsx' ? state.wb[side].sheets[state.sheet[side]].name : '');
   const sheets = diffSheets(t, lang, R, { fileA: state.name.a, fileB: state.name.b, sheetA: sh('a'), sheetB: sh('b'), date: new Date().toISOString().slice(0, 10) });
-  const bytes = await buildXlsx(window.JSZip, sheets), name = (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + (lang === 'tr' ? '-farklar.xlsx' : '-differences.xlsx');
+  const bytes = await buildXlsx(window.JSZip, sheets, { pts: t('ex.pts') }), name = (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + (lang === 'tr' ? '-farklar.xlsx' : '-differences.xlsx');
   await download(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name);
   $('#exMsg').textContent = t('ex.done', { name });
 }
@@ -320,7 +355,8 @@ document.addEventListener('change', e => {
   if (el.id === 'setDim') { onSettingsChange(s => { s.dim = el.value || null; }); return; }
   if (el.id === 'setTol') {
     // "3,5" Türkçe ondalık: 35 değil 3,5. Negatif ya da sayı olmayan değer sessizce 0 yapılmaz; uyarılır, önceki değer kalır
-    const raw = el.value.trim(), v = raw === '' ? 0 : parseNumber(raw, lang === 'tr' ? 'tr' : 'en');
+    // Toleransta yüzde işareti oran demek değildir: "5%" ve "%5" 5 okunur (yüzde sütununda 5 puan, K58)
+    const raw = el.value.trim().replace(/%/g, ''), v = raw === '' ? 0 : parseNumber(raw, lang === 'tr' ? 'tr' : 'en');
     if (v == null || v < 0) { el.value = fmt(lang, state.settings.tol || 0, false, 10); const m = $('#setMsg'); state.setMsg = t('set.tolBad'); if (m) m.textContent = state.setMsg; return; }
     onSettingsChange(s => { s.tol = v; }); return;
   }
@@ -354,6 +390,9 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && set.open && set.contains(e.target) && !(e.target.tagName === 'SELECT')) { set.open = false; set.querySelector('summary').focus(); }
 });
 $('#search').addEventListener('input', e => { state.q = e.target.value; state.limit = PAGE; renderTable(); });
+$('#sort').addEventListener('change', e => { state.sort = e.target.value; state.limit = PAGE; renderTable(); });
+// Kullanıcı dosyası yüklüyken sayfa yenilenir ya da kapanırsa tarayıcı sorar (K52): dosyalar hiçbir yere kaydedilmez, yenileyince kaybolur
+addEventListener('beforeunload', e => { if (!state.sample && (state.wb.a || state.wb.b)) { e.preventDefault(); e.returnValue = ''; } });
 // Sürükle bırak: bir kutuya bırakılan dosya o tarafa; sayfaya iki dosya birden bırakılırsa eskisi (değiştirilme tarihi) sola
 ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); const d = e.target.closest && e.target.closest('.drop'); document.querySelectorAll('.drop').forEach(x => x.classList.toggle('over', x === d)); }));
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.querySelectorAll('.drop').forEach(x => x.classList.remove('over')); });

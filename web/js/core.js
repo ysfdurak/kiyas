@@ -21,17 +21,30 @@ export function similarity(a, b) {
 
 const TR_NUM = /^[-+]?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?$/;      // 1.234,56 · 1234,5 · 1.234
 const EN_NUM = /^[-+]?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/;      // 1,234.56 · 1234.5 · 1,234
-const strip = s => s.replace(/[\s  ]/g, '').replace(/^(₺|TL|TRY|\$|€|USD|EUR)|(₺|TL|TRY|\$|€|USD|EUR|%)$/gi, '');
+const strip = s => s.replace(/[\s  ]/g, '').replace(/^(₺|TL|TRY|\$|€|USD|EUR)|(₺|TL|TRY|\$|€|USD|EUR)$/gi, '');
+/** Yüzde işaretli metin mi? "15%", "%15" (Türkçe yazım), "-%2,5", "(15%)". */
+export const isPctText = v => typeof v === 'string' && /^[-+(]?\s*%|%\s*\)?$/.test(v.trim()) && (v.match(/%/g) || []).length === 1;
+/**
+ * Metin ya da sayıdan sayı; style: 'tr' (1.234,56) ya da 'en' (1,234.56). Okunamazsa null.
+ * Yüzde metni oran olarak okunur (K58): "15%" ve "%15" = 0,15. Excel'de %15 biçimli hücre de 0,15 tutar;
+ * böylece CSV'den gelen "15%" ile Excel'deki %15 aynı değer sayılır. Bölme ondalık metinde yapılır ("12,34%" → 0,1234 tam).
+ */
 export function parseNumber(v, style) {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   if (typeof v !== 'string') return null;
   let s = strip(v.trim()); if (!s) return null;
   let neg = false; if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
-  let out = null;
-  if (style === 'tr' && TR_NUM.test(s)) out = Number(s.replace(/\./g, '').replace(',', '.'));
-  else if (style === 'en' && EN_NUM.test(s)) out = Number(s.replace(/,/g, ''));
-  else if (/^[-+]?\d+(\.\d+)?([eE][-+]?\d+)?$/.test(s)) out = Number(s);
-  return out == null || !Number.isFinite(out) ? null : (neg ? -out : out);
+  let pct = false;
+  const lead = /^([-+]?)%(.+)$/.exec(s);
+  if (lead) { s = lead[1] + lead[2]; pct = true; } else if (/.%$/.test(s)) { s = s.slice(0, -1); pct = true; }
+  if (s.includes('%')) return null;
+  let t = null;
+  if (style === 'tr' && TR_NUM.test(s)) t = s.replace(/\./g, '').replace(',', '.');
+  else if (style === 'en' && EN_NUM.test(s)) t = s.replace(/,/g, '');
+  else if (/^[-+]?\d+(\.\d+)?([eE][-+]?\d+)?$/.test(s)) t = s;
+  if (t == null) return null;
+  const out = pct ? (/e/i.test(t) ? Number(t) / 100 : Number(t + 'e-2')) : Number(t);
+  return !Number.isFinite(out) ? null : (neg ? -out : out);
 }
 const DATE_RE = [
   [/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/, m => [m[1], m[2], m[3], m[4], m[5]]],
@@ -101,7 +114,10 @@ function subHeader(rawRows, h) {
 // ve Excel'in Alt Toplam komutunun yazdığı "<değer> Toplam" / "<value> Total". Kıyasa girmez, etiketiyle bildirilir.
 export const TOTAL_RE = /^((genel|ara|alt)\s+)?toplam\b|^((grand|sub)[\s-]*)?total\b|\s(toplam|total)$/i;
 
-/** Ham satırlardan tablo: başlık, benzersiz sütun adları, sütun türü ve sayı biçimi (TR/EN). rowNo: kaynak dosyadaki satır numarası (1'den). */
+/**
+ * Ham satırlardan tablo: başlık, benzersiz sütun adları, sütun türü ve sayı biçimi (TR/EN). rowNo: kaynak dosyadaki satır numarası (1'den).
+ * opts.pct: ham sütun indisine göre Excel'de yüzde biçimli sayı hücresi sayısı (read.js, sayfanın pct alanı).
+ */
 export function toTable(rawRows, opts = {}) {
   const h = opts.headerRow != null ? opts.headerRow : findHeader(rawRows);
   const merged = opts.headerRow != null ? null : subHeader(rawRows, h);
@@ -122,12 +138,12 @@ export function toTable(rawRows, opts = {}) {
     if (typeof first === 'string' && TOTAL_RE.test(first.trim())) totals.push({ label: first.trim().replace(/\s+/g, ' '), no });
     else { rows.push(columns.map(c => (isBlank(r[c.src]) ? null : r[c.src]))); rowNo.push(no); }
   });
-  columns.forEach((col, i) => Object.assign(col, profile(rows.map(r => r[i]))));
+  columns.forEach((col, i) => Object.assign(col, profile(rows.map(r => r[i]), (opts.pct && opts.pct[col.src]) || 0)));
   return { headerRow: h, headerRows: merged ? 2 : 1, columns, rows, rowNo, skippedTotals: totals.length, totals };
 }
 
-/** Sütun profili: tür (number/date/text), sayı biçimi, boşluk oranı, benzersizlik. */
-function profile(vals) {
+/** Sütun profili: tür (number/date/text), sayı biçimi, boşluk oranı, benzersizlik, yüzde sütunu mu. pctCells: Excel yüzde biçimli hücre sayısı. */
+function profile(vals, pctCells = 0) {
   const nonEmpty = vals.filter(v => v != null), n = nonEmpty.length || 1;
   const strs = nonEmpty.filter(v => typeof v === 'string');
   const ok = style => nonEmpty.filter(v => parseNumber(v, style) != null).length;
@@ -139,7 +155,13 @@ function profile(vals) {
   const type = numeric >= 0.9 && !leadingZero ? 'number' : dates >= 0.9 ? 'date' : 'text';
   const uniq = new Set(nonEmpty.map(v => normValue(v, type, style))).size;
   const integer = type === 'number' && nonEmpty.every(v => Number.isInteger(parseNumber(v, style)));
-  return { type, style, blank: 1 - nonEmpty.length / (vals.length || 1), unique: uniq / n, distinct: uniq, integer };
+  // Gösterim ondalığı (K30): sütundaki en çok ondalık (en çok 2). Toplamlar hep bu kadar ondalıkla yazılır:
+  // "1.131.547,65 → 1.100.559,7" gibi aynı cümlede iki ayrı ondalık görünmez.
+  const decimals = type !== 'number' || integer ? 0 : Math.min(2, Math.max(0, ...nonEmpty.map(v => { const x = parseNumber(v, style); if (x == null) return 0; const m = /\.(\d+)/.exec(String(+x.toPrecision(15))); return m ? m[1].length : 0; })));
+  // Yüzde sütunu (K58): dolu hücrelerin yarıdan çoğu yüzde metni ("15%", "%15") ya da Excel'de yüzde biçimli sayı.
+  // Değerler oran olarak (0,15) karşılaştırılır; ekranda, Excel'de ve MCP'de yüzde, fark "puan" olarak yazılır.
+  const percent = type === 'number' && nonEmpty.length > 0 && (strs.filter(v => isPctText(v) && parseNumber(v, style) != null).length + pctCells) / nonEmpty.length > 0.5;
+  return { type, style, blank: 1 - nonEmpty.length / (vals.length || 1), unique: uniq / n, distinct: uniq, integer, decimals, percent };
 }
 
 /** Karşılaştırma için tek biçim: sayı → number, tarih → ISO, metin → kırpılmış dize. */
@@ -210,6 +232,12 @@ export function guessKey(A, B, map) {
   const top = cands.slice(0, 12).map(c => c.k);
   if (!found) { const l = []; for (let i = 0; i < top.length; i++) for (let j = i + 1; j < top.length; j++) l.push([top[i], top[j]]); found = choose(l); }
   if (!found) { const t8 = top.slice(0, 8), l = []; for (let i = 0; i < t8.length; i++) for (let j = i + 1; j < t8.length; j++) for (let k = j + 1; k < t8.length; k++) l.push([t8[i], t8[j], t8[k]]); found = choose(l); }
+  // K72: kısmen boş sütun (ör. bazı satırlarda boş "Alt Kod") tek başına anahtar olamaz, ama dolu bir sütunla birlikte
+  // satırları benzersiz kılıyorsa bileşik anahtara girer: "Grup" yinelenirken "Grup + Kod" benzersizse o seçilir.
+  if (!found) {
+    const part = pairs.map((p, k) => ({ k, p })).filter(x => { const ca = A.columns[x.p.a], cb = B.columns[x.p.b]; return !ok(x.p) && ca.blank < 0.5 && cb.blank < 0.5 && ca.distinct > 1 && (ca.type !== 'number' || (ca.integer && KEY_NAME.test(ca.name))); }).map(x => x.k);
+    const l = []; top.forEach(f => part.forEach(k => l.push([f, k].sort((x, y) => x - y)))); found = choose(l);
+  }
   let ks, unique = true, dupA = 0, dupB = 0, reason;
   if (found) { ks = found.ks; reason = ks.length === 1 ? 'single' : 'combo'; }
   else { ks = cands.length ? [cands[0].k] : []; const r = ks.length ? test(ks) : { a: 0, b: 0 }; unique = false; dupA = r.a; dupB = r.b; reason = ks.length ? 'notUnique' : 'none'; }
@@ -237,18 +265,27 @@ function overlap(A, B, ps) {
  * Eskiden 1e-9 göreli pay vardı: 1e12'lik tutarda +1'lik gerçek değişikliği yutuyordu (köprü sayıyor, liste saymıyordu).
  * Köprü ve satır listesi bu fonksiyonu ortak kullanır.
  */
+/** Eşlenen sütun yüzde sütunu mu (iki sürümden biri yüzde metni ya da Excel yüzde biçimiyse)? */
+export const isPctPair = (A, B, p) => !!(A.columns[p.a].percent || B.columns[p.b].percent);
+/**
+ * Bir sütuna uygulanan tolerans (K58): tolerans ekranda görünen birimdedir. Yüzde sütununda puan olarak okunur:
+ * tolerans 0,5 ise %12,3 → %12,7 (0,4 puan) yok sayılır, %12 → %13 (1 puan) sayılır. Oran olarak (0,5 = 50 puan) okunmaz.
+ */
+export const colTol = (A, B, p, tol) => (tol && isPctPair(A, B, p) ? tol / 100 : tol);
 export const numSame = (a, b, tol = 0) => Math.abs(a - b) <= tol + 8 * Number.EPSILON * Math.max(1, Math.abs(a), Math.abs(b));
 
 export function diffTables(A, B, map, opts = {}) {
   const pairs = map.pairs, key = opts.key || [], tol = opts.tol || 0;
   const kA = key.map(k => pairs[k].a), kB = key.map(k => pairs[k].b);
-  const index = (T, idx) => { const m = new Map(), occ = new Map(); T.rows.forEach((r, i) => { const base = keyOf(T, r, idx, opts), n = (occ.get(base) || 0) + 1; occ.set(base, n); m.set(n > 1 ? base + '\u0002' + n : base, i); }); return { m, occ }; };
+  const index = (T, idx) => { const m = new Map(), occ = new Map(), nth = new Map(); T.rows.forEach((r, i) => { const base = keyOf(T, r, idx, opts), n = (occ.get(base) || 0) + 1; occ.set(base, n); nth.set(i, n); m.set(n > 1 ? base + '\u0002' + n : base, i); }); return { m, occ, nth }; };
   const IA = index(A, kA), IB = index(B, kB);
+  // Yinelenen anahtar (K51): hangi anahtar kaç kez geçiyor; eşlenen satırda kaçıncı tekrar olduğu (m.dup) yazılır
+  const baseA = i => keyOf(A, A.rows[i], kA, opts), isDup = base => (IA.occ.get(base) || 0) > 1 || (IB.occ.get(base) || 0) > 1;
   const valueCols = pairs.map((p, k) => k).filter(k => !key.includes(k));
-  const same = (x, y, ca) => {
+  const same = (x, y, ca, ct) => {
     const a = normValue(x, ca.type, ca.style, opts), b = normValue(y, ca.type, ca.style, opts);
     if (a == null && b == null) return true; if (a == null || b == null) return false;
-    if (typeof a === 'number' && typeof b === 'number') return numSame(a, b, tol);
+    if (typeof a === 'number' && typeof b === 'number') return numSame(a, b, ct);
     return a === b;
   };
   const changed = [], added = [], removed = [], unchanged = [];
@@ -256,14 +293,21 @@ export function diffTables(A, B, map, opts = {}) {
     const ib = IB.m.get(k);
     if (ib == null) { removed.push(ia); return; }
     const ra = A.rows[ia], rb = B.rows[ib], cells = [];
-    valueCols.forEach(c => { const p = pairs[c]; if (!same(ra[p.a], rb[p.b], A.columns[p.a])) cells.push(c); });
-    (cells.length ? changed : unchanged).push({ a: ia, b: ib, cells });
+    valueCols.forEach(c => { const p = pairs[c]; if (!same(ra[p.a], rb[p.b], A.columns[p.a], colTol(A, B, p, tol))) cells.push(c); });
+    const m = { a: ia, b: ib, cells }; if (key.length && isDup(baseA(ia))) m.dup = IA.nth.get(ia);
+    (cells.length ? changed : unchanged).push(m);
   });
   IB.m.forEach((ib, k) => { if (!IA.m.has(k)) added.push(ib); });
   // Anahtar yoksa bütün satırların anahtarı aynıdır ve satırlar dosyadaki sırayla eşlenir: bu "yinelenen anahtar" değil, sıra eşlemesidir.
   const positional = !key.length;
   const dupKeys = !positional && [...IA.occ.values(), ...IB.occ.values()].some(n => n > 1);
-  return { key, valueCols, changed, added, removed, unchanged, dupKeys, positional, tol };
+  const dups = [];
+  if (dupKeys) {
+    const label = (T, r, idx) => idx.map(i => (r[i] == null ? '' : String(r[i]).trim())).join(' + ');
+    const first = new Map(); A.rows.forEach((r, i) => { const b = keyOf(A, r, kA, opts); if (!first.has(b)) first.set(b, label(A, r, kA)); }); B.rows.forEach((r, i) => { const b = keyOf(B, r, kB, opts); if (!first.has(b)) first.set(b, label(B, r, kB)); });
+    first.forEach((lab, b) => { const a = IA.occ.get(b) || 0, n = IB.occ.get(b) || 0; if (a > 1 || n > 1) dups.push({ label: lab, a, b: n }); });
+  }
+  return { key, valueCols, changed, added, removed, unchanged, dupKeys, dups, positional, tol };
 }
 
 /* ---------------------------------------------------------------- Toplam köprüsü */
@@ -274,7 +318,7 @@ export function diffTables(A, B, map, opts = {}) {
  * dim verilirse (eşleşme indisi) aynı köprü o boyutun değerlerine dağıtılır.
  */
 export function bridge(A, B, map, d, measure, dim) {
-  const p = map.pairs[measure], ca = A.columns[p.a], cb = B.columns[p.b], tol = d.tol || 0;
+  const p = map.pairs[measure], ca = A.columns[p.a], cb = B.columns[p.b], tol = colTol(A, B, p, d.tol || 0);
   const va = r => parseNumber(r[p.a], ca.style) || 0, vb = r => parseNumber(r[p.b], cb.style) || 0;
   const oldTotal = A.rows.reduce((s, r) => s + va(r), 0), newTotal = B.rows.reduce((s, r) => s + vb(r), 0);
   const addedSum = d.added.reduce((s, i) => s + vb(B.rows[i]), 0), removedSum = d.removed.reduce((s, i) => s + va(A.rows[i]), 0);
@@ -282,11 +326,17 @@ export function bridge(A, B, map, d, measure, dim) {
   // Değişen satır = ölçüsü tolerans dışında değişen satır (satır listesiyle aynı kural, numSame).
   // Tolerans içindeki farkların toplamı ayrı tutulur ("tolerans altı"), köprü yine kapanır. Tolerans 0 ise bu pay yalnız
   // kayan nokta gürültüsüdür ve değişen tutara katılır.
-  let changedSum = 0, within = 0, changedRows = 0, withinRows = 0;
-  matched.forEach(m => { const x = vb(B.rows[m.b]), y = va(A.rows[m.a]); if (x === y) return; if (numSame(x, y, tol)) { within += x - y; withinRows++; } else { changedSum += x - y; changedRows++; } });
-  if (!tol) { changedSum += within; within = 0; withinRows = 0; }
+  // Artış ve azalış ayrı da tutulur (K61): köprüde "Değişen satırlar" tek çubuktur (net), altında ve özette
+  // "+120.900 / −25.990" ayrı yazılır; birbirini götüren büyük hareketler (bir depoda +50.000, ötekinde −50.000) gizli kalmaz.
+  let changedSum = 0, within = 0, changedRows = 0, withinRows = 0, up = 0, down = 0, upRows = 0, downRows = 0, withinUp = 0, withinDown = 0;
+  matched.forEach(m => {
+    const x = vb(B.rows[m.b]), y = va(A.rows[m.a]); if (x === y) return;
+    if (numSame(x, y, tol)) { within += x - y; withinRows++; if (x > y) withinUp += x - y; else withinDown += x - y; }
+    else { changedSum += x - y; changedRows++; if (x > y) { up += x - y; upRows++; } else { down += x - y; downRows++; } }
+  });
+  if (!tol) { changedSum += within; up += withinUp; down += withinDown; within = 0; withinRows = 0; }
   const out = { measure, dim: dim == null ? null : dim, oldTotal, newTotal, delta: newTotal - oldTotal, added: addedSum, removed: removedSum, changed: changedSum, within,
-    counts: { added: d.added.length, removed: d.removed.length, changed: changedRows, within: withinRows, oldRows: A.rows.length, newRows: B.rows.length } };
+    up, down, counts: { added: d.added.length, removed: d.removed.length, changed: changedRows, up: upRows, down: downRows, within: withinRows, oldRows: A.rows.length, newRows: B.rows.length } };
   if (dim != null) {
     const dp = map.pairs[dim], g = new Map();
     const bump = (label, k, x) => { const key = label == null ? '' : String(normValue(label, A.columns[dp.a].type, A.columns[dp.a].style)); if (!g.has(key)) g.set(key, { label: label == null ? null : String(label).trim(), added: 0, removed: 0, changed: 0 }); g.get(key)[k] += x; };
@@ -303,7 +353,7 @@ export function defaultMeasure(A, map, key) {
   const nums = map.pairs.map((p, k) => k).filter(k => !key.includes(k) && A.columns[map.pairs[k].a].type === 'number');
   // Toplamı anlamsız sütunlar (birim fiyat, oran, yüzde) varsayılan olamaz: birim maliyetlerin toplamı hiçbir şey söylemez
   const nm = k => A.columns[map.pairs[k].a].name, perUnit = k => /(birim|unit|fiyat|price|oran|rate|yüzde|percent|%|ortalama|average|avg)/i.test(nm(k));
-  const additive = nums.filter(k => !perUnit(k));
+  const additive = nums.filter(k => !perUnit(k) && !A.columns[map.pairs[k].a].percent);
   const money = additive.find(k => /(tutar|maliyet|ciro|değer|toplam|gider|gelir|amount|cost|value|total|sales|revenue|expense)/i.test(nm(k)));
   const qty = additive.find(k => /(miktar|adet|sayı|qty|quantity|count|units)/i.test(nm(k)));
   return money ?? qty ?? additive[0] ?? null;
@@ -326,9 +376,10 @@ export function zeroKeyPairs(A, B, map, d, key) {
  * settings.keyAuto: eşleştirme ayardan gelse de anahtar yeniden önerilir (kullanıcı anahtara dokunmadıysa).
  * settings.source: 'file' (ayar dosyası) ya da 'manual' (ekranda elle); yalnız açıklama metnini değiştirir.
  * blocked: 'noCommon' → iki dosyada adı ya da ayarı tutan tek sütun yok; sonuç sayılmaz, kullanıcıya söylenir.
+ * meta: { pctA, pctB } dosya okuyucunun Excel yüzde biçimi bilgisi (sayfanın pct alanı); ayar değildir, ayar dosyasına yazılmaz.
  */
-export function compare(rawA, rawB, settings = {}) {
-  const A = toTable(rawA, { headerRow: settings.headerA }), B = toTable(rawB, { headerRow: settings.headerB });
+export function compare(rawA, rawB, settings = {}, meta = {}) {
+  const A = toTable(rawA, { headerRow: settings.headerA, pct: meta.pctA }), B = toTable(rawB, { headerRow: settings.headerB, pct: meta.pctB });
   const auto = mapColumns(A, B);
   const map = settings.pairs ? applyPairs(A, B, settings.pairs, auto, settings.source) : auto;
   const key = settings.key && !settings.keyAuto ? namesToKey(A, map, settings.key, settings.source) : guessKey(A, B, map);

@@ -10,8 +10,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import JSZip from 'jszip';
 import { readFile, pickSheet } from './files.mjs';
-import { compare, parseNumber } from '../web/js/core.js';
-import { makeT, summaryText, keyText, noteText, fmt, digitsFor, resultNotes } from '../web/js/i18n.js';
+import { compare } from '../web/js/core.js';
+import { makeT, summaryText, keyText, noteText, fmt, resultNotes, pairName, cellChange, cellText, pctCol } from '../web/js/i18n.js';
 import { diffSheets, buildXlsx } from '../web/js/export.js';
 
 const ROOTS = (process.argv.slice(2).filter(a => !a.startsWith('--')).length ? process.argv.slice(2).filter(a => !a.startsWith('--')) : [os.homedir()]).map(r => path.resolve(r));
@@ -28,14 +28,17 @@ async function checkTarget(p) {
   return abs;
 }
 const text = s => ({ content: [{ type: 'text', text: s }] });
+const TOL = 'Bu kadarlık sayısal fark yok sayılır. Yüzde sütunlarında ("15%" metni ya da Excel yüzde biçimi) puan olarak: 0.5 = 0,5 puan';
 const LANG = z.enum(['tr', 'en']).optional().describe('Yanıt dili / answer language (tr varsayılan)');
 
 async function run({ eski, yeni, sayfa_eski, sayfa_yeni, anahtar, olcu, boyut, tolerans, buyuk_kucuk_harf_yok, bastaki_sifir_yok }) {
   const fa = await readFile(await checkPath(eski)), fb = await readFile(await checkPath(yeni));
   const sa = pickSheet(fa, sayfa_eski), sb = pickSheet(fb, sayfa_yeni || sa.name);
   const settings = { tol: tolerans || 0, ci: !!buyuk_kucuk_harf_yok, zeros: !!bastaki_sifir_yok, measure: olcu || undefined, dim: boyut || undefined };
-  let res = compare(sa.rows, sb.rows, settings);
-  if (anahtar && anahtar.length) res = compare(sa.rows, sb.rows, { ...settings, pairs: res.map.pairs.map(p => [res.A.columns[p.a].name, res.B.columns[p.b].name]), key: anahtar });
+  // Excel'de yüzde biçimli hücreler (K58): "15%" metniyle %15 biçimli 0,15 aynı değer, aynı yüzde sütunu
+  const meta = { pctA: sa.pct || [], pctB: sb.pct || [] };
+  let res = compare(sa.rows, sb.rows, settings, meta);
+  if (anahtar && anahtar.length) res = compare(sa.rows, sb.rows, { ...settings, pairs: res.map.pairs.map(p => [res.A.columns[p.a].name, res.B.columns[p.b].name]), key: anahtar }, meta);
   return { res, fa, fb, sa, sb };
 }
 
@@ -52,13 +55,13 @@ server.registerTool('kiyasla', {
     anahtar: z.array(z.string()).optional().describe('Satırları eşleştiren sütun adları (eski sürümdeki adlarla); boşsa önerilir'),
     olcu: z.string().optional().describe('Toplamı izlenecek sayısal sütun; boşsa tutar/maliyet ya da miktar sütunu seçilir'),
     boyut: z.string().optional().describe('Farkı dağıtmak için sütun (ör. Depo, Kategori)'),
-    tolerans: z.number().min(0).optional().describe('Bu kadarlık sayısal fark yok sayılır'), buyuk_kucuk_harf_yok: z.boolean().optional(), bastaki_sifir_yok: z.boolean().optional().describe('Anahtarda baştaki sıfırları yok say ("00123" = 123); varsayılan kapalı, "001" ile "1" ayrı kayıt olabilir'), dil: LANG
+    tolerans: z.number().min(0).optional().describe(TOL), buyuk_kucuk_harf_yok: z.boolean().optional(), bastaki_sifir_yok: z.boolean().optional().describe('Anahtarda baştaki sıfırları yok say ("00123" = 123); varsayılan kapalı, "001" ile "1" ayrı kayıt olabilir'), dil: LANG
   }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async args => {
   const lang = args.dil || 'tr', t = makeT(lang), { res, fa, fb, sa, sb } = await run(args), { A, B, map, diff: d, bridge: b } = res;
   const out = [`## ${fa.name} (${sa.name}) → ${fb.name} (${sb.name})`, '', summaryText(t, lang, res), ''];
-  out.push(`${t('key.title')}: ${res.key.cols.map(k => A.columns[map.pairs[k].a].name).join(' + ') || '—'} — ${keyText(t, res)}`);
+  out.push(`${t('key.title')}: ${res.key.cols.map(k => pairName(res, k)).join(' + ') || '—'} — ${keyText(t, res)}`);
   if (!res.blocked) out.push(`${t('chip.changed')}: ${d.changed.length} · ${t('chip.added')}: ${d.added.length} · ${t('chip.removed')}: ${d.removed.length} · ${t('chip.same')}: ${d.unchanged.length} (${t('sum.rows', { o: A.rows.length, n: B.rows.length })})`);
   const notes = [...resultNotes(t, res)];
   if (!res.blocked && sa.name.toLocaleLowerCase('tr') !== sb.name.toLocaleLowerCase('tr') && (fa.sheets.length > 1 || fb.sheets.length > 1)) notes.push({ code: 'sheets', args: { a: sa.name, b: sb.name } });
@@ -68,7 +71,7 @@ server.registerTool('kiyasla', {
   if (map.removed.length) out.push(t('set.onlyA', { names: map.removed.map(i => A.columns[i].name).join(', ') }));
   if (map.added.length) out.push(t('set.onlyB', { names: map.added.map(j => B.columns[j].name).join(', ') }));
   if (b && b.byDim && b.dim != null) {
-    out.push('', `### ${t('br.dimTitle', { dim: A.columns[map.pairs[b.dim].a].name })}`);
+    out.push('', `### ${t('br.dimTitle', { dim: pairName(res, b.dim) })}`);
     b.byDim.slice(0, 10).forEach(x => out.push(`- ${x.label ?? t('br.blank')}: ${t('br.net')} ${fmt(lang, x.net, true)} (${t('br.added')} ${fmt(lang, x.added, true)}, ${t('br.changed')} ${fmt(lang, x.changed, true)}, ${t('br.removed')} ${fmt(lang, -x.removed, true)})`));
   }
   return text(out.join('\n'));
@@ -77,7 +80,7 @@ server.registerTool('kiyasla', {
 server.registerTool('farklari_listele', {
   title: 'Farkları listele',
   description: 'Eklenen, kalkan ya da değişen satırları listeler (en çok 200). Değişenlerde her hücre eski → yeni ve sayısal fark.',
-  inputSchema: z.object({ eski: z.string(), yeni: z.string(), tur: z.enum(['degisen', 'eklenen', 'kalkan']).describe('Hangi satırlar'), sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional(), anahtar: z.array(z.string()).optional(), tolerans: z.number().min(0).optional(), bastaki_sifir_yok: z.boolean().optional().describe('Anahtarda baştaki sıfırları yok say ("00123" = 123); varsayılan kapalı, "001" ile "1" ayrı kayıt olabilir'), dil: LANG }),
+  inputSchema: z.object({ eski: z.string(), yeni: z.string(), tur: z.enum(['degisen', 'eklenen', 'kalkan']).describe('Hangi satırlar'), sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional(), anahtar: z.array(z.string()).optional(), tolerans: z.number().min(0).optional().describe(TOL), bastaki_sifir_yok: z.boolean().optional().describe('Anahtarda baştaki sıfırları yok say ("00123" = 123); varsayılan kapalı, "001" ile "1" ayrı kayıt olabilir'), dil: LANG }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async args => {
   const lang = args.dil || 'tr', t = makeT(lang), { res } = await run(args), { A, B, map, diff: d } = res, P = map.pairs, kc = res.key.cols;
@@ -85,12 +88,17 @@ server.registerTool('farklari_listele', {
   const show = (v, dg) => (v == null ? t('br.blank') : typeof v === 'number' ? fmt(lang, v, false, dg) : String(v).replace(/\s+/g, ' '));
   const lines = [];
   const id = m => (kc.length ? kc.map(k => show(A.rows[m.a][P[k].a])).join(' / ') : `${t('tbl.row')} ${A.rowNo[m.a]} → ${B.rowNo[m.b]}`);
+  // Ekranla aynı biçim (cellChange): yüzde sütununda "%12 → %15 (+3 puan)" (K58), tarihte gün farkı
   if (args.tur === 'degisen') d.changed.slice(0, 200).forEach(m => lines.push(`- ${id(m)}: ${m.cells.map(c => {
-    const ca = A.columns[P[c].a], cb = B.columns[P[c].b], ov = A.rows[m.a][P[c].a], nv = B.rows[m.b][P[c].b];
-    const on = ca.type === 'number' ? parseNumber(ov, ca.style) : null, nn = ca.type === 'number' ? parseNumber(nv, cb.style) : null, num = on != null && nn != null, dg = num ? digitsFor(lang, on, nn) : 2;
-    return `${ca.name} ${show(ov, dg)} → ${show(nv, dg)}${num ? ` (${fmt(lang, nn - on, true, dg)})` : ''}`;
+    const ch = cellChange(t, lang, res, c, A.rows[m.a][P[c].a], B.rows[m.b][P[c].b]);
+    return `${pairName(res, c)} ${ch.ot} → ${ch.nt}${ch.delta ? ` (${ch.delta})` : ''}`;
   }).join('; ')}`));
-  else { const T = args.tur === 'eklenen' ? B : A, list = args.tur === 'eklenen' ? d.added : d.removed; lines.push(T.columns.map(c => c.name).join(' | ')); list.slice(0, 200).forEach(i => lines.push(T.rows[i].map(show).join(' | '))); }
+  else {
+    const T = args.tur === 'eklenen' ? B : A, list = args.tur === 'eklenen' ? d.added : d.removed, side = args.tur === 'eklenen' ? 'b' : 'a';
+    const ks = T.columns.map((c, ci) => P.findIndex(p => p[side] === ci)), keyIdx = new Set(kc.map(k => P[k][side]));
+    lines.push(T.columns.map((c, ci) => (ks[ci] < 0 ? c.name : pairName(res, ks[ci]))).join(' | '));
+    list.slice(0, 200).forEach(i => lines.push(T.rows[i].map((v, ci) => (v == null ? t('br.blank') : keyIdx.has(ci) ? show(v) : cellText(lang, v, T.columns[ci], ks[ci] >= 0 ? pctCol(res, ks[ci]) : !!T.columns[ci].percent).replace(/\s+/g, ' '))).join(' | ')));
+  }
   const total = args.tur === 'degisen' ? d.changed.length : args.tur === 'eklenen' ? d.added.length : d.removed.length;
   if (total > 200) lines.push(`… +${total - 200}`);
   return text(total ? lines.join('\n') : makeT(lang)('tbl.empty'));
@@ -99,13 +107,13 @@ server.registerTool('farklari_listele', {
 server.registerTool('farklari_kaydet', {
   title: 'Farkları Excel olarak kaydet',
   description: 'Farkları yeni bir .xlsx dosyasına yazar (Özet, Değişenler, Eklenenler, Kalkanlar; değişen hücreler renkli). Var olan dosyanın üzerine yazmaz; yalnız izinli klasöre yazar.',
-  inputSchema: z.object({ eski: z.string(), yeni: z.string(), hedef: z.string().describe('Yazılacak yeni .xlsx yolu'), sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional(), anahtar: z.array(z.string()).optional(), olcu: z.string().optional(), boyut: z.string().optional(), tolerans: z.number().min(0).optional(), bastaki_sifir_yok: z.boolean().optional().describe('Anahtarda baştaki sıfırları yok say ("00123" = 123); varsayılan kapalı, "001" ile "1" ayrı kayıt olabilir'), dil: LANG }),
+  inputSchema: z.object({ eski: z.string(), yeni: z.string(), hedef: z.string().describe('Yazılacak yeni .xlsx yolu'), sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional(), anahtar: z.array(z.string()).optional(), olcu: z.string().optional(), boyut: z.string().optional(), tolerans: z.number().min(0).optional().describe(TOL), bastaki_sifir_yok: z.boolean().optional().describe('Anahtarda baştaki sıfırları yok say ("00123" = 123); varsayılan kapalı, "001" ile "1" ayrı kayıt olabilir'), dil: LANG }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 }, async args => {
   if (!/\.xlsx$/i.test(args.hedef)) return text('Yalnız .xlsx dosyasına yazılır / only .xlsx files.');
   const lang = args.dil || 'tr', t = makeT(lang), target = await checkTarget(args.hedef), { res, fa, fb, sa, sb } = await run(args);
   if (res.blocked) return text(summaryText(t, lang, res));
-  const bytes = await buildXlsx(JSZip, diffSheets(t, lang, res, { fileA: fa.name, fileB: fb.name, sheetA: fa.kind === 'xlsx' ? sa.name : '', sheetB: fb.kind === 'xlsx' ? sb.name : '', date: new Date().toISOString().slice(0, 10) }));
+  const bytes = await buildXlsx(JSZip, diffSheets(t, lang, res, { fileA: fa.name, fileB: fb.name, sheetA: fa.kind === 'xlsx' ? sa.name : '', sheetB: fb.kind === 'xlsx' ? sb.name : '', date: new Date().toISOString().slice(0, 10) }), { pts: t('ex.pts') });
   await fs.writeFile(target, bytes);
   return text(`Kaydedildi / saved: ${target}\n\n${summaryText(t, lang, res)}`);
 });

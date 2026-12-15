@@ -108,6 +108,10 @@ dosya (xlsx/csv) ─► read.js ─► ham satırlar ──┐
 
 <details><summary>3. CSV'de "1.234" sayısı Türkçe mi İngilizce mi okunur?</summary>Sütunun tüm değerlerine bakılır: TR kalıbıyla mı EN kalıbıyla mı daha çok değer okunuyorsa o seçilir; eşitlikte TR.</details>
 
+<details><summary>4. Yüzde sütununda tolerans 0,5 neden 0,5 puan, 0,5 (yani 50 puan) değil?</summary>Değerler oran olarak (0,15) saklanır ama ekranda %15 görünür; kullanıcı toleransı gördüğü birimde yazar. Oran olarak uygulansa 0,5 bütün yüzde değişikliklerini yutardı. `colTol` yüzde sütununda toleransı 100'e böler.</details>
+
+<details><summary>5. Köprüde artış ve azalış neden ayrı çubuk değil?</summary>Kullanıcı kararı (K61 → B): grafik sade kalsın, telefonda daha çok kaymasın. Net tutar çubukta, brüt hareket çubuğun altında ve özet cümlesinde; bir depoda +50.000, ötekinde −50.000 olduğunda çubuk 0 gösterse de iki rakam görünür.</details>
+
 ## 10. Elle yapılacak alıştırma
 
 1. `web/js/core.js` içinde `toTable` fonksiyonundaki toplam satırı kalıbına (`totalRe`) "Ara Toplam" ekle.
@@ -117,6 +121,8 @@ dosya (xlsx/csv) ─► read.js ─► ham satırlar ──┐
 **5 dakikalık demo:** Örnekle aç → özet cümlesini oku → şelalede yeni satırların payını göster → ayarda "Tutar → Tutar (TL)" eşleşmesini göster → boyut olarak Depo seç → farklar Excel'ini indirip sarı hücreleri göster → ayarı kaydet, "gelecek ay iki dosya bırakmak yeter" de.
 
 ## 11. Değişiklik günlüğü
+
+- **14 Aralık 2026 · kullanıcı kararları (2. tur):** K58 "15%" = 0,15 (Excel %15 biçimiyle eşit), yüzde sütununda fark "+3 puan" ve tolerans puan olarak; K61 köprüde artış/azalış ayrı yazılır, özet iki parça, Excel Özet iki satır. Ders: aynı değeri iki kaynak (CSV metni, Excel biçimi) farklı ölçekte veriyordu; okuyucu biçim bilgisini (`sheet.pct`) çekirdeğe taşır, gösterim tek fonksiyondan (`cellChange`) ekran ve MCP'ye gider. Koruma: `tests/tarama-bulgulari.test.mjs` (K58, K61), `tests/mcp.test.mjs`, `tests/arayuz_test.py` (390 px dahil).
 
 - **14 Aralık 2026 · çok gözlü inceleme:** İki bağımsız inceleyicinin 72 kümesinden ciddi olanlar düzeltildi (ortak sütun yokken durma, okunamayan/boş dosya, ara toplam, tek tolerans kuralı, ayar doğrulama, anahtarsız eşleme, bağlam sütunları, köprü ekseni). Ders: aynı sayı (değişen satır) dört yerde (çip, cümle, köprü, Excel) ayrı hesaplanıyordu; artık köprü ve liste `numSame` ile aynı kuralı kullanır. Koruma: `tests/tarama-bulgulari.test.mjs`, `tests/i18n.test.mjs`, `tests/arayuz_test.py` (CI).
 

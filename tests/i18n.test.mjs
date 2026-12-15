@@ -24,7 +24,7 @@ test('i18n: yer tutucular iki dilde aynı', () => {
 });
 
 test('i18n: İngilizce metinde Türkçe harf yok', () => {
-  const allow = /T[üu]rk[çc]e(ye)?|Türkçeye geç/;   // dil düğmesi Türkçe yazılır
+  const allow = /T[üu]rk[çc]e(ye)?|Türkçeye geç|Kıyas/g;   // dil düğmesi Türkçe yazılır; ürün adı her dilde "Kıyas" (K33, portföyde "Duruş" gibi)
   Object.entries(DICT.en).forEach(([k, v]) => { if (k.startsWith('lang.')) return; assert.doesNotMatch(v.replace(allow, ''), /[çğıöşüÇĞİÖŞÜ]/, `${k}: ${v}`); });
 });
 
@@ -32,4 +32,11 @@ test('i18n: kullanıcı kararları (14 Ara) metinleri iki dilde (K14 ayar ve dü
   ['set.zeros', 'set.zerosHint', 'n.zerosBtn', 'n.zerosOn', 'ex.k.zeros', 'set.unlike', 'tbl.old', 'tbl.new', 'sample.tag'].forEach(k => {
     assert.ok(DICT.tr[k] && DICT.en[k], k); assert.notEqual(DICT.en[k], DICT.tr[k], `${k} çevrilmemiş`);
   });
+});
+
+test('i18n: kullanıcı kararları (14 Ara, 2. tur) metinleri iki dilde (K58 puan, K61 artış/azalış)', () => {
+  ['sum.up', 'sum.down', 'sum.downAlso', 'unit.pts', 'ex.pts', 'ex.k.up', 'ex.k.down', 'br.ariaSplit', 'set.tolHint'].forEach(k => {
+    assert.ok(DICT.tr[k] && DICT.en[k], k); assert.notEqual(DICT.en[k], DICT.tr[k], `${k} çevrilmemiş`);
+  });
+  assert.ok(!('sum.changed' in DICT.tr), 'eski tek parça "değişti" metni kalktı');
 });

@@ -28,9 +28,11 @@ Aynı raporun iki sürümünü (Excel ya da CSV) satırları **anahtara göre** 
 - **Satır sırası önemli değil.** Hücre hücre değil, anahtara göre eşleşir; araya bir satır girince altındaki her şey "değişti" görünmez.
 - **Anahtarı kendisi önerir:** iki dosyada da satırı benzersiz kılan en kısa sütun kombinasyonu (en çok 3). Tutar gibi değer sütunları anahtara girmez. Yinelenen anahtar varsa açıkça söyler.
 - **Yeniden adlandırılmış sütunu bulur** ("Tutar" → "Tutar (TL)") ad ve değer benzerliğiyle.
-- **Toplam köprüsü:** eski toplam + yeni satırlar ± değişen satırlar − kalkan satırlar = yeni toplam. Her zaman kapanır; istersen bir sütuna (depo, kategori) göre dağıtır.
+- **Toplam köprüsü:** eski toplam + yeni satırlar ± değişen satırlar − kalkan satırlar = yeni toplam. Her zaman kapanır; istersen bir sütuna (depo, kategori) göre dağıtır. "Değişen satırlar" çubuğu net tutarı gösterir; altında ve özet cümlesinde artış ve azalış ayrı yazılır ("8 satırda Tutar arttı +120.900 · 4 satırda azaldı −25.990"), birbirini götüren büyük hareketler gizli kalmaz. Excel Özet'te iki satırdır.
 - **Gerçek rapor dosyalarını okur:** üstteki rapor başlığını ve boş satırları atlar, "Genel Toplam" satırını ayırır, Türkçe sayı (1.234,56) ve tarih biçimlerini, Excel tarihlerini anlar.
 - **Farklar Excel'i:** Özet, Değişenler (eski/yeni/fark, değişen hücre sarı), Eklenenler, Kalkanlar. Metinler metin hücresi olarak yazılır; `=` ile başlayan bir değer formül olarak çalışmaz.
+- **Yüzde sütunları:** "15%" ve "%15" metni 0,15 okunur; Excel'de %15 biçimli hücre (değeri 0,15) ile aynı sayılır, CSV ile Excel karışık olsa da yanlış "değişti" çıkmaz. Hücrelerin yarıdan çoğu yüzde metni ya da Excel yüzde biçimiyse sütun yüzde sütunudur: değerler %12 → %15, fark **puan** olarak ("+3 puan") yazılır; ekranda, farklar Excel'inde (puan biçimli sayı) ve MCP'de aynı. Yüzde sütunu köprünün varsayılan ölçüsü olmaz.
+- **Tolerans** ekranda görünen birimdedir: tutar sütununda 0,5 → 0,5 TL; **yüzde sütununda puan** olarak uygulanır (0,5 → %12,3 ile %12,7 arası fark yok sayılır, %12 → %13 sayılır). Oran olarak (0,5 = 50 puan) okunmaz.
 - **Baştaki sıfır:** "00123" ile 123 varsayılan olarak farklı anahtardır ("001" ile "1" iki ayrı sicil olabilir). Yalnız baştaki sıfırla ayrılan anahtarlar uyarılır; uyarıdaki "Bu ayarı aç" düğmesi ya da ayardaki "Anahtarda baştaki sıfırları yok say" kutusu bunları eşler.
 - **Tekrar:** karşılaştırma ayarı (anahtar, sütun eşleştirmesi, tolerans, büyük/küçük harf, baştaki sıfır) `.json` olarak kaydedilir; gelecek ay aynı ayarla iki dosya bırakılır. Elle eşlenen iki sayısal sütunun toplamları 10 kattan fazla ayrılıyorsa ("Tutar" ↔ "Adet") uyarılır.
 - Aynı çekirdek bir MCP sunucusu olarak da çalışır: Claude'a "Şubat ve Mart maliyet raporlarını karşılaştır, toplam neden arttı?" diye sorabilirsin ([MCP.md](docs/MCP.md)).
@@ -98,14 +100,15 @@ Kullanıyorsanız iki dakikalık [kullanım notu](https://github.com/ysfdurak/ki
 
 ## English
 
-Kiyas compares two versions of the same report (Excel or CSV) by matching rows **on a key**, and answers "why doesn't the total match?" in one sentence: how much of the change comes from new rows, removed rows and changed values.
+Kıyas compares two versions of the same report (Excel or CSV) by matching rows **on a key**, and answers "why doesn't the total match?" in one sentence: how much of the change comes from new rows, removed rows and changed values.
 
 **Live:** https://kiyas.ysfdurak.com/?lang=en
 
 - Your files never leave your computer; the comparison runs in the browser.
 - Row order does not matter: rows are matched on a key, not by position.
 - Suggests the key itself (the shortest column combination that is unique in both files), finds renamed columns, and flags duplicate keys.
-- **Total bridge:** old total + new rows ± changed rows − removed rows = new total; it always closes, and can be broken down by a column such as warehouse or category.
+- **Total bridge:** old total + new rows ± changed rows − removed rows = new total; it always closes, and can be broken down by a column such as warehouse or category. The "Changed rows" bar shows the net amount; increases and decreases are written below it and in the summary ("Amount rose in 8 rows +120,900 · fell in 4 rows −25,990"), and as two rows in the Summary sheet.
+- Percentages: "15%" and "%15" are read as 0.15, equal to an Excel cell formatted as 15%. In a percentage column the change is shown in points ("+3 pts") on screen, in the workbook and in MCP; the tolerance is applied in points too (0.5 = 0.5 pts).
 - Reads real report files: skips title rows above the header, sets aside "Total" rows, understands Turkish and English number formats and Excel dates.
 - **Differences workbook** (Summary, Changed, Added, Removed); text is written as text cells, so a value starting with `=` never runs as a formula.
 - Leading zeros: "00123" and 123 are different keys by default ("001" and "1" can be two records); such pairs are flagged, and "Ignore leading zeros in the key" (one click from the warning) matches them.

@@ -78,6 +78,10 @@ export function isDateFormat(code) {
   const s = String(code).replace(/"[^"]*"/g, '').replace(/\[[^\]]*\]/g, '').replace(/\\./g, '');
   return /[dmyh]/i.test(s) && !/^[#0.,%\s]*$/.test(s);
 }
+/** Biçim kodu yüzde mi ("0%", "0.00%", "#,##0.0%")? Tırnaklı metindeki ve \ ile kaçışlanmış % sayılmaz (K58). */
+export function isPctFormat(code) {
+  return /%/.test(String(code).replace(/"[^"]*"/g, '').replace(/\[[^\]]*\]/g, '').replace(/\\./g, ''));
+}
 /** Excel seri tarihi → "YYYY-AA-GG" (saat varsa "YYYY-AA-GG SS:DD"). 1900 sistemi (artık yıl hatası dahil) ve 1904 sistemi. */
 export function serialToDate(v, date1904) {
   if (!Number.isFinite(v)) return null;
@@ -101,12 +105,16 @@ export async function readXlsxEntries(has, read) {
   const date1904 = /<workbookPr\b[^>]*\bdate1904="(1|true)"/.test(wb);
   const shared = [];
   if (has('xl/sharedStrings.xml')) { const ss = await read('xl/sharedStrings.xml'); (ss.match(/<si>[\s\S]*?<\/si>|<si\/>/g) || []).forEach(si => shared.push(textOf(si))); }
-  const dateStyle = [];
+  const dateStyle = [], pctStyle = [];
   if (has('xl/styles.xml')) {
     const st = await read('xl/styles.xml'), custom = new Map();
     (st.match(/<numFmt\b[^>]*>/g) || []).forEach(f => custom.set(+attr(f, 'numFmtId'), attr(f, 'formatCode') || ''));
     const xfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(st);
-    (xfs ? xfs[1].match(/<xf\b[^>]*>/g) || [] : []).forEach(x => { const id = +(attr(x, 'numFmtId') || 0); dateStyle.push(BUILTIN_DATE.has(id) || (custom.has(id) && isDateFormat(custom.get(id)))); });
+    (xfs ? xfs[1].match(/<xf\b[^>]*>/g) || [] : []).forEach(x => {
+      const id = +(attr(x, 'numFmtId') || 0);
+      dateStyle.push(BUILTIN_DATE.has(id) || (custom.has(id) && isDateFormat(custom.get(id))));
+      pctStyle.push(id === 9 || id === 10 || (custom.has(id) && isPctFormat(custom.get(id))));   // 9: 0%, 10: 0.00%
+    });
   }
   const sheets = [];
   for (const s of wb.match(/<sheet\b[^>]*>/g) || []) {
@@ -115,14 +123,15 @@ export async function readXlsxEntries(has, read) {
     target = target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, '');
     if (!has(target)) continue;
     const xml = await read(target), info = {};
-    const rows = sheetRows(xml, shared, dateStyle, date1904, info);
-    sheets.push({ name, hidden: state === 'hidden' || state === 'veryHidden', rows, noValue: info.noValue });
+    const rows = sheetRows(xml, shared, dateStyle, date1904, info, pctStyle);
+    // pct: ham sütun indisine göre yüzde biçimli sayı hücresi sayısı; değer 0,15 olarak kalır, biçim yalnız gösterimi belirler
+    sheets.push({ name, hidden: state === 'hidden' || state === 'veryHidden', rows, noValue: info.noValue, pct: info.pct });
   }
   return { sheets, date1904 };
 }
 
-function sheetRows(xml, shared, dateStyle, date1904, info = {}) {
-  const rows = []; let cells = 0; info.noValue = 0;
+function sheetRows(xml, shared, dateStyle, date1904, info = {}, pctStyle = []) {
+  const rows = []; let cells = 0; info.noValue = 0; info.pct = [];
   const rowRe = /<row\b([^>]*)>([\s\S]*?)<\/row>|<row\b[^>]*\/>/g; let rm, nextRow = 0;
   while ((rm = rowRe.exec(xml))) {
     const ra = rm[1] || '', r = /\sr="(\d+)"/.exec(ra), ri = r ? +r[1] - 1 : nextRow; nextRow = ri + 1;
@@ -141,7 +150,7 @@ function sheetRows(xml, shared, dateStyle, date1904, info = {}) {
       else if (t === 'str') v = vm ? unesc(vm[1]) : null;
       else if (t === 'b') v = vm ? (vm[1] === '1' ? 'TRUE' : 'FALSE') : null;
       else if (t === 'e') v = null;
-      else if (vm && vm[1].trim() !== '') { const num = Number(vm[1]); v = dateStyle[s] ? serialToDate(num, date1904) : num; }
+      else if (vm && vm[1].trim() !== '') { const num = Number(vm[1]); v = dateStyle[s] ? serialToDate(num, date1904) : num; if (pctStyle[s] && typeof v === 'number') info.pct[ci] = (info.pct[ci] || 0) + 1; }
       if (v === '') v = null;
       if (v != null) { out[ci] = v; if (++cells > LIMITS.cells) throw Object.assign(new Error('tooManyCells'), { code: 'tooManyCells' }); }
     }
