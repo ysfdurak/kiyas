@@ -54,7 +54,7 @@ const D = {
     'n.waitB': 'Yeni sürümü seç|{name} okundu ({n} dolu satır). Karşılaştırma için yeni sürümü de seç.', 'n.waitA': 'Eski sürümü seç|{name} okundu ({n} dolu satır). Karşılaştırma için eski sürümü de seç.', 'n.header': 'Başlık satırı|Eski sürümde {a}. satır, yeni sürümde {b}. satır başlık olarak alındı.',
     'n.dupKeys': 'Yinelenen anahtar|Aynı anahtarlı satırlar dosyadaki sırayla eşlendi (1. ile 1., 2. ile 2.): {list}. Değişenler tablosunda bu satırların kaynak satır numarası yazar. Sıra değiştiyse sonuç yanlış olur; ayardan ikinci bir anahtar sütunu ekle.', 'n.dupItem': '{k} (eski {a}, yeni {b} satır)',
     'foot.privacy': 'Gizlilik: dosyaların ve sonuçlar hiçbir yere gönderilmez; çerez, analitik ve dış yazı tipi yok. Tarayıcında yalnızca dil seçimin saklanır.',
-    'foot.text': 'Kıyas · Yusuf Durak · PolyForm Shield 1.0.0 lisansı ile ücretsiz'
+    'foot.text': 'Kıyas · Yusuf Durak · Apache-2.0 lisanslı açık kaynak'
   },
   en: {
     'doc.title': 'Kıyas · Compare two versions of the same report', 'doc.desc': 'Compare two Excel or CSV files by matching rows on a key, and see which rows the change in the total comes from. Free, no install; your files never leave your browser.',
@@ -109,7 +109,7 @@ const D = {
     'n.waitB': 'Choose the new version|{name} was read ({n} filled rows). Choose the new version as well to compare.', 'n.waitA': 'Choose the old version|{name} was read ({n} filled rows). Choose the old version as well to compare.', 'n.header': 'Header row|Row {a} of the old version and row {b} of the new version were used as headers.',
     'n.dupKeys': 'Duplicate keys|Rows with the same key were matched in file order (1st with 1st, 2nd with 2nd): {list}. The Changed table shows the source row numbers of these rows. If the order changed, the result is wrong; add a second key column in the settings.', 'n.dupItem': '{k} (old {a}, new {b} rows)',
     'foot.privacy': 'Privacy: your files and results are never sent anywhere; no cookies, analytics or external fonts. Only your language choice is stored in your browser.',
-    'foot.text': 'Kıyas · Yusuf Durak · free under the PolyForm Shield 1.0.0 licence'
+    'foot.text': 'Kıyas · Yusuf Durak · open source under the Apache-2.0 licence'
   }
 };
 export function makeT(lang) {
