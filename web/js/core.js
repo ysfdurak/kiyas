@@ -175,7 +175,13 @@ function profile(vals, pctCells = 0) {
 /** Karşılaştırma için tek biçim: sayı → number, tarih → ISO, metin → kırpılmış dize. */
 export function normValue(v, type, style, o = {}) {
   if (v == null) return null;
-  if (type === 'number') { const x = parseNumber(v, style); return x == null ? (o.ci ? norm(v) : String(v).trim()) : x; }
+  if (type === 'number') {
+    const x = parseNumber(v, style);
+    // Tur 2: 15 haneden uzun tam sayı (sipariş no, kart no, uzun barkod) sayıya çevrilince son haneleri kaybolur;
+    // 9123456789012345671 ile …672 "aynı" görünüyordu. Böyle değer haneleriyle karşılaştırılır.
+    if (x != null && typeof v === 'string') { const m = /^\s*([-+]?)0*(\d{16,})\s*$/.exec(v); if (m) return '#' + (m[1] === '-' ? '-' : '') + m[2]; }
+    return x == null ? (o.ci ? norm(v) : String(v).trim()) : x;
+  }
   if (type === 'date') return typeof v === 'string' ? (parseDate(v) || v.trim()) : v;
   let s = String(v); if (o.trim !== false) s = s.trim().replace(/\s+/g, ' ');
   if (o.ci) s = s.toLocaleLowerCase('tr');
