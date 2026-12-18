@@ -51,7 +51,7 @@ const D = {
     'n.sheets': 'Farklı sayfalar|Eski sürümde "{a}", yeni sürümde "{b}" sayfası karşılaştırılıyor. Doğru sayfaları seçtiğinden emin ol.',
     'n.zeroKeys': 'Baştaki sıfır|{n} eklenen satırın anahtarı, kalkan bir satırınkinden yalnız baştaki sıfırlarla ayrılıyor ({ex}). Aynı kalemse dosyalardan birinde kod biçimi değişmiş olabilir.', 'n.zerosBtn': 'Bu ayarı aç: baştaki sıfırları yok say', 'n.zerosOn': 'Baştaki sıfır yok sayıldı|Anahtarda yalnız rakamdan oluşan değerlerin baştaki sıfırları atıldı ("00123" ile 123 aynı satır). "001" ile "1" iki ayrı kayıtsa ayarı "Karşılaştırma ayarları"ndan kapat.',
     'n.noValue': 'Formülün değeri yok|{name}: {n} formül hücresinin hesaplanmış değeri dosyada yok; bu hücreler boş sayıldı. Dosyayı Excel\'de açıp kaydedersen değerler yazılır.',
-    'n.waitB': 'Yeni sürümü seç|{name} okundu ({n} dolu satır). Karşılaştırma için yeni sürümü de seç.', 'n.waitA': 'Eski sürümü seç|{name} okundu ({n} dolu satır). Karşılaştırma için eski sürümü de seç.', 'n.header': 'Başlık satırı|Eski sürümde {a}. satır, yeni sürümde {b}. satır başlık olarak alındı.',
+    'n.waitB': 'Yeni sürümü seç|{name} okundu ({n} dolu satır). Karşılaştırma için yeni sürümü de seç.', 'n.waitA': 'Eski sürümü seç|{name} okundu ({n} dolu satır). Karşılaştırma için eski sürümü de seç.', 'n.numStyle': 'Sayı yazımı iki anlamlı|{file}, "{col}" sütunu {style} okundu: "{ex}" = {as}. Dosya öbür yazımla yazıldıysa sayılar ve farklar yanlıştır; dosyayı Excel\'den kaydederken ondalık ayırıcıyı kontrol et.', 'style.tr': 'Türkçe yazımla (1.250,50)', 'style.en': 'İngilizce yazımla (1,250.50)', 'n.header': 'Başlık satırı|Eski sürümde {a}. satır, yeni sürümde {b}. satır başlık olarak alındı.',
     'n.dupKeys': 'Yinelenen anahtar|Aynı anahtarlı satırlar dosyadaki sırayla eşlendi (1. ile 1., 2. ile 2.): {list}. Değişenler tablosunda bu satırların kaynak satır numarası yazar. Sıra değiştiyse sonuç yanlış olur; ayardan ikinci bir anahtar sütunu ekle.', 'n.dupItem': '{k} (eski {a}, yeni {b} satır)',
     'foot.privacy': 'Gizlilik: dosyaların ve sonuçlar hiçbir yere gönderilmez; çerez, analitik ve dış yazı tipi yok. Tarayıcında yalnızca dil seçimin saklanır.',
     'foot.text': 'Kıyas · Yusuf Durak · Apache-2.0 lisanslı açık kaynak'
@@ -106,7 +106,7 @@ const D = {
     'n.zeroKeys': 'Leading zeros|{n} added rows have a key that differs from a removed row\'s key only by leading zeros ({ex}). If it is the same item, the code format changed in one of the files.',
     'n.zeroKeys.one': 'Leading zeros|1 added row has a key that differs from a removed row\'s key only by leading zeros ({ex}). If it is the same item, the code format changed in one of the files.', 'n.zerosBtn': 'Turn on: ignore leading zeros', 'n.zerosOn': 'Leading zeros ignored|Leading zeros were dropped from all-digit key values ("00123" and 123 are the same row). If "001" and "1" are two different records, turn this off in "Comparison settings".',
     'n.noValue': 'Formula without a value|{name}: {n} formula cells have no calculated value in the file; they were read as blank. Open and save the file in Excel to store the values.',
-    'n.waitB': 'Choose the new version|{name} was read ({n} filled rows). Choose the new version as well to compare.', 'n.waitA': 'Choose the old version|{name} was read ({n} filled rows). Choose the old version as well to compare.', 'n.header': 'Header row|Row {a} of the old version and row {b} of the new version were used as headers.',
+    'n.waitB': 'Choose the new version|{name} was read ({n} filled rows). Choose the new version as well to compare.', 'n.waitA': 'Choose the old version|{name} was read ({n} filled rows). Choose the old version as well to compare.', 'n.numStyle': 'Ambiguous number format|{file}, column "{col}" was read {style}: "{ex}" = {as}. If the file uses the other format, the numbers and differences are wrong; check the decimal separator when you save the file from Excel.', 'style.tr': 'in Turkish format (1.250,50)', 'style.en': 'in English format (1,250.50)', 'n.header': 'Header row|Row {a} of the old version and row {b} of the new version were used as headers.',
     'n.dupKeys': 'Duplicate keys|Rows with the same key were matched in file order (1st with 1st, 2nd with 2nd): {list}. The Changed table shows the source row numbers of these rows. If the order changed, the result is wrong; add a second key column in the settings.', 'n.dupItem': '{k} (old {a}, new {b} rows)',
     'foot.privacy': 'Privacy: your files and results are never sent anywhere; no cookies, analytics or external fonts. Only your language choice is stored in your browser.',
     'foot.text': 'Kıyas · Yusuf Durak · open source under the Apache-2.0 licence'
@@ -115,7 +115,8 @@ const D = {
 export function makeT(lang) {
   const d = D[lang] || D.tr;
   // Tekil biçim: p.n === 1 ise varsa "<anahtar>.one" kullanılır (Türkçede gerekmez, İngilizcede "1 row").
-  return (k, p) => { let s = (p && String(p.n) === '1' && d[k + '.one']) || d[k] || D.tr[k] || k; return p ? s.replace(/\{(\w+)\}/g, (m, x) => (p[x] == null ? m : String(p[x]))) : s; };
+  const f = (k, p) => { let s = (p && String(p.n) === '1' && d[k + '.one']) || d[k] || D.tr[k] || k; return p ? s.replace(/\{(\w+)\}/g, (m, x) => (p[x] == null ? m : String(p[x]))) : s; };
+  f.lang = D[lang] ? lang : 'tr'; return f;
 }
 export const DICT = D;
 
@@ -252,6 +253,11 @@ export function resultNotes(t, res) {
     const ds = d.dups || [], list = ds.slice(0, 5).map(x => t('n.dupItem', { k: x.label || '—', a: x.a, b: x.b })).join(', ') + (ds.length > 5 ? `, … (${ds.length})` : '');
     out.push({ code: 'dupKeys', level: 'err', args: { list } });
   }
+  // İki anlamlı sayı yazımı: hangi sütunun hangi yazımla okunduğu söylenir (defter: iki anlamlı girdi gösterilir)
+  res.map.pairs.forEach(p => [[A, p.a, 'a'], [B, p.b, 'b']].forEach(([T, i, f]) => {
+    const c = T.columns[i]; if (!c || !c.ambiguous) return;
+    out.push({ code: 'numStyle', args: { col: c.name, file: t('side.' + f), ex: c.ambiguous.ex, as: fmt(t.lang || 'tr', c.ambiguous.as, false, 3), style: t('style.' + c.style) } });
+  }));
   if (res.opts && res.opts.zeros) out.push({ code: 'zerosOn', level: 'info' });
   if (res.zeroKeys && res.zeroKeys.length) out.push({ code: 'zeroKeys', action: 'zerosOn', args: { n: res.zeroKeys.length, ex: res.zeroKeys.slice(0, 3).map(([a, b]) => `${a} ↔ ${b}`).join(', ') } });
   return out;
