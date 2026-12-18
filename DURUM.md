@@ -6,7 +6,7 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 | Alan | Değer |
 |---|---|
 | **Sürüm** | 0.1.2 |
-| **Son doğrulama** | 2026-12-14 · kullanıcı kararları 2. tur: K58 ("15%" = 0,15, yüzde sütununda fark puan, tolerans puan), K61 (köprüde artış/azalış ayrı yazılır); `npm test` 62 test, `tests/arayuz_test.py` gerçek Chromium (390 px telefon dahil) · önceki: 2026-12-14 kalan maddeler (K24, K30, K32, K42, K43, K51, K60, K72) |
+| **Son doğrulama** | 2026-12-18 · Ön test: iki dosyanın sayı yazımı farklıyken (1,250.50 ↔ 1.250,50) değişmeyen satır "değişti" sayılmıyor; iki anlamlı yazım ("1,250") nasıl okunduğu notla söyleniyor (ekran, Excel, MCP); 200.000 satırlık dosya artık çökmüyor (bağımsız hesapla 200 değişen, 40 kalkan, 1 eklenen, fark −200.115,62 birebir); `npm test` 65 test, `arayuz_test.py` temiz · önceki: 2026-12-14 · kullanıcı kararları 2. tur: K58 ("15%" = 0,15, yüzde sütununda fark puan, tolerans puan), K61 (köprüde artış/azalış ayrı yazılır); `npm test` 65 test, `tests/arayuz_test.py` gerçek Chromium (390 px telefon dahil) · önceki: 2026-12-14 kalan maddeler (K24, K30, K32, K42, K43, K51, K60, K72) |
 | **Test** | `npm test` (sınır durumlar, tarama bulguları, i18n kataloğu) · `python3 tests/arayuz_test.py` (Playwright, CI'da) |
 | **Demo** | https://kiyas.ysfdurak.com/ |
 | **Yayın** | Cloudflare Workers (statik varlık, `cf-derleme.yml`) |

@@ -157,11 +157,19 @@ function profile(vals, pctCells = 0) {
   const integer = type === 'number' && nonEmpty.every(v => Number.isInteger(parseNumber(v, style)));
   // Gösterim ondalığı (K30): sütundaki en çok ondalık (en çok 2). Toplamlar hep bu kadar ondalıkla yazılır:
   // "1.131.547,65 → 1.100.559,7" gibi aynı cümlede iki ayrı ondalık görünmez.
-  const decimals = type !== 'number' || integer ? 0 : Math.min(2, Math.max(0, ...nonEmpty.map(v => { const x = parseNumber(v, style); if (x == null) return 0; const m = /\.(\d+)/.exec(String(+x.toPrecision(15))); return m ? m[1].length : 0; })));
+  const decimals = type !== 'number' || integer ? 0 : Math.min(2, nonEmpty.reduce((mx, v) => { if (mx >= 2) return mx; const x = parseNumber(v, style); if (x == null) return mx; const m = /\.(\d+)/.exec(String(+x.toPrecision(15))); return Math.max(mx, m ? m[1].length : 0); }, 0)); // reduce: yayma (...) 200.000 satırda yığını taşırıyordu
   // Yüzde sütunu (K58): dolu hücrelerin yarıdan çoğu yüzde metni ("15%", "%15") ya da Excel'de yüzde biçimli sayı.
   // Değerler oran olarak (0,15) karşılaştırılır; ekranda, Excel'de ve MCP'de yüzde, fark "puan" olarak yazılır.
   const percent = type === 'number' && nonEmpty.length > 0 && (strs.filter(v => isPctText(v) && parseNumber(v, style) != null).length + pctCells) / nonEmpty.length > 0.5;
-  return { type, style, blank: 1 - nonEmpty.length / (vals.length || 1), unique: uniq / n, distinct: uniq, integer, decimals, percent };
+  // İki anlamlı yazım: metin değerlerin hepsi iki yazımla da okunuyor ve en az biri farklı sayı veriyor ("1,250" = 1,25 ya da 1.250).
+  // Seçilen yazım (eşitlikte Türkçe) ve bir örnek saklanır; sonuç notu nasıl okunduğunu söyler.
+  let ambiguous = null;
+  if (type === 'number' && strs.length) {
+    const both = strs.filter(v => parseNumber(v, 'tr') != null && parseNumber(v, 'en') != null);
+    const diff = both.find(v => parseNumber(v, 'tr') !== parseNumber(v, 'en'));
+    if (diff && both.length === strs.length) ambiguous = { ex: diff.trim(), as: parseNumber(diff, style) };
+  }
+  return { type, style, blank: 1 - nonEmpty.length / (vals.length || 1), unique: uniq / n, distinct: uniq, integer, decimals, percent, ambiguous };
 }
 
 /** Karşılaştırma için tek biçim: sayı → number, tarih → ISO, metin → kırpılmış dize. */
@@ -282,8 +290,9 @@ export function diffTables(A, B, map, opts = {}) {
   // Yinelenen anahtar (K51): hangi anahtar kaç kez geçiyor; eşlenen satırda kaçıncı tekrar olduğu (m.dup) yazılır
   const baseA = i => keyOf(A, A.rows[i], kA, opts), isDup = base => (IA.occ.get(base) || 0) > 1 || (IB.occ.get(base) || 0) > 1;
   const valueCols = pairs.map((p, k) => k).filter(k => !key.includes(k));
-  const same = (x, y, ca, ct) => {
-    const a = normValue(x, ca.type, ca.style, opts), b = normValue(y, ca.type, ca.style, opts);
+  // Her dosyanın değeri kendi sayı yazımıyla okunur (biri 1,250.50, öbürü 1.250,50 olabilir); tür A'dan gelir (köprüyle aynı kural)
+  const same = (x, y, ca, ct, cb) => {
+    const a = normValue(x, ca.type, ca.style, opts), b = normValue(y, ca.type, cb.style, opts);
     if (a == null && b == null) return true; if (a == null || b == null) return false;
     if (typeof a === 'number' && typeof b === 'number') return numSame(a, b, ct);
     return a === b;
@@ -293,7 +302,7 @@ export function diffTables(A, B, map, opts = {}) {
     const ib = IB.m.get(k);
     if (ib == null) { removed.push(ia); return; }
     const ra = A.rows[ia], rb = B.rows[ib], cells = [];
-    valueCols.forEach(c => { const p = pairs[c]; if (!same(ra[p.a], rb[p.b], A.columns[p.a], colTol(A, B, p, tol))) cells.push(c); });
+    valueCols.forEach(c => { const p = pairs[c]; if (!same(ra[p.a], rb[p.b], A.columns[p.a], colTol(A, B, p, tol), B.columns[p.b])) cells.push(c); });
     const m = { a: ia, b: ib, cells }; if (key.length && isDup(baseA(ia))) m.dup = IA.nth.get(ia);
     (cells.length ? changed : unchanged).push(m);
   });
