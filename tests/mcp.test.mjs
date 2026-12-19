@@ -92,3 +92,19 @@ test('MCP: yüzde sütunu (K58) ve artış/azalış (K61) ekranla aynı biçimde
     assert.match(await z.file('xl/styles.xml').async('string'), /General&quot; puan&quot;/);
   } finally { await client.close(); }
 });
+
+test('MCP turu 4c: izinli klasördeki sarkan sembolik bağ üzerinden dışarıya yazılmaz', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'kiyas-')), disari = await mkdtemp(path.join(os.tmpdir(), 'kiyas-disari-'));
+  const fa = path.join(dir, 'a.csv'), fb = path.join(dir, 'b.csv');
+  await writeFile(fa, 'Kod;Tutar\nA;10\n'); await writeFile(fb, 'Kod;Tutar\nA;11\n');
+  const { symlink, access } = await import('node:fs/promises');
+  const kacak = path.join(disari, 'kacak.xlsx'), tuzak = path.join(dir, 'tuzak.xlsx');
+  await symlink(kacak, tuzak);
+  const client = new Client({ name: 'test', version: '1.0.0' });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '../mcp/server.mjs'), dir] }));
+  try {
+    const r = await client.callTool({ name: 'farklari_kaydet', arguments: { eski: fa, yeni: fb, hedef: tuzak } });
+    assert.ok(r.isError, 'hata olarak döner');
+    await assert.rejects(access(kacak), 'izinli klasör dışında dosya oluşmaz');
+  } finally { await client.close(); }
+});

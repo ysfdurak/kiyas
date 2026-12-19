@@ -116,7 +116,8 @@ server.registerTool('farklari_kaydet', {
   const lang = args.dil || 'tr', t = makeT(lang), target = await checkTarget(args.hedef), { res, fa, fb, sa, sb } = await run(args);
   if (res.blocked) return text(summaryText(t, lang, res));
   const bytes = await buildXlsx(JSZip, diffSheets(t, lang, res, { fileA: fa.name, fileB: fb.name, sheetA: fa.kind === 'xlsx' ? sa.name : '', sheetB: fb.kind === 'xlsx' ? sb.name : '', date: new Date().toISOString().slice(0, 10) }), { pts: t('ex.pts') });
-  await fs.writeFile(target, bytes);
+  // 'wx': hedef bu arada oluştuysa ya da izinli klasör dışını gösteren sarkan bir sembolik bağsa yazmaz (MCP turu 4c)
+  try { await fs.writeFile(target, bytes, { flag: 'wx' }); } catch (e) { if (e.code === 'EEXIST') throw new Error(`Hedef zaten var, üzerine yazılmaz / target exists: ${target}`); throw e; }
   return text(`Kaydedildi / saved: ${target}\n\n${summaryText(t, lang, res)}`);
 });
 
