@@ -7,6 +7,8 @@
 [![Tests](https://github.com/ysfdurak/kiyas/actions/workflows/test.yml/badge.svg)](https://github.com/ysfdurak/kiyas/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
+[![Kıyas MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/ysfdurak/kiyas/badges/card.svg)](https://glama.ai/mcp/servers/ysfdurak/kiyas)
+
 ![Kıyas: two monthly cost reports compared, total bridge and changed rows](docs/media/demo.webp)
 
 | Total bridge: where the change comes from | Every changed value, old → new |
