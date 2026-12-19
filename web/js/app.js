@@ -118,7 +118,8 @@ function notesHtml() {
     }
   }
   // Bazı notlar tek tıkla çözülebilir (ör. baştaki sıfır → "Bu ayarı aç"); düğme yalnız web arayüzünde
-  const act = n => (n.action === 'zerosOn' ? `<span><button class="btn" type="button" id="zerosOn">${esc(t('n.zerosBtn'))}</button></span>` : '');
+  const act = n => (n.action === 'zerosOn' ? `<span><button class="btn" type="button" id="zerosOn">${esc(t('n.zerosBtn'))}</button></span>`
+    : n.action === 'numStyle' ? `<span class="btns">${['tr', 'en'].map(st => `<button class="btn" type="button" data-numstyle="${st}" data-col="${esc(n.args.col)}">${esc(t(st === 'tr' ? 'n.numStyleTr' : 'n.numStyleEn'))}</button>`).join('')}</span>` : '');
   return list.map(n => { const x = noteText(t, n.code, n.args); return `<div class="notice${n.level ? ' ' + n.level : ''}"><b>${esc(x.title)}</b><span>${esc(x.text)}</span>${act(n)}</div>`; }).join('');
 }
 function render() {
@@ -294,7 +295,7 @@ function renderTable() {
 function currentSettings() {
   const R = state.res, auto = !['saved', 'manual'].includes(R.key.reason);
   // Anahtara dokunulmadıysa (otomatik önerildiyse) ölçü ya da tolerans değişince anahtar "elle seçildi" sayılmaz, yeniden önerilir
-  return settingsOf(R, { tol: state.settings.tol || 0, ci: !!state.settings.ci, zeros: !!state.settings.zeros, measure: R.bridge ? colName(R.A, R.map.pairs[R.bridge.measure].a) : null, dim: R.bridge && R.bridge.dim != null ? colName(R.A, R.map.pairs[R.bridge.dim].a) : null, source: 'manual', ...(auto ? { keyAuto: true } : {}) });
+  return settingsOf(R, { tol: state.settings.tol || 0, ci: !!state.settings.ci, zeros: !!state.settings.zeros, measure: R.bridge ? colName(R.A, R.map.pairs[R.bridge.measure].a) : null, dim: R.bridge && R.bridge.dim != null ? colName(R.A, R.map.pairs[R.bridge.dim].a) : null, source: 'manual', ...(state.settings.styles ? { styles: state.settings.styles } : {}), ...(auto ? { keyAuto: true } : {}) });
 }
 function onSettingsChange(fn, msg = '') { const s = currentSettings(); fn(s); state.settings = s; state.setMsg = msg; run(); }
 
@@ -317,8 +318,9 @@ async function exportXlsx() {
 
 /* ---------- Olaylar ---------- */
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#langSwitch,#zerosOn'); if (!el) return;
+  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#langSwitch,#zerosOn,[data-numstyle]'); if (!el) return;
   if (el.id === 'zerosOn') { onSettingsChange(s => { s.zeros = true; }); return; }
+  if (el.dataset.numstyle) { const st = el.dataset.numstyle, col = el.dataset.col; onSettingsChange(s => { s.styles = { ...(s.styles || {}), [col]: st }; }); return; }
   if (el.dataset.pick) { $('#input' + el.dataset.pick.toUpperCase()).click(); return; }
   if (el.dataset.tab) { state.tab = el.dataset.tab; state.limit = PAGE; renderTable(); const b = document.querySelector(`#tabs [data-tab="${state.tab}"]`); if (b && el.closest('#tabs')) b.focus(); if (el.closest('#chips')) document.querySelector('.rows').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
   if (el.id === 'showMore') { state.limit += PAGE; renderTable(); return; }
@@ -369,6 +371,8 @@ document.addEventListener('change', e => {
       const ok = s && s.version === 1 && Array.isArray(s.pairs) && Array.isArray(s.key) && s.pairs.every(p => Array.isArray(p) && p.length === 2 && p.every(v => typeof v === 'string'));
       if (!ok) { state.setMsg = t('set.bad'); $('#setMsg').textContent = state.setMsg; return; }
       const next = { version: 1, pairs: s.pairs, key: s.key.filter(k => typeof k === 'string'), tol: Math.max(0, Number(s.tol) || 0), ci: !!s.ci, zeros: s.zeros === true, measure: typeof s.measure === 'string' ? s.measure : null, dim: typeof s.dim === 'string' ? s.dim : null, source: 'file' };
+      // Sayı yazımı seçimi (19 Aralık 2026): yalnız 'tr' / 'en' değerleri alınır
+      if (s.styles && typeof s.styles === 'object' && !Array.isArray(s.styles)) { const st = Object.fromEntries(Object.entries(s.styles).filter(([k, v]) => typeof k === 'string' && (v === 'tr' || v === 'en')).slice(0, 200)); if (Object.keys(st).length) next.styles = st; }
       // Ayardaki sütunlar bu dosyalarda yoksa uygulanmaz: eskiden "Ayar uygulandı" deyip bütün eşleştirmeyi kaldırıyordu
       const miss = state.res ? missingNames(state.res.A, state.res.B, next) : [];
       if (miss.length) { state.setMsg = t('set.mismatch', { names: miss.map(n => `"${n}"`).join(', ') }); $('#setMsg').textContent = state.setMsg; return; }

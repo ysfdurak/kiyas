@@ -138,17 +138,19 @@ export function toTable(rawRows, opts = {}) {
     if (typeof first === 'string' && TOTAL_RE.test(first.trim())) totals.push({ label: first.trim().replace(/\s+/g, ' '), no });
     else { rows.push(columns.map(c => (isBlank(r[c.src]) ? null : r[c.src]))); rowNo.push(no); }
   });
-  columns.forEach((col, i) => Object.assign(col, profile(rows.map(r => r[i]), (opts.pct && opts.pct[col.src]) || 0)));
+  columns.forEach((col, i) => { col.pctCells = (opts.pct && opts.pct[col.src]) || 0; Object.assign(col, profile(rows.map(r => r[i]), col.pctCells)); });
   return { headerRow: h, headerRows: merged ? 2 : 1, columns, rows, rowNo, skippedTotals: totals.length, totals };
 }
 
-/** Sütun profili: tür (number/date/text), sayı biçimi, boşluk oranı, benzersizlik, yüzde sütunu mu. pctCells: Excel yüzde biçimli hücre sayısı. */
-function profile(vals, pctCells = 0) {
+/** Sütun profili: tür (number/date/text), sayı biçimi, boşluk oranı, benzersizlik, yüzde sütunu mu. pctCells: Excel yüzde biçimli hücre sayısı.
+ *  forced: 'tr' | 'en' verilirse yazım buna göre (öbür dosyadan ya da kullanıcıdan gelen karar). */
+function profile(vals, pctCells = 0, forced = null) {
   const nonEmpty = vals.filter(v => v != null), n = nonEmpty.length || 1;
   const strs = nonEmpty.filter(v => typeof v === 'string');
   const ok = style => nonEmpty.filter(v => parseNumber(v, style) != null).length;
-  let style = 'tr';
-  if (strs.length) { const tr = ok('tr'), en = ok('en'); style = en > tr ? 'en' : 'tr'; }
+  let style = 'tr', evidence = false;
+  if (strs.length) { const tr = ok('tr'), en = ok('en'); style = en > tr ? 'en' : 'tr'; evidence = tr !== en; }
+  if (forced) style = forced;
   const numeric = ok(style) / n, dates = strs.filter(v => parseDate(v)).length / n;
   // Baştaki sıfırlı metin ("001", "0042") kod/sicil demektir: sayıya çevrilirse "001" ile "1" aynı anahtar olur (GH-019).
   const leadingZero = strs.some(v => /^\s*0\d+\s*$/.test(v));
@@ -167,9 +169,9 @@ function profile(vals, pctCells = 0) {
   if (type === 'number' && strs.length) {
     const both = strs.filter(v => parseNumber(v, 'tr') != null && parseNumber(v, 'en') != null);
     const diff = both.find(v => parseNumber(v, 'tr') !== parseNumber(v, 'en'));
-    if (diff && both.length === strs.length) ambiguous = { ex: diff.trim(), as: parseNumber(diff, style) };
+    if (diff && both.length === strs.length) { ambiguous = { ex: diff.trim(), as: parseNumber(diff, style) }; evidence = false; }
   }
-  return { type, style, blank: 1 - nonEmpty.length / (vals.length || 1), unique: uniq / n, distinct: uniq, integer, decimals, percent, ambiguous };
+  return { type, style, evidence, blank: 1 - nonEmpty.length / (vals.length || 1), unique: uniq / n, distinct: uniq, integer, decimals, percent, ambiguous };
 }
 
 /** Karşılaştırma için tek biçim: sayı → number, tarih → ISO, metin → kırpılmış dize. */
@@ -393,10 +395,32 @@ export function zeroKeyPairs(A, B, map, d, key) {
  * blocked: 'noCommon' → iki dosyada adı ya da ayarı tutan tek sütun yok; sonuç sayılmaz, kullanıcıya söylenir.
  * meta: { pctA, pctB } dosya okuyucunun Excel yüzde biçimi bilgisi (sayfanın pct alanı); ayar değildir, ayar dosyasına yazılmaz.
  */
+/**
+ * İki anlamlı sayı yazımı (19 Aralık 2026 kararı B): eşlenen sütunlardan biri iki anlamlıysa ("1,250") öbür dosyadaki
+ * aynı sütunun tek anlamlı yazımı kullanılır; ikisi de belirsizse kullanıcının seçimi (styles: { "A'daki ad": 'tr'|'en' })
+ * uygulanır, seçim yoksa soru listesi döner. Sütun profili seçilen yazımla yeniden çıkarılır (ondalık, tam sayı, benzersizlik).
+ */
+function resolveStyles(A, B, map, styles) {
+  const ask = [], user = new Map(Object.entries(styles && typeof styles === 'object' ? styles : {}).filter(([, v]) => v === 'tr' || v === 'en').map(([k, v]) => [norm(k), v]));
+  const redo = (T, i, style, by) => { const c = T.columns[i], amb = c.ambiguous; Object.assign(c, profile(T.rows.map(r => r[i]), c.pctCells, style)); c.ambiguous = { ex: amb.ex, as: parseNumber(amb.ex, style), by }; };
+  map.pairs.forEach((p, k) => {
+    const ca = A.columns[p.a], cb = B.columns[p.b];
+    if (!(ca.ambiguous || cb.ambiguous)) return;
+    const u = user.get(norm(ca.name)) || user.get(norm(cb.name));
+    if (u) { if (ca.ambiguous) redo(A, p.a, u, 'user'); if (cb.ambiguous) redo(B, p.b, u, 'user'); return; }
+    const sure = c => c.type === 'number' && !c.ambiguous && c.evidence;
+    if (ca.ambiguous && sure(cb)) { redo(A, p.a, cb.style, 'other'); return; }
+    if (cb.ambiguous && sure(ca)) { redo(B, p.b, ca.style, 'other'); return; }
+    const ex = (ca.ambiguous || cb.ambiguous).ex;
+    ask.push({ pair: k, col: ca.name, ex, tr: parseNumber(ex, 'tr'), en: parseNumber(ex, 'en') });
+  });
+  return ask;
+}
 export function compare(rawA, rawB, settings = {}, meta = {}) {
   const A = toTable(rawA, { headerRow: settings.headerA, pct: meta.pctA }), B = toTable(rawB, { headerRow: settings.headerB, pct: meta.pctB });
   const auto = mapColumns(A, B);
   const map = settings.pairs ? applyPairs(A, B, settings.pairs, auto, settings.source) : auto;
+  const styleAsk = resolveStyles(A, B, map, settings.styles);
   const key = settings.key && !settings.keyAuto ? namesToKey(A, map, settings.key, settings.source) : guessKey(A, B, map);
   const tol = settings.tol || 0, ci = !!settings.ci, zeros = !!settings.zeros;
   const d = diffTables(A, B, map, { key: key.cols, tol, ci, zeros });
@@ -406,7 +430,7 @@ export function compare(rawA, rawB, settings = {}, meta = {}) {
   // Yalnız değer benzerliğiyle tahmin edilmiş eşleşme (ör. "Tutar" ↔ "Maaş") iki dosyayı ilişkili kılmaz.
   // Kullanıcı ayara dokunduysa (eşleştirmeyi elle onayladıysa) durdurulmaz.
   const blocked = !settings.pairs && !map.pairs.some(p => p.how !== 'similar') ? 'noCommon' : null;
-  return { A, B, map, key, diff: d, bridge: br, opts: { tol, ci, zeros }, blocked, zeroKeys: zeros ? [] : zeroKeyPairs(A, B, map, d, key.cols) };
+  return { A, B, map, key, diff: d, bridge: br, opts: { tol, ci, zeros }, blocked, styleAsk, zeroKeys: zeros ? [] : zeroKeyPairs(A, B, map, d, key.cols) };
 }
 /** Kaydedilmiş ayar: sütun adlarıyla eşleştirme ve anahtar (bir sonraki ayın dosyalarına uygulanır).
  *  auto verilirse, otomatik eşleştirmeyle aynı olan çiftler kendi nedenini ("aynı ad", "benzer") korur. */
@@ -433,5 +457,7 @@ export function missingNames(A, B, s) {
 }
 export function settingsOf(res, extra = {}) {
   const { A, B, map, key } = res;
-  return { version: 1, pairs: map.pairs.map(p => [A.columns[p.a].name, B.columns[p.b].name]), key: key.cols.map(k => A.columns[map.pairs[k].a].name), ...extra };
+  const out = { version: 1, pairs: map.pairs.map(p => [A.columns[p.a].name, B.columns[p.b].name]), key: key.cols.map(k => A.columns[map.pairs[k].a].name), ...extra };
+  if (!out.styles || !Object.keys(out.styles).length) delete out.styles;   // kullanıcının seçtiği sayı yazımı (varsa) ayarla taşınır
+  return out;
 }

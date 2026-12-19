@@ -20,16 +20,17 @@ test('Farklı sayı yazımlı iki dosya: aynı değerler değişmiş sayılmaz; 
   assert.equal(r.diff.changed.length, 1); assert.equal(r.bridge.counts.changed, 1); assert.equal(r.bridge.delta, 100);
 });
 
-test('İki anlamlı sayı yazımı ("1,250" / "2,000") nasıl okunduğu söylenir (TR ve EN)', () => {
+// 19 Aralık 2026 kararı: iki dosyada da iki anlamlıysa not değil soru (numStyleAsk); ayrıntı tests/sayi-yazimi.test.mjs
+test('İki anlamlı sayı yazımı ("1,250" / "2,000") kullanıcıya sorulur (TR ve EN)', () => {
   const r = compare([['Kod', 'Tutar'], ['1', '1,250'], ['2', '2,000'], ['3', '3,500']], [['Kod', 'Tutar'], ['1', '1.250'], ['2', '2.000'], ['3', '3.500']]);
   for (const lang of ['tr', 'en']) {
-    const t = makeT(lang), n = resultNotes(t, r).find(x => x.code === 'numStyle');
-    assert.ok(n, lang + ': numStyle notu');
+    const t = makeT(lang), n = resultNotes(t, r).find(x => x.code === 'numStyleAsk');
+    assert.ok(n, lang + ': numStyleAsk sorusu');
     const x = noteText(t, n.code, n.args);
     assert.ok(x.title && !/n\.numStyle/.test(x.title) && /Tutar/.test(x.text) && /1,250/.test(x.text), lang + ': ' + x.text);
   }
   const tek = compare(TR, [['Kod', 'Tutar'], ['1', '1.250,50'], ['2', '2.000,00'], ['3', '999,10']]);
-  assert.ok(!resultNotes(makeT('tr'), tek).some(x => x.code === 'numStyle'), 'virgüllü ondalık tek anlamlıdır, not çıkmaz');
+  assert.ok(!resultNotes(makeT('tr'), tek).some(x => x.code.startsWith('numStyle')), 'virgüllü ondalık tek anlamlıdır, not çıkmaz');
 });
 
 test('200.000 satırlık dosya çökmez; bilinen farklar bağımsız hesapla aynı', () => {
