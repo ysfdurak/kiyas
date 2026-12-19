@@ -28,9 +28,9 @@ async function checkTarget(p) {
   return abs;
 }
 const text = s => ({ content: [{ type: 'text', text: s }] });
-const TOL = 'Bu kadarlık sayısal fark yok sayılır. Yüzde sütunlarında ("15%" metni ya da Excel yüzde biçimi) puan olarak: 0.5 = 0,5 puan';
-const YAZIM = z.record(z.string(), z.enum(['tr', 'en'])).optional().describe('İki anlamlı sayı sütununun yazımı ("1,250" gibi): { "Tutar": "en" } ya da "tr". Araç sorarsa kullanıcıya sorup buraya yaz / number format for an ambiguous column');
-const LANG = z.enum(['tr', 'en']).optional().describe('Yanıt dili / answer language (tr varsayılan)');
+const TOL = 'Numeric differences up to this amount are ignored. In percentage columns ("15%" text or Excel percentage format) in points: 0.5 = 0.5 points';
+const YAZIM = z.record(z.string(), z.enum(['tr', 'en'])).optional().describe('How an ambiguous number column is written (such as "1,250"): { "Amount": "en" } or "tr". If the tool asks, ask the user and put the answer here');
+const LANG = z.enum(['tr', 'en']).optional().describe('Answer language / yanıt dili (tr by default)');
 
 async function run({ eski, yeni, sayfa_eski, sayfa_yeni, anahtar, olcu, boyut, tolerans, buyuk_kucuk_harf_yok, bastaki_sifir_yok, sayi_yazimi }) {
   const fa = await readFile(await checkPath(eski)), fb = await readFile(await checkPath(yeni));
@@ -48,15 +48,15 @@ const server = new McpServer({ name: 'kiyas', version: '0.1.0' }, {
 });
 
 server.registerTool('kiyasla', {
-  title: 'İki sürümü karşılaştır',
-  description: 'İki Excel/CSV dosyasını karşılaştırır: tek cümlelik özet (toplam farkı ve kaynakları), anahtar ve nedeni, eklenen/kalkan/değişen satır sayıları, sütun eşleştirmesi ve isteğe bağlı boyut dağılımı. Satır sırası ve yeniden adlandırılmış sütunlar sorun değildir.',
+  title: 'Compare two versions',
+  description: 'Compares two Excel/CSV files: one-sentence summary (total difference and where it comes from), the key and why it was chosen, counts of added/removed/changed rows, column matching and an optional breakdown by a dimension. Row order and renamed columns are handled.',
   inputSchema: z.object({
-    eski: z.string().describe('Eski sürümün yolu (xlsx ya da csv)'), yeni: z.string().describe('Yeni sürümün yolu'),
-    sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional().describe('Boşsa eski sürümdeki sayfayla aynı adlı sayfa'),
-    anahtar: z.array(z.string()).optional().describe('Satırları eşleştiren sütun adları (eski sürümdeki adlarla); boşsa önerilir'),
-    olcu: z.string().optional().describe('Toplamı izlenecek sayısal sütun; boşsa tutar/maliyet ya da miktar sütunu seçilir'),
-    boyut: z.string().optional().describe('Farkı dağıtmak için sütun (ör. Depo, Kategori)'),
-    tolerans: z.number().min(0).optional().describe(TOL), buyuk_kucuk_harf_yok: z.boolean().optional(), sayi_yazimi: YAZIM, bastaki_sifir_yok: z.boolean().optional().describe('Anahtarda baştaki sıfırları yok say ("00123" = 123); varsayılan kapalı, "001" ile "1" ayrı kayıt olabilir'), dil: LANG
+    eski: z.string().describe('Path of the old version (xlsx or csv)'), yeni: z.string().describe('Path of the new version'),
+    sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional().describe('When empty, the sheet with the same name as in the old version'),
+    anahtar: z.array(z.string()).optional().describe('Column names that match rows (as named in the old version); suggested when empty'),
+    olcu: z.string().optional().describe('Numeric column whose total is tracked; an amount/cost or quantity column is chosen when empty'),
+    boyut: z.string().optional().describe('Column to break the difference down by (e.g. Warehouse, Category)'),
+    tolerans: z.number().min(0).optional().describe(TOL), buyuk_kucuk_harf_yok: z.boolean().optional(), sayi_yazimi: YAZIM, bastaki_sifir_yok: z.boolean().optional().describe('Ignore leading zeros in the key ("00123" = 123); off by default, "001" and "1" can be different records'), dil: LANG
   }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async args => {
@@ -80,9 +80,9 @@ server.registerTool('kiyasla', {
 });
 
 server.registerTool('farklari_listele', {
-  title: 'Farkları listele',
-  description: 'Eklenen, kalkan ya da değişen satırları listeler (en çok 200). Değişenlerde her hücre eski → yeni ve sayısal fark.',
-  inputSchema: z.object({ eski: z.string(), yeni: z.string(), tur: z.enum(['degisen', 'eklenen', 'kalkan']).describe('Hangi satırlar'), sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional(), anahtar: z.array(z.string()).optional(), tolerans: z.number().min(0).optional().describe(TOL), sayi_yazimi: YAZIM, bastaki_sifir_yok: z.boolean().optional().describe('Anahtarda baştaki sıfırları yok say ("00123" = 123); varsayılan kapalı, "001" ile "1" ayrı kayıt olabilir'), dil: LANG }),
+  title: 'List differences',
+  description: 'Lists added, removed or changed rows (at most 200). For changed rows, each cell as old → new and the numeric difference.',
+  inputSchema: z.object({ eski: z.string(), yeni: z.string(), tur: z.enum(['degisen', 'eklenen', 'kalkan']).describe('Which rows'), sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional(), anahtar: z.array(z.string()).optional(), tolerans: z.number().min(0).optional().describe(TOL), sayi_yazimi: YAZIM, bastaki_sifir_yok: z.boolean().optional().describe('Ignore leading zeros in the key ("00123" = 123); off by default, "001" and "1" can be different records'), dil: LANG }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async args => {
   const lang = args.dil || 'tr', t = makeT(lang), { res } = await run(args), { A, B, map, diff: d } = res, P = map.pairs, kc = res.key.cols;
@@ -107,9 +107,9 @@ server.registerTool('farklari_listele', {
 });
 
 server.registerTool('farklari_kaydet', {
-  title: 'Farkları Excel olarak kaydet',
-  description: 'Farkları yeni bir .xlsx dosyasına yazar (Özet, Değişenler, Eklenenler, Kalkanlar; değişen hücreler renkli). Var olan dosyanın üzerine yazmaz; yalnız izinli klasöre yazar.',
-  inputSchema: z.object({ eski: z.string(), yeni: z.string(), hedef: z.string().describe('Yazılacak yeni .xlsx yolu'), sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional(), anahtar: z.array(z.string()).optional(), olcu: z.string().optional(), boyut: z.string().optional(), tolerans: z.number().min(0).optional().describe(TOL), sayi_yazimi: YAZIM, bastaki_sifir_yok: z.boolean().optional().describe('Anahtarda baştaki sıfırları yok say ("00123" = 123); varsayılan kapalı, "001" ile "1" ayrı kayıt olabilir'), dil: LANG }),
+  title: 'Save differences to Excel',
+  description: 'Writes the differences to a new .xlsx file (Summary, Changed, Added, Removed; changed cells highlighted). Never overwrites an existing file; writes only inside the allowed folder.',
+  inputSchema: z.object({ eski: z.string(), yeni: z.string(), hedef: z.string().describe('Path of the new .xlsx to write'), sayfa_eski: z.string().optional(), sayfa_yeni: z.string().optional(), anahtar: z.array(z.string()).optional(), olcu: z.string().optional(), boyut: z.string().optional(), tolerans: z.number().min(0).optional().describe(TOL), sayi_yazimi: YAZIM, bastaki_sifir_yok: z.boolean().optional().describe('Ignore leading zeros in the key ("00123" = 123); off by default, "001" and "1" can be different records'), dil: LANG }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 }, async args => {
   if (!/\.xlsx$/i.test(args.hedef)) return text('Yalnız .xlsx dosyasına yazılır / only .xlsx files.');
