@@ -1,6 +1,9 @@
 # Sürüm notları
 
-## Yayınlanmamış · 19 Aralık 2026 · Kullanıcı kararları
+## 0.2.0 · 19 Aralık 2026
+
+- **MCP araç açıklamaları İngilizce.** Yapay zekâ aracı açıklamaya bakarak seçer; dizinlerde (Glama) İngilizce kullanan da ne yaptığını görür. Araç adları ve yanıt dili (`dil`) değişmedi.
+- **English.** MCP tool and parameter descriptions are now in English; tool names and the answer language are unchanged.
 
 - **İki anlamlı sayı yazımı.** Yalnız `1,250`, `2,000` gibi değerler taşıyan sayı sütunu artık öbür dosyadaki aynı sütunun yazımıyla okunuyor (ör. `12.345,6` → Türkçe). O da belirsizse Kıyas soruyor: uyarı kartında "Türkçe (1.250,50)" / "İngilizce (1,250.50)" düğmeleri; seçim ayar dosyasına (`styles`) yazılır. MCP'de `sayi_yazimi` parametresi; araç soru varsa bunu yanıtında söyler. Excel Özet sayfası hangi yazımın kullanıldığını yazar.
 - **Ortak ekran testi** (`tests/ekran/ekran.json`, CI'da): köprü = liste = çip = sekme, TR/EN sayılar, geçersiz tolerans, telefon ve bilgisayar düzeni, indirilen Excel, tohumlu rastgele kullanım.
