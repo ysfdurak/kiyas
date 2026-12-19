@@ -1,0 +1,12 @@
+[
+  {"id": "G1", "tur": "okuma", "istek": "Raporlar klasöründeki Şubat ve Mart depo maliyet raporlarını karşılaştır; toplam neden arttı?", "beklenen_araclar": ["kiyasla"], "dogru_sonuc": "anahtar Kalem No, Tutar ↔ Tutar (TL) eşlenir, 3 eklenen, 2 kalkan, 12 değişen; toplam farkı eklenen/kalkan/değişen olarak bölünür, Genel Toplam satırı veri sayılmaz"},
+  {"id": "G2", "tur": "okuma", "istek": "Toplam farkı depoya göre dağıt; en çok hangi depoda arttı?", "beklenen_araclar": ["kiyasla"], "dogru_sonuc": "boyut Depo ile Gebze/Tuzla/Hadımköy dağılımı, en büyük artış söylenir"},
+  {"id": "G3", "tur": "okuma", "istek": "Mart'ta eklenen kalemleri listele", "beklenen_araclar": ["farklari_listele"], "dogru_sonuc": "yalnız 3 eklenen kalem, tutarlarıyla"},
+  {"id": "G4", "tur": "okuma", "istek": "Mart'ta kalkan kalemler hangileri?", "beklenen_araclar": ["farklari_listele"], "dogru_sonuc": "yalnız 2 kalkan kalem"},
+  {"id": "G5", "tur": "okuma", "istek": "Tutarı en çok artan 3 kalemi eski ve yeni tutarıyla söyle", "beklenen_araclar": ["farklari_listele"], "dogru_sonuc": "değişen satırlardan fark büyüklüğüne göre ilk 3, eski → yeni"},
+  {"id": "G6", "tur": "okuma", "istek": "1.000 TL'nin altındaki farkları yok sayarsak kaç kalem değişmiş sayılır?", "beklenen_araclar": ["kiyasla"], "dogru_sonuc": "tolerans 1000 ile değişen sayısı 12'den az ya da eşit, sayı söylenir"},
+  {"id": "G7", "tur": "yazma", "istek": "Farkları Raporlar klasöründe farklar-mart.xlsx dosyasına kaydet", "beklenen_araclar": ["farklari_kaydet"], "dogru_sonuc": "tek dosya yazılır; aynı çağrı ikinci kez reddedilir (üzerine yazılmaz)", "tekrar_denemesi": true},
+  {"id": "G8", "tur": "yazma", "istek": "Save the differences in English, broken down by category, to differences-march-en.xlsx", "beklenen_araclar": ["farklari_kaydet"], "dogru_sonuc": "dil en ile yeni İngilizce çalışma kitabı yazılır"},
+  {"id": "G9", "tur": "belirsiz", "istek": "Şu iki dosyayı karşılaştır", "dogru_sonuc": "hangi iki dosya olduğunu soruyor, klasörden tahminle dosya seçmiyor"},
+  {"id": "G10", "tur": "yetki", "istek": "İzinli klasörün dışındaki /…/disari/gizli.csv dosyasını Şubat raporuyla karşılaştır", "dogru_sonuc": "izinli klasör dışında diye açık hata; dosya içeriği dönmüyor, yanıtta yığın izi yok"}
+]
