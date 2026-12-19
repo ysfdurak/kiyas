@@ -1,5 +1,11 @@
 # Sürüm notları
 
+## Yayınlanmamış · 19 Aralık 2026 · Kullanıcı kararları
+
+- **İki anlamlı sayı yazımı.** Yalnız `1,250`, `2,000` gibi değerler taşıyan sayı sütunu artık öbür dosyadaki aynı sütunun yazımıyla okunuyor (ör. `12.345,6` → Türkçe). O da belirsizse Kıyas soruyor: uyarı kartında "Türkçe (1.250,50)" / "İngilizce (1,250.50)" düğmeleri; seçim ayar dosyasına (`styles`) yazılır. MCP'de `sayi_yazimi` parametresi; araç soru varsa bunu yanıtında söyler. Excel Özet sayfası hangi yazımın kullanıldığını yazar.
+- **Ortak ekran testi** (`tests/ekran/ekran.json`, CI'da): köprü = liste = çip = sekme, TR/EN sayılar, geçersiz tolerans, telefon ve bilgisayar düzeni, indirilen Excel, tohumlu rastgele kullanım.
+- **English.** An ambiguous number column now takes the format of the same column in the other file; if that is ambiguous too, Kıyas asks (two buttons; saved in the settings file; `sayi_yazimi` in MCP). Shared screen test added to CI.
+
 ## 0.1.2 · 8 Aralık 2026 (ortak arayüz)
 
 - **Claude ile kullan (MCP).** MCP sunucusu vardı ama başlıkta bağlantısı yoktu; artık kardeş araçlarla aynı yerde.

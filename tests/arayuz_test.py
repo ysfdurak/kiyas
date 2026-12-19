@@ -88,6 +88,11 @@ def dosyalar(d):
     xlsx(p('oran_a.xlsx'), {'R': [['Kod', 'Oran', 'Tutar'], ['A', {'pct': 0.15}, 100], ['B', {'pct': 0.12}, 200]]})
     with open(p('oran_b.csv'), 'w', encoding='utf-8') as f:
         f.write('Kod;Oran;Tutar\nA;15%;100\nB;15%;200\n')
+    # 19 Aralık 2026 kararı: iki anlamlı sayı yazımı (ikisi de belirsiz → soru; biri tek anlamlı → onun yazımı)
+    for ad, icerik in (('yazim_a.csv', 'Kod;Tutar\n1;1,250\n2;2,000\n3;3,500\n'), ('yazim_b.csv', 'Kod;Tutar\n1;1.250\n2;2.000\n3;3.500\n'),
+                       ('yazim_en.csv', 'Kod;Tutar\n1;1,250.00\n2;2,000.00\n3;3,600.50\n')):
+        with open(p(ad), 'w', encoding='utf-8') as f:
+            f.write(icerik)
     with open(p('kotu_ayar.json'), 'w', encoding='utf-8') as f:
         json.dump({'version': 1, 'pairs': [['Foo', 'Bar']], 'key': ['Foo'], 'measure': 'Yok'}, f)
     return p
@@ -278,6 +283,21 @@ def main():
         kontrol('K14 Excel Özet\'te ayar görünür', 'Anahtarda baştaki sıfır' in ozet_xml and 'yok sayıldı' in ozet_xml)
         ayar_ac(page); page.uncheck('#setZeros'); bekle(page)
         kontrol('K14 ayar kapatılınca uyarı geri gelir', page.query_selector('#notices #zerosOn') is not None, metin(page, '#notices'))
+
+        page = yeni(); page.goto(url); bekle(page)
+        yukle(page, p('yazim_a.csv'), p('yazim_b.csv'))
+        kontrol('Karar: iki dosyada da iki anlamlı sayı → seçim düğmeleri', page.query_selector('#notices [data-numstyle="en"]') is not None and 'Sayı yazımını seç' in metin(page, '#notices'), metin(page, '#notices'))
+        page.click('#notices [data-numstyle="en"]'); bekle(page)
+        kontrol('Karar: İngilizce seçilince soru kalkar, seçim notu çıkar', page.query_selector('#notices [data-numstyle]') is None and 'senin seçiminle' in metin(page, '#notices'), metin(page, '#notices'))
+        ayar_ac(page)
+        with page.expect_download() as dl:
+            page.click('#saveSettings')
+        with open(dl.value.path(), encoding='utf-8') as f:
+            kaydedilen = json.load(f)
+        kontrol('Karar: seçilen yazım ayar dosyasına yazılır', kaydedilen.get('styles') == {'Tutar': 'en'}, kaydedilen)
+        page = yeni(); page.goto(url); bekle(page)
+        yukle(page, p('yazim_a.csv'), p('yazim_en.csv'))
+        kontrol('Karar: öbür dosya tek anlamlıysa soru yok, onun yazımıyla okunur', page.query_selector('#notices [data-numstyle]') is None and 'öbür dosya' in metin(page, '#notices') and '100,5' in metin(page, '#summary'), metin(page, '#summary') + ' / ' + metin(page, '#notices'))
 
         page = yeni(); page.goto(url); bekle(page)
         yukle(page, p('neg_a.xlsx'), p('neg_b.xlsx'))

@@ -1,0 +1,183 @@
+{
+ "diller": {
+  "tr": "?lang=tr",
+  "en": "?lang=en"
+ },
+ "dil_dugmesi": "#langSwitch",
+ "gorunum": [
+  390,
+  844
+ ],
+ "bekle_ms": 1500,
+ "esit": [
+  {
+   "ad": "Değişen satır: özet çipi = sekme = liste = köprü",
+   "kaynaklar": [
+    {
+     "ad": "çip",
+     "js": "() => +document.querySelector('#chips [data-k=changed] b').textContent.replace(/\\D/g, '')"
+    },
+    {
+     "ad": "sekme",
+     "js": "() => +document.querySelector('#tab-changed b').textContent.replace(/\\D/g, '')"
+    },
+    {
+     "ad": "liste",
+     "js": "() => document.querySelectorAll('#table tbody tr').length"
+    },
+    {
+     "ad": "köprü",
+     "desen": "Değişen satırlar\\n([\\d.]+) satırda"
+    }
+   ]
+  },
+  {
+   "ad": "Eklenen satır: çip = sekme = liste = köprü",
+   "kaynaklar": [
+    {
+     "ad": "çip",
+     "js": "() => +document.querySelector('#chips [data-k=added] b').textContent.replace(/\\D/g, '')"
+    },
+    {
+     "ad": "sekme",
+     "js": "() => +document.querySelector('#tab-added b').textContent.replace(/\\D/g, '')"
+    },
+    {
+     "ad": "liste",
+     "adimlar": [
+      {
+       "tikla": "#tab-added"
+      },
+      {
+       "bekle": 300
+      }
+     ],
+     "js": "() => document.querySelectorAll('#table tbody tr').length"
+    },
+    {
+     "ad": "köprü",
+     "desen": "Yeni satırlar\\n([\\d.]+) satır"
+    }
+   ]
+  },
+  {
+   "ad": "Toplam farkı: özet = köprü (yeni − eski)",
+   "kaynaklar": [
+    {
+     "ad": "özet",
+     "desen": "\\(\\+([\\d.]+), "
+    },
+    {
+     "ad": "köprü",
+     "js": "() => { const b = document.querySelector('#bridge').innerText; const n = s => +s.replace(/\\./g, '').replace(',', '.'); const e = /([\\d.]+)\\nEski toplam/.exec(b), y = /([\\d.]+)\\nYeni toplam/.exec(b); return e && y ? n(y[1]) - n(e[1]) : null }"
+    }
+   ]
+  }
+ ],
+ "dil": [
+  {
+   "ad": "Örnek karşılaştırma",
+   "yoksay": [
+    "^\\d{4}$"
+   ],
+   "izin": 0
+  }
+ ],
+ "gecersiz": [
+  {
+   "ad": "Tolerans",
+   "adimlar": [
+    {
+     "js": "() => { document.querySelector('#settings').open = true }"
+    },
+    {
+     "bekle": 200
+    }
+   ],
+   "alan": "#setTol",
+   "degerler": [
+    "-1",
+    "abc"
+   ]
+  }
+ ],
+ "duzen": [
+  "",
+  {
+   "ad": "Ayarlar açık",
+   "adimlar": [
+    {
+     "js": "() => { document.querySelector('#settings').open = true }"
+    },
+    {
+     "bekle": 200
+    }
+   ]
+  },
+  {
+   "ad": "Eklenenler sekmesi",
+   "adimlar": [
+    {
+     "tikla": "#tab-added"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  }
+ ],
+ "dosya": [
+  {
+   "ad": "Farklar Excel'i",
+   "indir": "#export"
+  }
+ ],
+ "rastgele": [
+  {
+   "ad": "Sekme, çip, ayar ve tolerans",
+   "adet": 25,
+   "eylemler": [
+    {
+     "ad": "sekme seç",
+     "agirlik": 3,
+     "js": "() => { const t = [...document.querySelectorAll('#tabs [role=tab]')]; t[window.__r(t.length)].click(); }"
+    },
+    {
+     "ad": "çip seç",
+     "agirlik": 2,
+     "js": "() => { const c = [...document.querySelectorAll('#chips button')]; c[window.__r(c.length)].click(); }"
+    },
+    {
+     "ad": "harf duyarlılığı",
+     "js": "() => { document.querySelector('#settings').open = true; const x = document.querySelector('#setCi'); x.click(); }"
+    },
+    {
+     "ad": "baştaki sıfır",
+     "js": "() => { document.querySelector('#settings').open = true; const x = document.querySelector('#setZeros'); x.click(); }"
+    },
+    {
+     "ad": "tolerans",
+     "js": "() => { document.querySelector('#settings').open = true; const x = document.querySelector('#setTol'); x.value = ['0', '5', '1000', '0,5'][window.__r(4)]; x.dispatchEvent(new Event('change', { bubbles: true })); }"
+    },
+    {
+     "ad": "arama",
+     "js": "() => { const x = document.querySelector('#search'); if (x.hidden || !x.offsetParent) return 'gizli'; x.value = ['', 'A', '1', 'zz'][window.__r(4)]; x.dispatchEvent(new Event('input', { bubbles: true })); }"
+    }
+   ],
+   "kurallar": [
+    {
+     "ad": "çip sayısı = sekme sayısı",
+     "js": "() => { for (const k of ['changed', 'added', 'removed', 'same']) { const c = document.querySelector(`#chips [data-k=${k}] b`), t = document.querySelector(`#tab-${k} b`); if (c && t && c.textContent !== t.textContent) return k + ': çip ' + c.textContent + ' ≠ sekme ' + t.textContent; } return true }"
+    },
+    {
+     "ad": "eklenen + kalkan + değişen + aynı = eşleşen satırlar",
+     "js": "() => { const n = k => +((document.querySelector(`#chips [data-k=${k}] b`) || {}).textContent || '0').replace(/\\D/g, ''); const m = /(\\d+) satır → (\\d+) satır/.exec(document.querySelector('#chips').innerText) || /(\\d+) rows? → (\\d+) rows?/.exec(document.querySelector('#chips').innerText); if (!m) return true; return n('changed') + n('removed') + n('same') === +m[1] && n('changed') + n('added') + n('same') === +m[2] || `eski ${m[1]} / yeni ${m[2]} satır, parçalar ${n('changed')}+${n('added')}+${n('removed')}+${n('same')}` }"
+    }
+   ]
+  }
+ ],
+ "yok": {
+  "taslak": "Kaydedilen yazı alanı yok: arama kutusu süzgeçtir, tolerans ayarı değişince hemen uygulanır ve ayar dosyasıyla kaydedilir.",
+  "bos": "Kayıt formu yok; dosya seçilmeden sonuç üretilmez ve 'ikinci dosyayı seç' notu çıkar (tests/arayuz_test.py)."
+ }
+}

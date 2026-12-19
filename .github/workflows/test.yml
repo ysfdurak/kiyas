@@ -18,10 +18,17 @@ jobs:
   # Gerçek Chromium'da arayüz testi (çok gözlü inceleme bulguları, tests/arayuz_test.py)
   arayuz:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with: { python-version: '3.13' }
       - run: pip install playwright==1.63.0 && python -m playwright install --with-deps chromium
       - run: python tests/arayuz_test.py
+      # Ortak ekran testi (ysfdurak.com/sablonlar/ekran-testleri): köprü = liste, TR/EN sayılar, geçersiz tolerans, telefon düzeni,
+      # indirilen Excel, tohumlu rastgele kullanım (19 Aralık 2026 kararı)
+      - name: Ortak ekran testi
+        run: |
+          node tools/serve.mjs 8085 > ekran.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:8085/ > /dev/null && break; sleep 1; done
+          python tests/ekran/ekran_testleri.py --adres http://127.0.0.1:8085/ --ayar tests/ekran/ekran.json
