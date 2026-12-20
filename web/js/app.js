@@ -43,7 +43,9 @@ async function run() {
   const a = rowsOf('a'), b = rowsOf('b'); if (!a || !b) { render(); return; }
   const my = ++state.run; setBusy(true);
   try {
-    const res = await runCompare(a, b, state.settings, { pctA: pctOf('a'), pctB: pctOf('b') }); if (my !== state.run) return;
+    // Örnek küçük: ana iş parçacığında hesaplanır, açılıştaki sonuç Worker'ın inip açılmasını beklemez (LCP)
+    const meta = { pctA: pctOf('a'), pctB: pctOf('b') };
+    const res = await (state.sample ? Promise.resolve(compare(a, b, state.settings, meta)) : runCompare(a, b, state.settings, meta)); if (my !== state.run) return;
     const fresh = !state.res || state.res.A.rows.length !== res.A.rows.length || state.res.B.rows.length !== res.B.rows.length;
     state.res = res; state.limit = PAGE;
     // Yeni sonuç boş "Değişenler" sekmesinde açılmaz: satırı olan ilk sekme seçilir
@@ -53,6 +55,17 @@ async function run() {
   finally { if (my === state.run) setBusy(false); }
   render();
 }
+/* JSZip (98 KB) ilk Excel okunurken ya da indirilirken yüklenir: açılışta örnek sonucun çizimiyle bant genişliği yarışmasın (LCP) */
+let zipYukleniyor = null;
+function zip() {
+  if (window.JSZip) return Promise.resolve(window.JSZip);
+  zipYukleniyor ||= new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = 'vendor/jszip.min.js';
+    s.onload = () => res(window.JSZip); s.onerror = () => { zipYukleniyor = null; rej(new Error('vendor/jszip.min.js yüklenemedi')); };
+    document.head.appendChild(s);
+  });
+  return zipYukleniyor;
+}
 function setBusy(b) { state.busy = b; document.body.classList.toggle('busy', b); }
 
 /* ---------- Dosya okuma ---------- */
@@ -60,7 +73,7 @@ async function load(side, file) {
   state.notes = state.notes.filter(n => n.side !== side); state.setMsg = '';
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const wb = await readWorkbook(bytes, file.name, window.JSZip);
+    const wb = await readWorkbook(bytes, file.name, await zip().catch(() => undefined));   // CSV JSZip istemez
     if (state.sample) { state.sample = false; state.wb = { a: null, b: null }; state.name = { a: '', b: '' }; }
     state.wb[side] = wb; state.name[side] = file.name;
     const vis = wb.sheets.map((s, i) => ({ s, i })).filter(x => !x.s.hidden);
@@ -124,6 +137,7 @@ function notesHtml() {
 }
 function render() {
   const R = state.res, notes = notesHtml(), res = $('#result');
+  res.classList.remove('acilis');   // açılışta ayrılan yer (index.html) ilk çizimde bırakılır
   $('#notices').innerHTML = notes;
   // Sonuç yoksa yalnız notlar görünür (okunamayan dosya, ikinci dosya bekleniyor); ortak sütun yoksa sayılar gösterilmez
   res.hidden = !R && !notes; res.classList.toggle('only-notes', !R); res.classList.toggle('blocked', !!(R && R.blocked));
@@ -311,7 +325,7 @@ async function exportXlsx() {
   const R = state.res; if (!R || R.blocked) return;
   const sh = side => (state.wb[side] && state.wb[side].kind === 'xlsx' ? state.wb[side].sheets[state.sheet[side]].name : '');
   const sheets = diffSheets(t, lang, R, { fileA: state.name.a, fileB: state.name.b, sheetA: sh('a'), sheetB: sh('b'), date: new Date().toISOString().slice(0, 10) });
-  const bytes = await buildXlsx(window.JSZip, sheets, { pts: t('ex.pts') }), name = (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + (lang === 'tr' ? '-farklar.xlsx' : '-differences.xlsx');
+  const bytes = await buildXlsx(await zip(), sheets, { pts: t('ex.pts') }), name = (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + (lang === 'tr' ? '-farklar.xlsx' : '-differences.xlsx');
   await download(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name);
   $('#exMsg').textContent = t('ex.done', { name });
 }

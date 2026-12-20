@@ -177,7 +177,9 @@
   }
  ],
  "yok": {
+  "iki_sekme": "Kaydedilen iş yok: tarayıcıda yalnız dil seçimi saklanır; dosyalar ve karşılaştırma ayarı sekmenin belleğinde (ayar dosyası indirilerek kaydedilir).",
   "taslak": "Kaydedilen yazı alanı yok: arama kutusu süzgeçtir, tolerans ayarı değişince hemen uygulanır ve ayar dosyasıyla kaydedilir.",
   "bos": "Kayıt formu yok; dosya seçilmeden sonuç üretilmez ve 'ikinci dosyayı seç' notu çıkar (tests/arayuz_test.py)."
- }
+ },
+ "kayma": {"bekle": "#summary:not(:empty)"}
 }
