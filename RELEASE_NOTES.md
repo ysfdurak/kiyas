@@ -1,5 +1,11 @@
 # Sürüm notları
 
+## 0.2.1 · 20 Aralık 2026
+
+- **MCP: her parametrenin açıklaması ve araçlar arası yönlendirme.** Açıklamasız kalan ortak parametreler açıklandı; her araç ne zaman, hangisinden önce ya da yerine kullanılacağını söylüyor. Yapay zekâ doğru aracı daha az denemeyle seçer.
+- **Düzeltme: büyük/küçük harf ayarı her araçta.** `farklari_listele` ve `farklari_kaydet` bu ayarı almıyordu; `kiyasla` ile harf farkını yok sayan karşılaştırmanın satırları listede ve Excel raporunda farklı çıkabiliyordu.
+- **English.** Every MCP parameter now has a description, and each tool says when to use it and which tool comes before or instead of it.
+
 ## 0.2.0 · 19 Aralık 2026
 
 - **MCP araç açıklamaları İngilizce.** Yapay zekâ aracı açıklamaya bakarak seçer; dizinlerde (Glama) İngilizce kullanan da ne yaptığını görür. Araç adları ve yanıt dili (`dil`) değişmedi.
