@@ -78,3 +78,9 @@ test('seçilmeyen sayfadaki değişiklik söylenir; boş biçimli satırlar fark
   const s = (name, rows, hidden) => ({ name, rows, hidden: !!hidden }), a = { sheets: [s('Özet', [[1]]), s('Ocak', [[1], []]), s('Şubat', [[1, 2]]), s('Gizli', [[1]], true)] }, b = { sheets: [s('Özet', [[2]]), s('Ocak', [[1, null]]), s('Şubat', [[1, 3]]), s('Gizli', [[9]], true)] };
   assert.deepEqual(otherChangedSheets(a, b, a.sheets[0], b.sheets[0]), ['Şubat']);
 });
+test('anahtarı olmayan ya da yinelenen tabloda silinen satır altındakileri "değişti" göstermez; tek hücreli satır da izlenir', () => {
+  const v = [5, 5, 7, 9, 9, 4], a = [['Miktar', 'Oran'], ...v.map((x, i) => [x, x / 4 + i])], b = a.filter((r, i) => i !== 2).map(r => [...r]);
+  const R = compare(a, b); assert.equal(R.diff.positional, true); assert.deepEqual(sayim(R), [0, 0, 1]); assert.equal(R.A.rowNo[R.diff.removed[0]], 3);
+  const h = [['Depo', 'Adet'], ['Gebze', 1], ['Gebze', 2], ['Gebze', 3], ['Tuzla', 4], ['Tuzla', 5]], g = h.filter((r, i) => i !== 1); assert.deepEqual(sayim(compare(h, g)), [0, 0, 1]);
+  const t = [['Miktar', 'Not'], [5, 1], [null, 40], [6, 2]], u = t.map(r => [...r]); u[2][1] = 41; assert.deepEqual(sayim(compare(t, u)), [1, 0, 0]);
+});

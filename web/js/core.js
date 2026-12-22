@@ -350,7 +350,7 @@ function overlap(A, B, ps) {
 
 /**
  * Satır farkı. opts: { key: [eşleşme indisi], tol: sayısal tolerans (mutlak), ci: büyük/küçük harf yok say, zeros: anahtarda baştaki sıfırı yok say, trim }
- * Yinelenen anahtarlar sırayla eşlenir (1. ile 1., 2. ile 2.) ve sonuçta işaretlenir.
+ * Yinelenen anahtarlarda önce içeriği aynı satırlar, sonra kalanlar sırayla eşlenir ve sonuçta işaretlenir.
  */
 /**
  * İki sayının farkı tolerans içinde mi? Tolerans mutlaktır; üstüne yalnız kayan nokta gürültüsü kadar (≈1e-15 göreli) pay eklenir.
@@ -371,7 +371,7 @@ export function diffTables(A, B, map, opts = {}) {
   const kA = key.map(k => pairs[k].a), kB = key.map(k => pairs[k].b);
   const own = pairs.filter((p, k) => !(key.length && (opts.skip || []).includes(k)));   // sıra numarası satırın içeriği sayılmaz
   const allA = own.map(p => p.a), allB = own.map(p => p.b), all = T => (T === A ? allA : allB);
-  const index = (T, idx) => { const m = new Map(), occ = new Map(), nth = new Map(); T.rows.forEach((r, i) => { const base = keyOf(T, r, idx, opts, all(T)), n = (occ.get(base) || 0) + 1; occ.set(base, n); nth.set(i, n); m.set(n > 1 ? base + '\u0002' + n : base, i); }); return { m, occ, nth }; };
+  const index = (T, idx) => { const g = new Map(), occ = new Map(), nth = new Map(); T.rows.forEach((r, i) => { const base = keyOf(T, r, idx, opts, all(T)), n = (occ.get(base) || 0) + 1; occ.set(base, n); nth.set(i, n); if (n > 1) g.get(base).push(i); else g.set(base, [i]); }); return { g, occ, nth }; };
   const IA = index(A, kA), IB = index(B, kB);
   // Yinelenen anahtar (K51): hangi anahtar kaç kez geçiyor; eşlenen satırda kaçıncı tekrar olduğu (m.dup) yazılır
   const baseA = i => keyOf(A, A.rows[i], kA, opts, allA), isDup = base => !base.startsWith('\u0000\u0003') && ((IA.occ.get(base) || 0) > 1 || (IB.occ.get(base) || 0) > 1);
@@ -386,22 +386,31 @@ export function diffTables(A, B, map, opts = {}) {
   // Anahtar olmayan sıra numarası karşılaştırılmaz: araya bir satır girince altındaki her satır "değişti" görünürdü
   const skip = new Set(key.length ? (opts.skip || []).filter(k => !key.includes(k)) : []), cmpCols = valueCols.filter(k => !skip.has(k));
   const changed = [], added = [], removed = [], unchanged = [];
-  IA.m.forEach((ia, k) => {
-    const ib = IB.m.get(k);
-    if (ib == null) { removed.push(ia); return; }
-    const ra = A.rows[ia], rb = B.rows[ib], cells = [];
-    cmpCols.forEach(c => { const p = pairs[c]; if (!same(ra[p.a], rb[p.b], A.columns[p.a], colTol(A, B, p, tol), B.columns[p.b])) cells.push(c); });
-    const m = { a: ia, b: ib, cells }; if (key.length && isDup(baseA(ia))) m.dup = IA.nth.get(ia);
-    (cells.length ? changed : unchanged).push(m);
-  });
-  IB.m.forEach((ib, k) => { if (!IA.m.has(k)) added.push(ib); });
+  const cellsOf = (ia, ib) => cmpCols.filter(c => { const p = pairs[c]; return !same(A.rows[ia][p.a], B.rows[ib][p.b], A.columns[p.a], colTol(A, B, p, tol), B.columns[p.b]); });
+  const alike = (ia, ib) => { let eq = 0, n = 0, both = 0; cmpCols.forEach(c => { const p = pairs[c], x = A.rows[ia][p.a], y = B.rows[ib][p.b]; if (x == null && y == null) return; n++; if (same(x, y, A.columns[p.a], colTol(A, B, p, tol), B.columns[p.b])) eq++; else if (x != null && y != null) both++; }); return !n ? 1 : n === 1 && both ? 0.5 : eq / n; };   // tek dolu hücreli satır: aynı sütun doluysa aynı satırdır
+  const pair = (ia, ib) => { const cells = cellsOf(ia, ib), m = { a: ia, b: ib, cells }; if (key.length && isDup(baseA(ia))) m.dup = IA.nth.get(ia); (cells.length ? changed : unchanged).push(m); };
+  // Aynı anahtarlı (ya da anahtarsız) satırlarda önce içeriği birebir aynı olanlar eşlenir: ortadan bir satır silinince altındakiler
+  // "değişti" görünmez. Kalanlar dosyadaki sırayla; anahtar hiç yoksa yalnız hücrelerinin yarısı aynı olan yakın satırla eşlenir.
+  const content = (r, side) => cmpCols.map(c => { const p = pairs[c], v = normValue(r[p[side]], A.columns[p.a].type, side === 'a' ? A.columns[p.a].style : B.columns[p.b].style, opts); return v == null ? '\u0000' : String(v); }).join('\u0001');
+  const group = (la, lb) => {
+    const at = new Map(); lb.forEach(ib => { const k = content(B.rows[ib], 'b'); at.has(k) ? at.get(k).push(ib) : at.set(k, [ib]); });
+    const used = new Set(), ra = []; at.forEach(q => { q.i = 0; });
+    la.forEach(ia => { const q = at.get(content(A.rows[ia], 'a')); if (q && q.i < q.length) { const ib = q[q.i++]; used.add(ib); unchanged.push({ a: ia, b: ib, cells: [], ...(key.length ? { dup: IA.nth.get(ia) } : {}) }); } else ra.push(ia); });
+    const rb = lb.filter(ib => !used.has(ib));
+    if (key.length) { ra.forEach((ia, i) => { if (i < rb.length) pair(ia, rb[i]); else removed.push(ia); }); rb.slice(ra.length).forEach(ib => added.push(ib)); return; }
+    ra.forEach(ia => { let best = -1, bs = 0.5; for (let j = 0; j < Math.min(rb.length, 40); j++) { const x = alike(ia, rb[j]); if (x > bs || (x === bs && best < 0)) { bs = x; best = j; } } if (best < 0) removed.push(ia); else pair(ia, rb.splice(best, 1)[0]); });
+    rb.forEach(ib => added.push(ib));
+  };
+  IA.g.forEach((la, base) => { const lb = IB.g.get(base); if (!lb) la.forEach(ia => removed.push(ia)); else if (la.length === 1 && lb.length === 1) pair(la[0], lb[0]); else group(la, lb); });
+  IB.g.forEach((lb, base) => { if (!IA.g.has(base)) lb.forEach(ib => added.push(ib)); });
+  [changed, unchanged].forEach(l => l.sort((x, y) => x.a - y.a)); removed.sort((x, y) => x - y); added.sort((x, y) => x - y);
   // Anahtarı boş satırlardan içeriği tutmayanlar: hücrelerinin en az yarısı aynıysa dosyadaki sırayla eşlenir (değişmiş başlık satırı)
   if (key.length && key.length < pairs.length) {
     const bl = removed.filter(i => blankKey(A.rows[i], kA)), free = added.filter(i => blankKey(B.rows[i], kB));
     bl.forEach(ia => {
-      const j = free.findIndex(ib => { let eq = 0, n = 0; cmpCols.forEach(c => { const p = pairs[c], x = A.rows[ia][p.a], y = B.rows[ib][p.b]; if (x == null && y == null) return; n++; if (same(x, y, A.columns[p.a], colTol(A, B, p, tol), B.columns[p.b])) eq++; }); return n > 1 && eq * 2 >= n; });
+      const j = free.findIndex(ib => alike(ia, ib) >= 0.5);
       if (j < 0) return;
-      const ib = free.splice(j, 1)[0], cells = cmpCols.filter(c => { const p = pairs[c]; return !same(A.rows[ia][p.a], B.rows[ib][p.b], A.columns[p.a], colTol(A, B, p, tol), B.columns[p.b]); });
+      const ib = free.splice(j, 1)[0], cells = cellsOf(ia, ib);
       removed.splice(removed.indexOf(ia), 1); added.splice(added.indexOf(ib), 1); (cells.length ? changed : unchanged).push({ a: ia, b: ib, cells });
     });
     changed.sort((x, y) => x.a - y.a);

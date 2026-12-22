@@ -4,7 +4,7 @@
 
 - **Satır numarası her yerde.** Değişen, eklenen, kalkan ve aynı kalan her satırın dosyadaki numarası anahtarın altında yazar ("satır 8 → 9"); Excel'de o satıra doğrudan gidilir. İndirilen Excel'de numaralar en sağdaki sütunlardadır, öbür sütunların yeri değişmez.
 - **Yer değiştirme düğmesi.** Eski ve yeni dosya ters seçildiyse yeniden seçmek gerekmez; elle yapılan sütun eşleştirmesi ve anahtar da birlikte döner.
-- **Gerçek dosyalarla denendi.** 11 gerçek rapor çiftinde (kamu fiyat cetveli, istatistik yayını, satın alma kitabı…) çıkan hatalar düzeltildi: içindekiler sayfasından sonraki başlık, sayfa başı tekrarları, "Sıra No" yerine "Poz No", "101.1" ile "101.10" ayrımı, İngilizce ondalıklar, `20260315` tarihleri, toplanan kod sütunları. Ayrıntı: `docs/GERCEK_DOSYA_TESTLERI.md`.
+- **Gerçek dosyalarla denendi.** 11 gerçek rapor çiftinde (kamu fiyat cetveli, istatistik yayını, satın alma kitabı…) çıkan hatalar düzeltildi: içindekiler sayfasından sonraki başlık, sayfa başı tekrarları, "Sıra No" yerine "Poz No", "101.1" ile "101.10" ayrımı, İngilizce ondalıklar, `20260315` tarihleri, toplanan kod sütunları, anahtarsız tabloda silinen satır. Ayrıca 300 gerçek iş kitabında cevabı bilinen değişikliklerle denendi. Ayrıntı: `docs/GERCEK_DOSYA_TESTLERI.md`.
 - **Eski `.xls` dosyaları açılır.**
 - **Öteki sayfalar:** aynı kitapta karşılaştırmadığın bir sayfa da değiştiyse adı yazılır.
 - **Dosya sınırı baştan yazılı** (200 MB); önceden yalnız aşılınca görünüyordu.

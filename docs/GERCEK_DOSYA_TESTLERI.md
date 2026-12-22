@@ -53,9 +53,24 @@ Bu karşılaştırma düzeltmelerin kendisinde de bir hata buldu (pozsuz satırl
 
 Fiyat cetvelinde pozu olan satırlar karşılaştırıldı; kaynakta iki kez geçen 2201 pozu ayrı hesapta dışarıda bırakıldı.
 
+## Cevabı bilinen değişiklikler: 300 gerçek iş kitabı
+
+Enron yazışmalarından çıkarılıp herkese açılan 20.872 eski `.xls` dosyasından (SheetJS/enron_xls, CC0) rastgele 300'ü alındı. Her birinde dosya kendisiyle,
+bir satırı silinmiş ve bir hücresi değişmiş hâliyle karşılaştırıldı. 287'si denenebildi (10 dosya çok küçük, 2'si boş, 1'i tablo değil), çökme olmadı.
+
+| Dosyalar | Silinen satır doğru bulundu | Değişen hücre doğru bulundu |
+|---|---|---|
+| Benzersiz anahtarı olan 96 dosya | hepsinde | hepsinde |
+| Benzersiz anahtarı olmayan 191 dosya, düzeltmeden önce | 133 | 108 (sayısal hücresi olan 109 dosyada) |
+| Aynı 191 dosya, düzeltmeden sonra | 190 | 109 (109 dosyada) |
+
+Düzeltme: aynı anahtarlı ya da anahtarsız satırlarda önce birebir aynı olanlar eşlenir, sırayla eşleme yalnız kalanlara uygulanır.
+Kalan tek dosyada satır silinince başlık başka bir satırda bulunuyor; ekranda iki başlık satırı yazdığı için görülür, ayrıca düzeltilmedi.
+Aynı e-postaya eklenmiş 70 çiftten yapısı tutan 36'sı gerçek sürüm çifti olarak karşılaştırıldı; çökme olmadı, ilk 16'sının özeti elle okundu.
+Denemede kişisel ad geçen dosyalar vardır; hiçbiri depoya konmadı.
+
 ## Bilinen sınırlar
 
 - 70 MB'lık, 225 sütunlu iki dosya yaklaşık 2 dakika sürer (önceki sürümde de böyleydi). Birkaç bin satırlık raporlar bir saniyenin altındadır.
 - İki sürümde kod yazımı değişmişse ("1.1.1" → "V1.1.1") satırlar kendiliğinden eşleşmez; anahtar elle seçilir.
 - Ay/gün/yıl biçimli ABD tarihleri (`3/22/20`) metin olarak karşılaştırılır.
-- Denenen `.xls`, gerçek cetvelin LibreOffice ile çevrilmiş hâlidir; kurumun kendi yayımladığı bir `.xls` indirilemediği için denenmedi.
