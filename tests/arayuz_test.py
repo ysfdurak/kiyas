@@ -393,6 +393,19 @@ def main():
         page.wait_for_timeout(200); gen = [page.evaluate('document.documentElement.scrollWidth'), page.viewport_size['width']]
         kontrol('Telefonda çok uzun sütun adı ve anahtar sayfayı genişletmez', gen[0] <= gen[1], gen)
 
+        # Filtre: liste daralır, özet aynı kalır; hatalı sayı söylenir; ayar değişince ve dosyalar yer değişince korunur
+        page = br.new_context(locale='tr-TR', viewport={'width': 390, 'height': 850}).new_page(); page.goto(url); bekle(page)
+        ozet = page.inner_text('#summary'); page.click('#filter summary'); page.fill('#flMin', '10.000'); page.press('#flMin', 'Tab'); page.wait_for_timeout(100)
+        sek = page.inner_text('#tabs [data-tab=changed] b'); say = page.locator('#table tbody tr').count()
+        kontrol('Filtre listeyi daraltır, özet değişmez', '/' in sek and 0 < say < 12 and page.inner_text('#summary') == ozet, [sek, say])
+        kontrol('Filtre payı yazılır', 'farktan' in page.inner_text('#filterLine') and '%' in page.inner_text('#filterLine'), page.inner_text('#filterLine'))
+        page.fill('#flPct', 'abc'); page.press('#flPct', 'Tab'); kontrol('Filtrede sayı olmayan değer söylenir', page.inner_text('#flMsg') != '' and page.get_attribute('#flPct', 'aria-invalid') == 'true')
+        page.fill('#flPct', ''); page.press('#flPct', 'Tab'); page.click('#settings summary'); page.check('#setCi'); page.wait_for_timeout(400)
+        kontrol('Filtre başka ayar değişince kalır', page.input_value('#flMin') == '10.000' and '/' in page.inner_text('#tabs [data-tab=changed] b'))
+        page.click('#swap'); page.wait_for_timeout(500); kontrol('Filtre dosyalar yer değişince kalır', page.input_value('#flMin') == '10.000')
+        kontrol('Filtre telefonda taşmaz', page.evaluate('document.documentElement.scrollWidth') <= 390)
+        page.click('#flClear'); kontrol('Filtre kaldırılır', page.inner_text('#filterLine') == '' and '/' not in page.inner_text('#tabs [data-tab=changed] b'))
+
         # Betik çalışmadan önceki sayfa ile sonraki aynı yükseklikte: sonradan gelen "Örnek: …" yazısı ya da dil değişimi altını itmez
         boy = "() => ['.sides', '#hint'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.y), s === '#hint' ? Math.round(r.height) : 0]; })"
         for dil in ('tr-TR', 'en-US'):

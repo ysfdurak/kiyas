@@ -16,6 +16,13 @@ const D = {
     'sum.within': '{n} satırda tolerans altı fark {v}', 'sum.noCommon': 'Bu iki dosyada ortak sütun yok; karşılaştırılamaz. Aynı raporun iki sürümüyse sütunları "Karşılaştırma ayarları"ndan elle eşleştir.',
     'sum.noChangeCols': 'Ortak sütunlarda satır farkı yok, ancak sütunlar aynı değil: {cols}.', 'sum.colsGone': 'yeni sürümde olmayan {names}', 'sum.colsNew': 'yalnız yeni sürümde olan {names}',
     'sum.noMeasure': '{c} satır değişti, {a} satır eklendi, {r} satır kalktı.',
+    'fl.title': 'Filtre', 'fl.off': 'Belirli bir değerin üstünü ya da altını göster', 'fl.field': 'Neye göre', 'fl.diff': 'Fark', 'fl.old': 'Eski değer', 'fl.new': 'Yeni değer', 'fl.min': 'En az', 'fl.max': 'En çok', 'fl.pct': 'Değişim en az (%)', 'fl.pctRule': 'değişim en az %{v}', 'fl.dir': 'Yön', 'fl.all': 'Artan ve azalan', 'fl.up': 'Yalnız artan', 'fl.down': 'Yalnız azalan', 'fl.clear': 'Filtreyi kaldır',
+    'fl.shown': '{t} farktan {n} tanesi gösteriliyor.', 'fl.share': '{t} farktan {n} tanesi gösteriliyor; {m} sütunundaki toplam hareketin {p} kadarı bunlarda.', 'fl.note': 'Özet ve grafik tüm dosyayı anlatır; filtre yalnız listeyi daraltır.', 'fl.pts': 'Yüzde sütununda sınırlar puandır.', 'fl.bad': 'Sayı yaz (ör. 5.000 ya da 2,5); bu kutu uygulanmadı.', 'fl.range': '"En az", "en çok"tan büyük; hiçbir satır uymaz.', 'fl.none': 'Bu sekmede filtreye uyan satır yok.', 'ex.pass': 'Filtreye uyuyor', 'ex.yes': 'evet',
+    'sum.unit': '{m} {u} satırda arttı, {d} satırda azaldı; ortanca değişim {p}.', 'sum.unitUp': '{m} {u} satırda arttı; ortanca artış {p}.', 'sum.unitDown': '{m} {d} satırda azaldı; ortanca değişim {p}.', 'sum.unitSame': '{m} hiçbir satırda değişmedi.',
+    'set.kind': 'Bu sütun', 'kind.sum': 'Toplanır (tutar, adet)', 'kind.unit': 'Toplanmaz (birim fiyat, oran)', 'un.title': 'Değişimin dağılımı', 'un.rows': '{n} satır', 'un.lt': '{b} altı', 'un.gt': '{a} üstü', 'un.to': '{a} … {b}',
+    'kind.sum.product': 'Toplanıyor: {ex}.', 'kind.unit.product': '"{m}" toplanmadı, çünkü {ex}. Yanlışsa ayardan değiştir.', 'kind.sum.total': 'Toplanıyor: dosyadaki toplam satırı da bu sütunu topluyor.',
+    'kind.sum.name': 'Sütun adından anlaşıldı.', 'kind.unit.name': '"{m}" adına göre birim fiyat ya da oran sayıldı, toplanmadı. Yanlışsa ayardan değiştir.', 'kind.sum.user': 'Senin seçimin.', 'kind.unit.user': '"{m}" senin seçiminle toplanmadı.', 'kind.sum.picked': 'Türü anlaşılamadı, toplandı. Birim fiyat ya da oransa değiştir.',
+    'n.askKind': 'Bu sütun toplanır mı?|"{col}" bir tutar mı, birim fiyat mı anlaşılamadı; bu yüzden toplamı yazılmadı.',
     'sum.rows': '{o} satır → {n} satır', 'sum.noChange': 'İki sürüm aynı: anahtara göre eklenen, kalkan ya da değişen satır yok.',
     'chip.added': 'Eklenen', 'chip.removed': 'Kalkan', 'chip.changed': 'Değişen', 'chip.same': 'Aynı',
     'key.title': 'Anahtar', 'key.lead': 'Satırları eşleştiren sütun(lar). Önerilen: {cols}.',
@@ -28,21 +35,21 @@ const D = {
     'set.onlyA': 'Yalnız eski sürümde olan sütunlar: {names}', 'set.onlyB': 'Yalnız yeni sürümde olan sütunlar: {names}',
     'set.mapLabel': '"{c}" sütununun yeni sürümdeki karşılığı', 'set.unmapped': '"{b}" artık "{a}" ile eşli; "{old}" eşleşmesiz kaldı.',
     'set.reset': 'Otomatik ayara dön', 'set.mismatch': 'Bu ayar bu dosyalara uymuyor; şu sütunlar yok: {names}. Önceki ayar korundu.', 'set.tolBad': 'Tolerans 0 ya da pozitif bir sayı olmalı (ör. 0,5).',
-    'set.measure': 'Toplamı izlenecek sütun', 'set.dim': 'Farkı şu sütuna göre dağıt', 'set.dimNone': '— dağıtma —', 'set.tol': 'Sayısal tolerans', 'set.tolHint': 'Bu kadarlık fark yok sayılır (yuvarlama). Yüzde sütunlarında puan olarak: 0,5 yazılırsa 0,5 puanlık fark yok sayılır.',
+    'set.measure': 'İzlenecek sütun', 'set.dim': 'Farkı şu sütuna göre dağıt', 'set.dimNone': '— dağıtma —', 'set.tol': 'Sayısal tolerans', 'set.tolHint': 'Bu kadarlık fark yok sayılır (yuvarlama). Yüzde sütunlarında puan olarak: 0,5 yazılırsa 0,5 puanlık fark yok sayılır.',
     'set.ci': 'Metinde büyük/küçük harfi yok say', 'set.zeros': 'Anahtarda baştaki sıfırları yok say', 'set.zerosHint': '"00123" ile 123 aynı anahtar olur. "001" ile "1" iki ayrı kayıtsa kapalı bırak.',
     'set.unlike': '"{a}" ile "{b}" pek benzemiyor: toplamları {sa} ve {sb}, aralarında 10 kattan fazla fark var. Doğru sütunsa bu uyarıyı geç.', 'set.save': 'Ayarı kaydet (.json)', 'set.load': 'Ayar yükle', 'set.loaded': 'Ayar uygulandı: {name}', 'set.bad': 'Bu dosya bir Kıyas ayarı değil.',
     'br.title': 'Toplam köprüsü', 'br.old': 'Eski toplam', 'br.added': 'Yeni satırlar', 'br.changed': 'Değişen satırlar', 'br.removed': 'Kalkan satırlar', 'br.new': 'Yeni toplam',
-    'br.pickMeasure': 'Köprü için toplamı izlenecek sütun seçilmedi: sayısal sütunlar ({cols}) birim fiyat ya da oran gibi görünüyor, toplamları anlamlı değil. Gerekirse "Karşılaştırma ayarları"ndan seç.', 'br.noNumeric': 'İki dosyada eşleşen sayısal sütun yok; köprü çizilmez.',
+    'br.askFirst': 'Köprü, yukarıdaki soru cevaplanınca çizilir.', 'br.pickMeasure': 'Köprü için toplamı izlenecek sütun seçilmedi: sayısal sütunlar ({cols}) birim fiyat ya da oran gibi görünüyor, toplamları anlamlı değil. Gerekirse "Karşılaştırma ayarları"ndan seç.', 'br.noNumeric': 'İki dosyada eşleşen sayısal sütun yok; köprü çizilmez.',
     'br.within': 'Tolerans altı', 'br.rows': '{n} satır', 'br.ariaSplit': 'Değişen satırlarda artış {u}, azalış {d}.', 'unit.pts': '{v} puan', 'br.rowsIn': '{n} satırda {m}', 'br.axis': 'Eksen sıfırdan değil {v} değerinden başlar; toplam çubuklarının boyu toplamla orantılı değildir (kırık işareti).',
     'br.aria': '{m} toplam köprüsü: eski toplam {o}; yeni satırlar {a}; değişen satırlar {c}; kalkan satırlar {r}; yeni toplam {n}.',
     'br.dimTitle': 'Farkın en çok geldiği {dim} değerleri', 'br.net': 'Net fark', 'br.blank': '(boş)', 'br.scroll': 'Grafiğin tamamı için yana kaydır →',
     'tab.changed': 'Değişenler', 'tab.added': 'Eklenenler', 'tab.removed': 'Kalkanlar', 'tab.same': 'Değişmeyenler', 'tabs.label': 'Fark türü',
     'tbl.search': 'Ara', 'tbl.more': '{n} satır daha göster', 'tbl.empty': 'Bu türde satır yok.', 'tbl.cols': 'Değişen sütunlar',
     'tbl.row': 'Satır (eski → yeni)', 'tbl.noHit': '"{q}" için bu sekmede sonuç yok.', 'tbl.old': 'eski değer', 'tbl.new': 'yeni değer',
-    'tbl.sort': 'Sıralama', 'tbl.sortFile': 'Dosyadaki sıra', 'tbl.sortImpact': 'Büyük fark önce ({m})', 'tbl.days': '{n} gün', 'tbl.dupAt': '{n}. tekrar · satır {a} → {b}', 'tbl.at': 'satır {a} → {b}', 'tbl.atOne': 'satır {n}', 'ex.rowOld': 'Satır (eski)', 'ex.rowNew': 'Satır (yeni)', 'ex.row': 'Satır', 'swap': 'Eski ve yeni dosyanın yerini değiştir',
+    'tbl.sort': 'Sıralama', 'tbl.sortFile': 'Dosyadaki sıra', 'tbl.sortImpact': 'Büyük fark önce ({m})', 'tbl.sortPct': 'En çok değişen önce ({m})', 'tbl.days': '{n} gün', 'tbl.dupAt': '{n}. tekrar · satır {a} → {b}', 'tbl.at': 'satır {a} → {b}', 'tbl.atOne': 'satır {n}', 'ex.rowOld': 'Satır (eski)', 'ex.rowNew': 'Satır (yeni)', 'ex.row': 'Satır', 'swap': 'Eski ve yeni dosyanın yerini değiştir',
     'ex.btn': 'Farkları indir (Excel)', 'ex.done': 'İndirildi: {name}', 'ex.sheet.summary': 'Özet', 'ex.old': 'eski', 'ex.new': 'yeni', 'ex.diff': 'fark',
     'ex.k.file': 'Dosya', 'ex.k.key': 'Anahtar', 'ex.k.rows': 'Satır', 'ex.k.measure': 'İzlenen sütun', 'ex.k.date': 'Tarih',
-    'ex.k.sheet': 'Sayfa', 'ex.k.tol': 'Sayısal tolerans', 'ex.k.ci': 'Büyük/küçük harf', 'ex.k.zeros': 'Anahtarda baştaki sıfır', 'ex.ci.on': 'yok sayıldı', 'ex.ci.off': 'dikkate alındı', 'ex.k.cols': 'Sütun farkı', 'ex.k.within': 'Tolerans altı fark', 'ex.k.up': 'Değişen satırlar: artış', 'ex.k.down': 'Değişen satırlar: azalış', 'ex.pts': 'puan', 'ex.note': 'Kıyas ile üretildi (kiyas.ysfdurak.com). Değişen hücreler sarı, yeni satırlar yeşil, kalkan satırlar kırmızı.',
+    'ex.k.sheet': 'Sayfa', 'ex.k.tol': 'Sayısal tolerans', 'ex.k.ci': 'Büyük/küçük harf', 'ex.k.zeros': 'Anahtarda baştaki sıfır', 'ex.ci.on': 'yok sayıldı', 'ex.ci.off': 'dikkate alındı', 'ex.k.cols': 'Sütun farkı', 'ex.k.within': 'Tolerans altı fark', 'ex.k.up': 'Değişen satırlar: artış', 'ex.k.down': 'Değişen satırlar: azalış', 'ex.k.nup': 'Artan satır', 'ex.k.ndown': 'Azalan satır', 'ex.k.median': 'Ortanca değişim', 'ex.pts': 'puan', 'ex.note': 'Kıyas ile üretildi (kiyas.ysfdurak.com). Değişen hücreler sarı, yeni satırlar mavi, kalkan satırlar turuncu.',
     'n.tooLarge': 'Dosya çok büyük|{name} sınırı aşıyor (200 MB ya da 8 milyon dolu hücre).', 'n.xls': 'Eski Excel biçimi|{name} eski .xls biçiminde. Excel\'de Dosya › Farklı Kaydet › Excel Çalışma Kitabı (.xlsx) ile kaydedip tekrar dene.',
     'n.protected': 'Dosya şifreli ya da korumalı|{name} açılamadı. Korumayı kaldırıp tekrar dene.', 'n.notTable': 'Tablo bulunamadı|{name} bir Excel ya da CSV dosyası gibi görünmüyor.',
     'n.seq': 'Sıra numarası karşılaştırılmadı|{names} yalnız satırları sayıyor; araya satır girince kaydığı için değişiklik sayılmadı.', 'n.otherSheets': 'Başka sayfalar da değişmiş|Bu iki kitapta {names} de farklı. Karşılaştırmak için yukarıdan sayfayı değiştir.', 'n.pageHeads': 'Yinelenen başlıklar atlandı|Sayfa başlarında tekrarlanan {n} başlık satırı karşılaştırmaya alınmadı.', 'n.totals': 'Toplam satırı ayrıldı|{n} toplam satırı karşılaştırmaya alınmadı: {labels}.', 'n.empty': 'Dosya boş|{name} içinde dolu hücre yok.',
@@ -71,6 +78,13 @@ const D = {
     'sum.noCommon': 'These two files have no column in common, so they cannot be compared. If they are two versions of the same report, match the columns by hand in "Comparison settings".',
     'sum.noChangeCols': 'No row differences in the shared columns, but the columns are not the same: {cols}.', 'sum.colsGone': 'not in the new version: {names}', 'sum.colsNew': 'only in the new version: {names}',
     'sum.noMeasure': 'Rows changed: {c} · added: {a} · removed: {r}.',
+    'fl.title': 'Filter', 'fl.off': 'Show rows above or below a value', 'fl.field': 'Based on', 'fl.diff': 'Difference', 'fl.old': 'Old value', 'fl.new': 'New value', 'fl.min': 'At least', 'fl.max': 'At most', 'fl.pct': 'Change at least (%)', 'fl.pctRule': 'change at least {v}%', 'fl.dir': 'Direction', 'fl.all': 'Rises and falls', 'fl.up': 'Rises only', 'fl.down': 'Falls only', 'fl.clear': 'Clear filter',
+    'fl.shown': 'Showing {n} of {t} differences.', 'fl.share': 'Showing {n} of {t} differences; they hold {p} of all movement in {m}.', 'fl.note': 'The summary and chart describe the whole file; the filter only narrows the list.', 'fl.pts': 'In a percentage column the limits are in points.', 'fl.bad': 'Enter a number (e.g. 5,000 or 2.5); this box was not applied.', 'fl.range': '"At least" is larger than "at most"; no row can match.', 'fl.none': 'No row in this tab matches the filter.', 'ex.pass': 'Matches filter', 'ex.yes': 'yes',
+    'sum.unit': '{m} rose in {u} rows and fell in {d}; median change {p}.', 'sum.unitUp': '{m} rose in {u} rows; median rise {p}.', 'sum.unitDown': '{m} fell in {d} rows; median change {p}.', 'sum.unitSame': '{m} did not change in any row.',
+    'set.kind': 'This column', 'kind.sum': 'Can be summed (amount, quantity)', 'kind.unit': 'Cannot be summed (unit price, rate)', 'un.title': 'Spread of the change', 'un.rows': '{n} rows', 'un.rows.one': '1 row', 'un.lt': 'below {b}', 'un.gt': 'above {a}', 'un.to': '{a} … {b}',
+    'kind.sum.product': 'Summed: {ex}.', 'kind.unit.product': '"{m}" was not summed, because {ex}. Change it in the settings if this is wrong.', 'kind.sum.total': 'Summed: the total row in the file also sums this column.',
+    'kind.sum.name': 'Recognised by the column name.', 'kind.unit.name': '"{m}" looks like a unit price or rate by its name, so it was not summed. Change it in the settings if this is wrong.', 'kind.sum.user': 'Your choice.', 'kind.unit.user': '"{m}" was not summed, as you chose.', 'kind.sum.picked': 'The type is unclear, so it was summed. Change it if it is a unit price or rate.',
+    'n.askKind': 'Can this column be summed?|It is unclear whether "{col}" is an amount or a unit price, so its total is not shown.',
     'sum.rows': 'Rows: {o} → {n}', 'sum.noChange': 'The two versions are the same: no rows added, removed or changed by key.',
     'chip.added': 'Added', 'chip.removed': 'Removed', 'chip.changed': 'Changed', 'chip.same': 'Same',
     'key.title': 'Key', 'key.lead': 'The column(s) that match rows. Suggested: {cols}.',
@@ -83,21 +97,21 @@ const D = {
     'set.onlyA': 'Columns only in the old version: {names}', 'set.onlyB': 'Columns only in the new version: {names}',
     'set.mapLabel': 'New-version column for "{c}"', 'set.unmapped': '"{b}" is now matched to "{a}"; "{old}" has no match any more.',
     'set.reset': 'Back to automatic settings', 'set.mismatch': 'These settings do not fit these files; missing columns: {names}. The previous settings were kept.', 'set.tolBad': 'Tolerance must be 0 or a positive number (e.g. 0.5).',
-    'set.measure': 'Column whose total to track', 'set.dim': 'Break the change down by', 'set.dimNone': '— no breakdown —', 'set.tol': 'Numeric tolerance', 'set.tolHint': 'Differences up to this are ignored (rounding). In percentage columns it is in points: 0.5 ignores a change of 0.5 pts.',
+    'set.measure': 'Column to track', 'set.dim': 'Break the change down by', 'set.dimNone': '— no breakdown —', 'set.tol': 'Numeric tolerance', 'set.tolHint': 'Differences up to this are ignored (rounding). In percentage columns it is in points: 0.5 ignores a change of 0.5 pts.',
     'set.ci': 'Ignore upper/lower case in text', 'set.zeros': 'Ignore leading zeros in the key', 'set.zerosHint': '"00123" and 123 become the same key. Leave it off if "001" and "1" are two different records.',
     'set.unlike': '"{a}" and "{b}" do not look alike: their totals are {sa} and {sb}, more than 10 times apart. If this is the right column, ignore this warning.', 'set.save': 'Save settings (.json)', 'set.load': 'Load settings', 'set.loaded': 'Settings applied: {name}', 'set.bad': 'This file is not a Kıyas settings file.',
     'br.title': 'Total bridge', 'br.old': 'Old total', 'br.added': 'New rows', 'br.changed': 'Changed rows', 'br.removed': 'Removed rows', 'br.new': 'New total',
-    'br.pickMeasure': 'No column was chosen for the bridge: the numeric columns ({cols}) look like unit prices or rates, whose totals mean nothing. Choose one in "Comparison settings" if needed.', 'br.noNumeric': 'There is no matched numeric column, so no bridge is drawn.',
+    'br.askFirst': 'The bridge is drawn once the question above is answered.', 'br.pickMeasure': 'No column was chosen for the bridge: the numeric columns ({cols}) look like unit prices or rates, whose totals mean nothing. Choose one in "Comparison settings" if needed.', 'br.noNumeric': 'There is no matched numeric column, so no bridge is drawn.',
     'br.within': 'Within tolerance', 'br.rows': '{n} rows', 'br.ariaSplit': 'Changed rows: increases {u}, decreases {d}.', 'unit.pts': '{v} pts', 'unit.pts.one': '{v} pt', 'br.rows.one': '1 row', 'br.rowsIn': '{m}: {n} rows', 'br.rowsIn.one': '{m}: 1 row', 'br.axis': 'The axis starts at {v}, not at zero; total bars are not drawn to scale (break mark).',
     'br.aria': '{m} total bridge: old total {o}; new rows {a}; changed rows {c}; removed rows {r}; new total {n}.',
     'br.dimTitle': '{dim} values driving the change', 'br.net': 'Net change', 'br.blank': '(blank)', 'br.scroll': 'Scroll sideways to see the whole chart →',
     'tab.changed': 'Changed', 'tab.added': 'Added', 'tab.removed': 'Removed', 'tab.same': 'Unchanged', 'tabs.label': 'Change type',
     'tbl.search': 'Search', 'tbl.more': 'Show {n} more rows', 'tbl.more.one': 'Show 1 more row', 'tbl.empty': 'No rows of this type.', 'tbl.cols': 'Changed columns',
     'tbl.row': 'Row (old → new)', 'tbl.noHit': 'No results for "{q}" on this tab.', 'tbl.old': 'old value', 'tbl.new': 'new value',
-    'tbl.sort': 'Sort', 'tbl.sortFile': 'File order', 'tbl.sortImpact': 'Largest change first ({m})', 'tbl.days': '{n} days', 'tbl.days.one': '1 day', 'tbl.dupAt': 'occurrence {n} · row {a} → {b}', 'tbl.at': 'row {a} → {b}', 'tbl.atOne': 'row {n}', 'ex.rowOld': 'Row (old)', 'ex.rowNew': 'Row (new)', 'ex.row': 'Row', 'swap': 'Swap the old and new file',
+    'tbl.sort': 'Sort', 'tbl.sortFile': 'File order', 'tbl.sortImpact': 'Largest change first ({m})', 'tbl.sortPct': 'Most changed first ({m})', 'tbl.days': '{n} days', 'tbl.days.one': '1 day', 'tbl.dupAt': 'occurrence {n} · row {a} → {b}', 'tbl.at': 'row {a} → {b}', 'tbl.atOne': 'row {n}', 'ex.rowOld': 'Row (old)', 'ex.rowNew': 'Row (new)', 'ex.row': 'Row', 'swap': 'Swap the old and new file',
     'ex.btn': 'Download the differences (Excel)', 'ex.done': 'Downloaded: {name}', 'ex.sheet.summary': 'Summary', 'ex.old': 'old', 'ex.new': 'new', 'ex.diff': 'change',
     'ex.k.file': 'File', 'ex.k.key': 'Key', 'ex.k.rows': 'Rows', 'ex.k.measure': 'Tracked column', 'ex.k.date': 'Date',
-    'ex.k.sheet': 'Sheet', 'ex.k.tol': 'Numeric tolerance', 'ex.k.ci': 'Upper/lower case', 'ex.k.zeros': 'Leading zeros in the key', 'ex.ci.on': 'ignored', 'ex.ci.off': 'compared', 'ex.k.cols': 'Column changes', 'ex.k.within': 'Within tolerance', 'ex.k.up': 'Changed rows: increases', 'ex.k.down': 'Changed rows: decreases', 'ex.pts': 'pts', 'ex.note': 'Generated with Kıyas (kiyas.ysfdurak.com). Changed cells are yellow, new rows green, removed rows red.',
+    'ex.k.sheet': 'Sheet', 'ex.k.tol': 'Numeric tolerance', 'ex.k.ci': 'Upper/lower case', 'ex.k.zeros': 'Leading zeros in the key', 'ex.ci.on': 'ignored', 'ex.ci.off': 'compared', 'ex.k.cols': 'Column changes', 'ex.k.within': 'Within tolerance', 'ex.k.up': 'Changed rows: increases', 'ex.k.down': 'Changed rows: decreases', 'ex.k.nup': 'Rows that rose', 'ex.k.ndown': 'Rows that fell', 'ex.k.median': 'Median change', 'ex.pts': 'pts', 'ex.note': 'Generated with Kıyas (kiyas.ysfdurak.com). Changed cells are yellow, new rows blue, removed rows orange.',
     'n.tooLarge': 'File too large|{name} exceeds the limit (200 MB or 8 million filled cells).', 'n.xls': 'Old Excel format|{name} is an old .xls file. In Excel use File › Save As › Excel Workbook (.xlsx) and try again.',
     'n.protected': 'File is encrypted or protected|{name} could not be opened. Remove the protection and try again.', 'n.notTable': 'No table found|{name} does not look like an Excel or CSV file.',
     'n.seq': 'Row numbering not compared|{names} only numbers the rows; it shifts when a row is inserted, so it is not counted as a change.', 'n.otherSheets': 'Other sheets changed too|In these workbooks {names} also differ. Change the sheet above to compare them.', 'n.pageHeads': 'Repeated headers skipped|{n} header rows repeated on each page were not compared.', 'n.pageHeads.one': 'Repeated header skipped|1 header row repeated on a page was not compared.', 'n.totals': 'Total rows set aside|{n} total rows were not compared: {labels}.', 'n.totals.one': 'Total row set aside|1 total row was not compared: {labels}.', 'n.empty': 'Empty file|{name} has no filled cells.',
@@ -214,7 +228,11 @@ export function summaryText(t, lang, res) {
     const cols = colsText(t, res);
     return cols ? t('sum.noChangeCols', { cols }) : t('sum.noChange');
   }
-  if (!b) return t('sum.noMeasure', { c: fmt(lang, d.changed.length), a: fmt(lang, d.added.length), r: fmt(lang, d.removed.length) });
+  if (!b) {
+    const head = t('sum.noMeasure', { c: fmt(lang, d.changed.length), a: fmt(lang, d.added.length), r: fmt(lang, d.removed.length) }), u = res.unit; if (!u) return head;
+    const m = pairName(res, u.measure); if (!u.up && !u.down) return `${head} ${t('sum.unitSame', { m })}`;
+    return `${head} ${t(u.up && u.down ? 'sum.unit' : u.up ? 'sum.unitUp' : 'sum.unitDown', { m, u: fmt(lang, u.up), d: fmt(lang, u.down), p: unitChange(t, lang, u, u.median) })}`;
+  }
   const m = pairName(res, b.measure), dp = measureDigits(res), v = (x, s) => fmtFixed(lang, x, s, dp);
   const head = Math.abs(b.delta) < 1e-9 ? t('sum.same', { m, o: v(b.oldTotal) })
     : t('sum.delta', { m, o: v(b.oldTotal), n: v(b.newTotal), d: v(b.delta, true), p: b.oldTotal ? pct(lang, b.delta / Math.abs(b.oldTotal)) : '—' });
@@ -230,6 +248,14 @@ export function summaryText(t, lang, res) {
   const only = !b.counts.up && !b.counts.down && !b.counts.within && d.changed.length ? ' ' + t('sum.other', { n: n(d.changed.length) }) : '';
   return (parts.length ? `${head} ${t('sum.parts', { parts: parts.join(' · ') })}` : head) + only;
 }
+/** Birim fiyat değişimi "+%30,5"; yüzde sütununda "+3 puan" */
+export const unitChange = (t, lang, u, x) => (x == null ? '—' : u.pts ? fmtPts(t, lang, x, digitsFor(lang, 0, x * 100)) : pct(lang, x) || '%0');
+/** İzlenen sütunun neden toplandığı ya da toplanmadığı (ayar panelinde ve grafiğin altında) */
+export const kindText = (t, res) => { const k = res.track; return k ? t(`kind.${k.kind}.${k.why}`, { ex: k.ex || '', m: pairName(res, k.k) }) : ''; };
+/** Filtrenin özeti: kaç fark gösteriliyor, toplam hareketin ne kadarı bunlarda (F: rowFilter sonucu) */
+export const filterText = (t, lang, res, F) => (!F.active ? '' : t(F.share == null ? 'fl.shown' : 'fl.share', { n: fmt(lang, F.shown), t: fmt(lang, F.total), m: pairName(res, res.track.k), p: (F.share > 0 ? pct(lang, F.share).replace('+', '') : lang === 'en' ? '0%' : '%0') }));
+/** Ölçütün kendisi: "Fark: en az 5.000 · Değişim en az % 10 · Yalnız artan" */
+export const filterRule = (t, lang, f) => [f.min != null || f.max != null ? `${t('fl.' + f.field)}: ${[f.min != null ? `${t('fl.min').toLocaleLowerCase(lang)} ${fmt(lang, f.min, false, 10)}` : '', f.max != null ? `${t('fl.max').toLocaleLowerCase(lang)} ${fmt(lang, f.max, false, 10)}` : ''].filter(Boolean).join(', ')}` : '', f.pct != null ? t('fl.pctRule', { v: fmt(lang, f.pct, false, 10) }) : '', f.dir !== 'all' ? t('fl.' + f.dir) : ''].filter(Boolean).join(' · ');
 export function keyText(t, res) {
   const { key } = res, cols = key.cols.map(k => pairName(res, k)).join(' + ');
   const s = key.reason === 'none' ? t('key.none') : (key.reason === 'saved' || key.reason === 'manual') ? (key.cols.length ? t('key.' + key.reason) : t('key.noneChosen')) : t('key.' + key.reason, { cols, a: key.dupA, b: key.dupB });
@@ -245,6 +271,7 @@ export function resultNotes(t, res) {
   const { A, B, diff: d } = res, out = [];
   if (res.blocked) return out;
   if (A.headerRow || B.headerRow) out.push({ code: 'header', level: 'info', args: { a: A.headerRow + 1, b: B.headerRow + 1 } });
+  if (res.askKind != null) out.push({ code: 'askKind', action: 'askKind', args: { col: pairName(res, res.askKind), name: A.columns[res.map.pairs[res.askKind].a].name } });
   if (d.skipped && d.skipped.length) out.push({ code: 'seq', level: 'info', args: { names: d.skipped.map(k => `"${pairName(res, k)}"`).join(', ') } });
   if (A.pageHeads + B.pageHeads) out.push({ code: 'pageHeads', level: 'info', args: { n: A.pageHeads + B.pageHeads } });
   const tot = A.skippedTotals + B.skippedTotals;

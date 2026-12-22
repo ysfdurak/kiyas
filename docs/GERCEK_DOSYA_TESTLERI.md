@@ -90,6 +90,17 @@ Cevabı bilinen ağır değişimler (üreten betik Kıyas'ın kodunu kullanmaz):
 | 8 gerçek tablo (3 Türkçe, 5 İngilizce): satırların %15–30'u silindi, %20'si eklendi, sayıların %85'i değişti; karışık satır ve sütun sırası, yeni yıl başlığı, metin sayı | 96 | 77 | 96 |
 | Uydurma depo raporu (60 Türkçe, 60 İngilizce): iki satırlı birleşik başlık, ara toplam, dipnot, kapak sayfası, iki sütunlu anahtar, tarih ve sayı yazımı değişimi; toplam tutarlar da karşılaştırıldı | 120 | 60 | 120 |
 
+## Sütun toplanır mı? (0.4.0)
+
+284 gerçek iş kitabında (Enron) `measureKinds` çalıştırıldı ve hesapla bulunan sütunlar elle okundu.
+
+- **Hesap kuralı** (A × B = C) 9 birim fiyat ya da çevrim katsayısı buldu, hepsi doğru. İkisinin adı boştu (`#14`), addan anlaşılamazdı.
+- **Toplam satırı kuralı** 284 sütunun toplandığını gösterdi; çoğunun adı bir şey söylemiyordu.
+- **Çıkarılan kural:** "toplam satırı boş bıraktıysa toplanmaz" denendi; "Cost", "Market Value" gibi tutarları elediği için kaldırıldı.
+- Sayısal sütunların çoğunda hiçbir kanıt yok; bunlarda toplam yazılmaz, gerekirse sorulur.
+
+ÇEM 2025 → 2026 birim fiyatında 786 artış ve %38,36 ortanca, pandas hesabıyla aynı çıktı.
+
 ## Bilinen sınırlar
 
 - 70 MB'lık, 225 sütunlu iki dosya yaklaşık 2 dakika sürer (önceki sürümde de böyleydi). Birkaç bin satırlık raporlar bir saniyenin altındadır.
