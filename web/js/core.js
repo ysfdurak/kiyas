@@ -266,9 +266,9 @@ export function normValue(v, type, style, o = {}) {
 /** Aynı adlı sütunlar eşleşir; kalanlar için ad + değer benzerliğiyle öneri. Dönüş: [{a, b, how, score}], yeni ve kalkan sütunlar. */
 const MONTHS = /(?<!\p{L})(ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)(?!\p{L})/gu;
 /** Sütun adının yılı ve ayı çıkarılmış hâli; adda dönem yoksa ya da dönemden başka sözcük kalmıyorsa ''. */
-export function periodless(name) {
+export function periodless(name, bare = false) {
   const s = norm(name).replace(/i\u0307/g, 'i'), t = s.replace(/(?<!\d)(19|20)\d{2}(?!\d)/g, '#').replace(/(?<!\p{L})(fy|q|ç)\s?\d{1,2}(?!\d)/gu, '#').replace(MONTHS, '#');
-  return t !== s && /\p{L}{2,}/u.test(t) ? t.replace(/\s+/g, ' ') : '';
+  return t !== s && (bare || /\p{L}{2,}/u.test(t)) ? t.replace(/\s+/g, ' ') : '';   // bare: adı yalnız dönem olan sayfa ("Şubat 2026")
 }
 export function mapColumns(A, B) {
   const pairs = [], usedA = new Set(), usedB = new Set();
@@ -607,7 +607,7 @@ export function measureKinds(A, B, map) {
   }
   votes[0].forEach(v => { if (!votes[1].has(v)) return; const [x, y, z] = v.split(',').map(Number), int = k => A.columns[map.pairs[k].a].integer && B.columns[map.pairs[k].b].integer;
     let u = int(x) !== int(y) ? (int(x) ? y : x) : [x, y].find(k => nameKind(nm(k)) === 'unit'), q = u === x ? y : x; if (u != null && int(x) !== int(y) && nameKind(nm(q)) === 'unit' && nameKind(nm(u)) !== 'unit') [u, q] = [q, u];   // tam sayı yazılmış fiyat, küsuratlı miktar (kg)
-    if (u == null) return; const ex = `${nm(q)} × ${nm(u)} = ${nm(z)}`; prod.set(u, { kind: 'unit', ex }); prod.set(q, { kind: 'sum', ex }); if (!prod.has(z)) prod.set(z, { kind: 'sum', ex }); });
+    if (u == null) return; const ex = `${nm(q)} × ${nm(u)} = ${nm(z)}`; prod.set(u, { kind: 'unit', ex }); prod.set(q, { kind: 'sum', ex }); (out.products ||= []).push({ q, u, z, ex }); if (!prod.has(z)) prod.set(z, { kind: 'sum', ex }); });
   // 2. Dosyanın kendi toplam satırı: değer, üstündeki satırların toplamına eşitse sütun toplanır. Tersi kanıt değildir: 300 gerçek iş kitabında
   // toplam satırı boş bırakılan sütunların çoğu yine tutardı ("Cost", "Market Value").
   const tot = new Map();
@@ -720,7 +720,7 @@ export function compare(rawA, rawB, settings = {}, meta = {}) {
   // Yalnız değer benzerliğiyle tahmin edilmiş eşleşme (ör. "Tutar" ↔ "Maaş") iki dosyayı ilişkili kılmaz.
   // Kullanıcı ayara dokunduysa (eşleştirmeyi elle onayladıysa) durdurulmaz.
   const blocked = !settings.pairs && !map.pairs.some(p => p.how !== 'similar') ? 'noCommon' : null;
-  return { A, B, map, key, diff: d, bridge: br, track, unit, askKind: ask ?? null, opts: { tol, ci, zeros }, blocked, styleAsk, zeroKeys: zeros ? [] : zeroKeyPairs(A, B, map, d, key.cols) };
+  return { A, B, map, key, diff: d, bridge: br, track, unit, pv: br && track ? priceVolume(A, B, map, d, kinds, measure) : null, fxLoss: formulaLoss(A, B, map, d, meta.fxA, meta.fxB), askKind: ask ?? null, opts: { tol, ci, zeros }, blocked, styleAsk, zeroKeys: zeros ? [] : zeroKeyPairs(A, B, map, d, key.cols) };
 }
 /** Kaydedilmiş ayar: sütun adlarıyla eşleştirme ve anahtar (bir sonraki ayın dosyalarına uygulanır).
  *  auto verilirse, otomatik eşleştirmeyle aynı olan çiftler kendi nedenini ("aynı ad", "benzer") korur. */
@@ -740,6 +740,57 @@ function namesToKey(A, map, names, source) {
 }
 /** İki dosya yer değiştirince ayar da döner: eşleştirme ve başlık satırı taraf değiştirir; anahtar, ölçü ve dağılım eski dosyanın adıyla
  *  tutulduğu için eşleşen sütunun öbür dosyadaki adına çevrilir. Eşleştirmesi olmayan ayar (yalnız tolerans gibi) aynı kalır. */
+/* ---------------------------------------------------------------- Neden değişti: fiyat mı, miktar mı */
+
+/**
+ * İzlenen tutar = miktar × birim fiyat ise değişen satırlardaki farkı ikiye böler (V1.1, K55).
+ * Miktar etkisi = (yeni miktar − eski miktar) × eski fiyat; fiyat etkisi = (yeni fiyat − eski fiyat) × yeni miktar. İkisinin toplamı
+ * tam olarak yeni − eski çarpımdır; tutardaki yuvarlama ya da elle düzeltme farkı "diğer"de kalır. Yeni ve kalkan satırlar girmez.
+ */
+export function priceVolume(A, B, map, d, kinds, k) {
+  const t = (kinds.products || []).find(x => x.z === k); if (!t) return null;
+  const val = (T, side, i, c) => parseNumber(T.rows[i][map.pairs[c][side]], T.columns[map.pairs[c][side]].style);
+  let price = 0, volume = 0, other = 0, rows = 0;
+  d.changed.forEach(m => {
+    const z0 = val(A, 'a', m.a, k) ?? 0, z1 = val(B, 'b', m.b, k) ?? 0; if (numSame(z0, z1, d.tol || 0)) return; rows++;
+    const [q0, u0, q1, u1] = [val(A, 'a', m.a, t.q), val(A, 'a', m.a, t.u), val(B, 'b', m.b, t.q), val(B, 'b', m.b, t.u)];
+    if ([q0, u0, q1, u1].some(x => x == null)) { other += z1 - z0; return; }
+    const v = (q1 - q0) * u0, p = (u1 - u0) * q1; volume += v; price += p; other += z1 - z0 - v - p;
+  });
+  return rows ? { price, volume, other, rows, q: t.q, u: t.u, ex: t.ex } : null;
+}
+
+/* ---------------------------------------------------------------- Formül yerine yazılmış sayı */
+
+/** Eski sürümde formül olan, yeni sürümde elle yazılmış sayı bulunan hücreler. fx: ham satır indisi → formüllü sütun indisleri.
+ *  Formüllerin neredeyse hepsi gittiyse dosya "değer olarak" kaydedilmiştir; tek tek hata sayılmaz (all). */
+export function formulaLoss(A, B, map, d, fxA, fxB) {
+  if (!fxA || !fxB) return null; const cells = []; let had = 0, n = 0;
+  const has = (fx, r, c) => { const l = fx[r]; return !!l && l.includes(c); };
+  [...d.changed, ...d.unchanged].sort((x, y) => x.b - y.b).forEach(m => map.pairs.forEach((p, k) => {
+    if (!has(fxA, A.rowNo[m.a] - 1, A.columns[p.a].src)) return; had++; const v = B.rows[m.b][p.b];
+    if (typeof v !== 'number' || has(fxB, B.rowNo[m.b] - 1, B.columns[p.b].src)) return; n++; if (cells.length < 50) cells.push({ row: B.rowNo[m.b], k });
+  }));
+  return n ? { n, had, cells, all: had >= 5 && n >= 0.9 * had } : null;
+}
+
+/* ---------------------------------------------------------------- Bütün sayfalar */
+
+/** İki kitabın sayfa eşleri: önce aynı ad, sonra yılı/ayı farklı aynı ad ("Şubat 2026" ↔ "Mart 2026"). Gizli sayfalar girmez. */
+export function sheetPairs(wa, wb) {
+  const a = wa.sheets.filter(s => !s.hidden), b = wb.sheets.filter(s => !s.hidden), used = new Set(), pairs = [];
+  a.forEach(s => { const x = b.find(y => !used.has(y) && norm(y.name) === norm(s.name)); if (x) { used.add(x); pairs.push([s, x]); } });
+  const one = (l, k) => l.filter(s => periodless(s.name.replace(/_/g, ' '), true) === k).length === 1;
+  a.forEach(s => { if (pairs.some(p => p[0] === s)) return; const k = periodless(s.name.replace(/_/g, ' '), true); if (!k || !one(a, k) || !one(b, k)) return; const x = b.find(y => !used.has(y) && periodless(y.name.replace(/_/g, ' '), true) === k); if (x) { used.add(x); pairs.push([s, x]); } });
+  return { pairs: pairs.sort((x, y) => a.indexOf(x[0]) - a.indexOf(y[0])), onlyA: a.filter(s => !pairs.some(p => p[0] === s)).map(s => s.name), onlyB: b.filter(s => !used.has(s)).map(s => s.name) };
+}
+/** Bir sayfa eşinin tek satırlık sonucu. Karşılaştırılamayan sayfa (ortak sütun yok, boş) sessizce "aynı" sayılmaz: ok false. */
+export function sheetRow(name, nameB, res) {
+  if (!res || res.blocked || (!res.A.rows.length && !res.B.rows.length)) return { name, nameB, ok: false };
+  const d = res.diff, b = res.bridge;
+  return { name, nameB, ok: true, changed: d.changed.length, added: d.added.length, removed: d.removed.length, measure: b ? res.B.columns[res.map.pairs[b.measure].b].name : null, delta: b ? b.delta : null, oldTotal: b ? b.oldTotal : null, cols: res.map.removed.length + res.map.added.length };
+}
+
 /* ---------------------------------------------------------------- Filtre */
 
 /** Ayar dosyasından ya da ekrandan gelen filtre: { field: 'diff'|'old'|'new', min, max, pct, dir: 'all'|'up'|'down' }. Boş filtre null döner. */
