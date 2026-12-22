@@ -3,58 +3,21 @@
 // xlsx için dış kütüphane yok: JSZip ile açılan OOXML parçaları burada okunur (yalnız değerler; biçim ve formül değil).
 // Neden kendi okuyucumuz? npm'deki SheetJS (0.18.5) bilinen açıklar taşıyor; düzeltilmiş sürüm npm'de yok.
 
+import { metinCoz, satirlaraAyir, IceAktarmaHatasi } from './ice-aktarma.js';
+
 export const LIMITS = { fileBytes: 200 * 1024 * 1024, entryBytes: 400 * 1024 * 1024, cells: 8_000_000 };
 
 /* ---------------------------------------------------------------- CSV */
 
-/** Bayttan metne: BOM; geçerli UTF-8 değilse Türkçe Windows-1254. */
-export function decodeText(b) {
-  if (b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF) return new TextDecoder('utf-8').decode(b.subarray(3));
-  if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder('utf-16le').decode(b.subarray(2));
-  if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder('utf-16be').decode(b.subarray(2));
-  try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch (e) { return new TextDecoder('windows-1254').decode(b); }
-}
-
-/** Ayırıcıyı ilk satırlardan bulur: her satırda aynı sayıda geçen ve en sık olan aday. */
-export function detectDelimiter(text) {
-  const lines = text.split(/\r?\n/).filter(l => l.trim()).slice(0, 30);
-  let best = ',', score = -1;
-  for (const d of [';', ',', '\t', '|']) {
-    const counts = lines.map(l => splitCsvLine(l, d).length);
-    if (!counts.length) continue;
-    const freq = new Map(); counts.forEach(c => freq.set(c, (freq.get(c) || 0) + 1));
-    const mode = [...freq.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0];
-    const same = freq.get(mode) / counts.length;
-    const s = mode > 1 ? same * 10 + Math.min(mode, 50) / 50 : 0;
-    if (s > score) { score = s; best = d; }
-  }
-  return best;
-}
-function splitCsvLine(l, d) { return parseCsv(l, d)[0] || []; }
-
-/** RFC 4180 benzeri: tırnaklı alan, "" kaçışı, alan içinde satır sonu. */
-export function parseCsv(text, delim) {
-  const rows = []; let row = [], cur = '', q = false, i = 0; const n = text.length;
-  while (i < n) {
-    const c = text[i];
-    if (q) {
-      if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i += 2; continue; } q = false; i++; continue; }
-      cur += c; i++; continue;
-    }
-    if (c === '"' && cur === '') { q = true; i++; continue; }
-    if (c === delim) { row.push(cur); cur = ''; i++; continue; }
-    if (c === '\r') { i++; continue; }
-    if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; i++; continue; }
-    cur += c; i++;
-  }
-  if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
-  return rows;
-}
-
+/** Kodlama, ayraç ve ayrıştırma ortak paketten (ysfdurak.com/sablonlar/ice-aktarma); burada yeniden yazılmaz. */
 export function readCsv(bytes, name = 'csv') {
-  const text = decodeText(bytes), delim = detectDelimiter(text);
-  const rows = parseCsv(text, delim).map(r => r.map(v => (v === '' ? null : v)));
-  return { sheets: [{ name, rows }], delimiter: delim };
+  let t;
+  try { t = satirlaraAyir(metinCoz(bytes).metin); } catch (e) {
+    if (!(e instanceof IceAktarmaHatasi)) throw e;
+    const code = e.kod === 'bos' ? 'empty' : 'notTable';
+    throw Object.assign(new Error(code), { code });
+  }
+  return { sheets: [{ name, rows: t.satirlar.map(r => r.map(v => (v === '' ? null : v))) }], delimiter: t.ayrac };
 }
 
 /* ---------------------------------------------------------------- XLSX */

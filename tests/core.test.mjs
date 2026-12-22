@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { compare, toTable, mapColumns, guessKey, diffTables, bridge, parseNumber, parseDate, findHeader } from '../web/js/core.js';
-import { readWorkbook, readCsv, serialToDate, isDateFormat, detectDelimiter } from '../web/js/read.js';
+import { readWorkbook, readCsv, serialToDate, isDateFormat } from '../web/js/read.js';
 import { sampleRows } from '../web/js/sample.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -104,9 +104,9 @@ test('köprü her zaman kapanır: rastgele 1000 çift (özellik testi)', () => {
 
 test('CSV: noktalı virgül, Türkçe sayı, Windows-1254 kodlama, tırnak içinde satır sonu', () => {
   const text = 'Kod;Açıklama;Tutar\r\nA1;"Şişe; 1 lt";1.250,50\r\nA2;"İki\nsatır";300\r\n';
-  assert.equal(detectDelimiter(text), ';');
   const win = new Uint8Array([...text].map(ch => ({ 'Ş': 0xDE, 'ş': 0xFE, 'İ': 0xDD, 'ı': 0xFD, 'Ç': 0xC7, 'ç': 0xE7 }[ch] ?? ch.charCodeAt(0))));
   const wb = readCsv(win, 'x');
+  assert.equal(wb.delimiter, ';');
   assert.equal(wb.sheets[0].rows[0][1], 'Açıklama');
   assert.equal(wb.sheets[0].rows[1][1], 'Şişe; 1 lt');
   assert.equal(wb.sheets[0].rows[2][1], 'İki\nsatır');

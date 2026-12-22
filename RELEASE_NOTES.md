@@ -5,6 +5,7 @@
 - **Araya giren satır listeyi bozmaz.** Anahtarı olmayan ya da yinelenen dosyalarda satırlar içeriğine göre hizalanır; tek satır eklenince altındakiler "değişti" görünmez.
 - **Toplam iki kez sayılmaz.** "Totals" satırı ve altındaki illerin toplamı olan bölge satırları kıyasa girmez, notta yazılır.
 - **Yıl başlıkları** ("Kalem | 2022 | 2023") başlık olarak tanınır.
+- **CSV okuma ortak pakette.** Tek sütunda "1,5" iki sütuna bölünmez; Excel'in `sep=;` satırı veri sayılmaz.
 - **English.** Rows without a unique key are aligned by content; "Totals" and region rows that sum the rows below them are left out; year headings are recognised.
 
 ## 0.2.2 · 22 Aralık 2026 (kurum paketi)

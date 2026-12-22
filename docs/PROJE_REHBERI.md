@@ -122,6 +122,8 @@ dosya (xlsx/csv) ─► read.js ─► ham satırlar ──┐
 
 ## 11. Değişiklik günlüğü
 
+- **22 Aralık 2026 · ortak içe aktarma paketi:** CSV okuma (kodlama, ayraç, tırnak) `web/js/ice-aktarma.js`'e geçti (kaynağı `ysfdurak.com/sablonlar/ice-aktarma`; kopya elle değişmez). Düzelen: tek sütunda "1,5" iki sütuna bölünüyordu, `sep=;` satırı veri sayılıyordu. .xlsx okuyucu projede kaldı. `tests/ortak-ice-aktarma.test.mjs`.
+
 - **14 Aralık 2026 · kullanıcı kararları (2. tur):** K58 "15%" = 0,15 (Excel %15 biçimiyle eşit), yüzde sütununda fark "+3 puan" ve tolerans puan olarak; K61 köprüde artış/azalış ayrı yazılır, özet iki parça, Excel Özet iki satır. Ders: aynı değeri iki kaynak (CSV metni, Excel biçimi) farklı ölçekte veriyordu; okuyucu biçim bilgisini (`sheet.pct`) çekirdeğe taşır, gösterim tek fonksiyondan (`cellChange`) ekran ve MCP'ye gider. Koruma: `tests/tarama-bulgulari.test.mjs` (K58, K61), `tests/mcp.test.mjs`, `tests/arayuz_test.py` (390 px dahil).
 
 - **14 Aralık 2026 · çok gözlü inceleme:** İki bağımsız inceleyicinin 72 kümesinden ciddi olanlar düzeltildi (ortak sütun yokken durma, okunamayan/boş dosya, ara toplam, tek tolerans kuralı, ayar doğrulama, anahtarsız eşleme, bağlam sütunları, köprü ekseni). Ders: aynı sayı (değişen satır) dört yerde (çip, cümle, köprü, Excel) ayrı hesaplanıyordu; artık köprü ve liste `numSame` ile aynı kuralı kullanır. Koruma: `tests/tarama-bulgulari.test.mjs`, `tests/i18n.test.mjs`, `tests/arayuz_test.py` (CI).
