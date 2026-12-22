@@ -1,6 +1,6 @@
 // Kıyas · tarayıcı arayüzü. Dosyaları okur (read.js), karşılaştırmayı Worker'a yaptırır (core.js), sonucu çizer.
 // Modelden ya da dosyadan gelen HER değer esc() ile kaçışlanır.
-import { readWorkbook } from './read.js';
+import { readWorkbook, otherChangedSheets } from './read.js';
 import { compare, settingsOf, swapSettings, missingNames, parseNumber, norm, unlikePair } from './core.js';
 import { makeT, LANGS, summaryText, keyText, noteText, fmt, fmtFixed, measureDigits, pairName, fmtDate, resultNotes, cellChange, cellText, pctCol } from './i18n.js';
 import { sampleRows, sampleNames } from './sample.js';
@@ -66,6 +66,17 @@ function zip() {
   });
   return zipYukleniyor;
 }
+/* Eski .xls okuyucusu (950 KB) yalnız .xls seçilince yüklenir */
+let xlsYukleniyor = null;
+function xls() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  xlsYukleniyor ||= new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = 'vendor/xlsx.full.min.js';
+    s.onload = () => res(window.XLSX); s.onerror = () => { xlsYukleniyor = null; rej(new Error('vendor/xlsx.full.min.js yüklenemedi')); };
+    document.head.appendChild(s);
+  });
+  return xlsYukleniyor;
+}
 function setBusy(b) { state.busy = b; document.body.classList.toggle('busy', b); }
 
 /* ---------- Dosya okuma ---------- */
@@ -73,11 +84,11 @@ async function load(side, file) {
   state.notes = state.notes.filter(n => n.side !== side); state.setMsg = '';
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const wb = await readWorkbook(bytes, file.name, await zip().catch(() => undefined));   // CSV JSZip istemez
+    const wb = await readWorkbook(bytes, file.name, await zip().catch(() => undefined), xls);   // CSV JSZip istemez
     if (state.sample) { state.sample = false; state.wb = { a: null, b: null }; state.name = { a: '', b: '' }; }
     state.wb[side] = wb; state.name[side] = file.name;
     const vis = wb.sheets.map((s, i) => ({ s, i })).filter(x => !x.s.hidden);
-    const best = (vis.length ? vis : wb.sheets.map((s, i) => ({ s, i }))).reduce((m, x) => (x.s.rows.length > m.s.rows.length ? x : m));
+    const best = (vis.length ? vis : wb.sheets.map((s, i) => ({ s, i }))).reduce((m, x) => (filledRows(x.s) > filledRows(m.s) ? x : m));   // biçimlenmiş boş satırlar sayılmaz
     // Diğer dosyada aynı adlı sayfa varsa onu seç (aynı raporun iki sürümü)
     const other = side === 'a' ? 'b' : 'a', ow = state.wb[other];
     const same = ow ? wb.sheets.findIndex(s => s.name === ow.sheets[state.sheet[other]].name) : -1;
@@ -136,6 +147,8 @@ function notesHtml() {
     if (wa && wb) {
       const sa = wa.sheets[state.sheet.a], sb = wb.sheets[state.sheet.b];
       if (wa.kind === 'xlsx' && wb.kind === 'xlsx' && (wa.sheets.length > 1 || wb.sheets.length > 1) && norm(sa.name) !== norm(sb.name)) list.push({ code: 'sheets', args: { a: sa.name, b: sb.name } });
+      const others = wa.sheets.length > 1 && wb.sheets.length > 1 ? otherChangedSheets(wa, wb, sa, sb) : [];
+      if (others.length) list.push({ code: 'otherSheets', args: { names: others.slice(0, 5).map(n => `"${n}"`).join(', ') + (others.length > 5 ? `, … (${others.length})` : '') } });
       [['a', sa], ['b', sb]].forEach(([side, sh]) => { if (sh.noValue) list.push({ code: 'noValue', args: { name: state.name[side], n: fmt(lang, sh.noValue) } }); });
     }
   }

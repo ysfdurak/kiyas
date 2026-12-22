@@ -385,6 +385,14 @@ def main():
         kirp = page.evaluate('[...document.querySelectorAll(".maptable td:last-child")].some(td => td.scrollWidth > td.clientWidth + 1) || (w => w.scrollWidth > w.clientWidth + 1)(document.querySelector("#settingsBody .tablewrap"))')
         kontrol('K26 telefonda ayar tablosunun durum sütunu kırpılmaz', not kirp)
 
+        uzun = 'SPPI INDEX OUTPUT DOMESTIC Hizmet üretici fiyat endeksi yurt içi, ulaştırma ve depolama hizmetleri, 2015=100 toplam tutar'
+        for ad, zam in (('u_a.csv', 0), ('u_b.csv', 5)):
+            with open(p(ad), 'w', encoding='utf-8') as f:
+                f.write(f'Yer Kodu,{uzun},Güncelleme\n' + ''.join(f'"Çok Uzun Bir Yer Adı {i} Bölge Müdürlüğü, Türkiye",{100 + i + zam},2026-03-{10 + zam} 23:19:34\n' for i in range(1, 6)))
+        yukle(page, p('u_a.csv'), p('u_b.csv'))
+        page.wait_for_timeout(200); gen = [page.evaluate('document.documentElement.scrollWidth'), page.viewport_size['width']]
+        kontrol('Telefonda çok uzun sütun adı ve anahtar sayfayı genişletmez', gen[0] <= gen[1], gen)
+
         print('İngilizce')
         page = br.new_context(locale='en-US', viewport={'width': 1366, 'height': 900}).new_page(); page.goto(url); bekle(page)
         yukle(page, p('kod_a.csv'), p('tr_b.csv'))

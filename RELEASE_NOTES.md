@@ -4,8 +4,11 @@
 
 - **Satır numarası her yerde.** Değişen, eklenen, kalkan ve aynı kalan her satırın dosyadaki numarası anahtarın altında yazar ("satır 8 → 9"); Excel'de o satıra doğrudan gidilir. İndirilen Excel'de numaralar en sağdaki sütunlardadır, öbür sütunların yeri değişmez.
 - **Yer değiştirme düğmesi.** Eski ve yeni dosya ters seçildiyse yeniden seçmek gerekmez; elle yapılan sütun eşleştirmesi ve anahtar da birlikte döner.
+- **Gerçek dosyalarla denendi.** 11 gerçek rapor çiftinde (kamu fiyat cetveli, istatistik yayını, satın alma kitabı…) çıkan hatalar düzeltildi: içindekiler sayfasından sonraki başlık, sayfa başı tekrarları, "Sıra No" yerine "Poz No", "101.1" ile "101.10" ayrımı, İngilizce ondalıklar, `20260315` tarihleri, toplanan kod sütunları. Ayrıntı: `docs/GERCEK_DOSYA_TESTLERI.md`.
+- **Eski `.xls` dosyaları açılır.**
+- **Öteki sayfalar:** aynı kitapta karşılaştırmadığın bir sayfa da değiştiyse adı yazılır.
 - **Dosya sınırı baştan yazılı** (200 MB); önceden yalnız aşılınca görünüyordu.
-- **English.** Every row now shows its row number in both files (also in the downloaded workbook), a swap button exchanges the old and new file together with your column matching, and the 200 MB limit is stated up front.
+- **English.** Every row now shows its row number in both files (also in the downloaded workbook), a swap button exchanges the old and new file together with your column matching, and the 200 MB limit is stated up front. Tested on 11 pairs of real published files: headers after a contents page, page-break headers, row numbers used as keys, dotted codes, English decimals and compact dates are now read correctly, and old `.xls` files open.
 
 ## 0.2.2 · 22 Aralık 2026 (kurum paketi)
 

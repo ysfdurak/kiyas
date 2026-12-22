@@ -338,7 +338,8 @@ svg.bridge .brk { fill: none; stroke: var(--surface); stroke-width: 4 }
 .difftable s { color: var(--muted) }
 .difftable ins { text-decoration: none; background: color-mix(in srgb, var(--review) 18%, transparent); border-radius: 2px; padding: 0 2px }
 .difftable .delta { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums }
-.rows .tablewrap { max-height: 70vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px }
+/* relative: içindeki ekran okuyucu metinleri kaydırılan alanın dışına taşıp sayfayı genişletmesin */
+.rows .tablewrap { position: relative; max-height: 70vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px }
 .rows .listhead { margin-bottom: 10px }
 .exportrow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px }
 body.busy .result, body.busy .rows { opacity: .55; transition: opacity .2s }
@@ -366,3 +367,7 @@ body.busy .result, body.busy .rows { opacity: .55; transition: opacity .2s }
 .bar a, .bar button { display: inline-flex; align-items: center; min-height: 32px }
 [data-geri-bildirim-yer] { display: inline-flex; width: 40px; height: 40px; flex: none }
 @media (pointer: coarse) { .bar a, .bar button { min-height: 44px } }
+/* Çok uzun sütun adı (gerçek istatistik dosyası, 80 harf) sıralama kutusunu ve sayfayı genişletmez */
+.listtools { min-width: 0; max-width: 100% }
+.listtools > *, .listhead > * { min-width: 0; max-width: 100% }
+.sheet select, .formgrid select, .maptable select { text-overflow: ellipsis }

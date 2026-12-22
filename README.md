@@ -49,7 +49,7 @@ Kısmen. XLOOKUP ve koşullu biçimle ya da Power Query birleştirmesiyle kurula
 |---|---|
 | xlsx, xlsm | Okunur (değerler; formül ve biçim değil). Gizli sayfalar listelenir, varsayılan olarak seçilmez |
 | csv, txt | Okunur. Ayırıcı (`;` `,` sekme `|`) ve kodlama (UTF-8, Türkçe Windows-1254) kendiliğinden bulunur |
-| xls (eski biçim) | Okunmaz. Excel'de Dosya › Farklı Kaydet › Excel Çalışma Kitabı (.xlsx) |
+| xls (eski biçim) | Okunur, en çok 60 MB (kamu kurumları hâlâ bu biçimi yayımlıyor). Okuyucu yalnız .xls seçilince yüklenir |
 | Şifreli dosya | Okunmaz; uygulama bunu söyler |
 
 ## Klasör yapısı
