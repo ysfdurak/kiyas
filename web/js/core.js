@@ -50,13 +50,29 @@ export function parseNumber(v, style, strict = false) {
 const DATE_RE = [
   // Sona kadar okunur: "2026-03-10 (revize)" tarih değildir, eki yok sayılırsa değişiklik gizlenir
   [/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/, m => [m[1], m[2], m[3], m[4], m[5], m[6]]],
-  [/^(\d{1,2})[./](\d{1,2})[./](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/, m => [m[3], m[2], m[1], m[4], m[5], m[6]]]   // GG.AA.YYYY (Türkiye)
+  [/^(\d{1,2})[./](\d{1,2})[./](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/, (m, us) => [m[3], us ? m[1] : m[2], us ? m[2] : m[1], m[4], m[5], m[6]]],   // GG.AA.YYYY (Türkiye); us: AA/GG/YYYY
+  [/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])\.?m\.?)?$/i, (m, us) => [m[3].length > 2 ? m[3] : +m[3] + (+m[3] < 70 ? 2000 : 1900), us ? m[1] : m[2], us ? m[2] : m[1], m[4] == null ? null : (+m[4] % 12) + (/p/i.test(m[7]) ? 12 : 0), m[5], m[6]]]   // 3/22/20, 3/22/2020 5:30 PM (ABD dışa aktarımları)
 ];
-export function parseDate(v) {
+/** Sütunun gün-ay sırası: 'mdy' | 'dmy'; sure: değerden kesin mi. Karar sütun için bir kez verilir: "1/25/2024" metin kalıp
+ *  altındaki "1/2/2024" 1 Şubat sayılınca CSV ile Excel arasında her satır "değişti" görünüyordu (22 Aralık 2026, ABD dosyaları). */
+export function dateOrder(strs) {
+  let a = 0, b = 0, any = 0, us = false; const x = new Set(), y = new Set();
+  for (const s of strs) {
+    const m = /^\s*(\d{1,2})([./])(\d{1,2})[./]\d{2,4}(?:\s+(.*))?$/.exec(s); if (!m) continue;
+    if (m[2] === '.') return { order: 'dmy', sure: true };
+    any++; x.add(+m[1]); y.add(+m[3]); if (+m[1] > 12) a++; else if (+m[3] > 12) b++; if (/[ap]\.?m/i.test(m[4] || '')) us = true;
+  }
+  if (!any) return { order: 'dmy', sure: true };
+  if (a !== b) return { order: b > a ? 'mdy' : 'dmy', sure: true };
+  if (x.size >= 3 && y.size === 1) return { order: 'mdy', sure: true };   // 1/1, 2/1 … 12/1: ABD'de aylık liste
+  if (y.size >= 3 && x.size === 1) return { order: 'dmy', sure: true };
+  return { order: us ? 'mdy' : 'dmy', sure: us };
+}
+export function parseDate(v, order = 'dmy') {
   if (typeof v !== 'string') return null;
   for (const [re, f] of DATE_RE) {
     const m = re.exec(v.trim()); if (!m) continue;
-    const [y, mo, d, h, mi, sn] = f(m).map(x => (x == null ? null : +x));
+    const [y, mo, d, h, mi, sn] = f(m, order === 'mdy').map(x => (x == null ? null : +x));
     if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
     const p = n => String(n).padStart(2, '0');
     return `${y}-${p(mo)}-${p(d)}` + (h != null && (h || mi || sn) ? ` ${p(h)}:${p(mi)}` + (sn ? ':' + p(sn) : '') : '');
@@ -221,10 +237,12 @@ function profile(vals, pctCells = 0, forced = null) {
   let style = 'tr', evidence = false;
   if (strs.length) { const tr = ok('tr', true), en = ok('en', true); style = en > tr ? 'en' : 'tr'; evidence = tr !== en; }
   if (forced) style = forced;
-  const numeric = ok(style) / n, dates = strs.filter(v => parseDate(v)).length / n;
+  const numeric = ok(style) / n, ord = strs.length ? dateOrder(strs) : null, dates = strs.filter(v => parseDate(v, ord.order)).length / n;
   // Baştaki sıfırlı metin ("001", "0042") kod/sicil demektir: sayıya çevrilirse "001" ile "1" aynı anahtar olur (GH-019).
   const leadingZero = strs.some(v => /^\s*0\d+\s*$/.test(v));
   const type = numeric >= 0.9 && !leadingZero ? 'number' : dates >= 0.9 ? 'date' : 'text';
+  let dateSure = true;
+  if (type === 'date') { style = forced === 'mdy' || forced === 'dmy' ? forced : ord.order; dateSure = ord.sure || style === forced; }
   const uniq = new Set(nonEmpty.map(v => normValue(v, type, style))).size;
   const integer = type === 'number' && nonEmpty.every(v => Number.isInteger(parseNumber(v, style)));
   // Gösterim ondalığı (K30): sütundaki en çok ondalık (en çok 2). Toplamlar hep bu kadar ondalıkla yazılır:
@@ -242,7 +260,7 @@ function profile(vals, pctCells = 0, forced = null) {
     if (diff && both.length === strs.length) { ambiguous = { ex: diff.trim(), as: parseNumber(diff, style) }; evidence = false; }
   }
   const flag = integer && nonEmpty.length > 10 && uniq === 2 && nonEmpty.every(v => { const x = parseNumber(v, style); return x === 0 || x === 1; });
-  return { type, style, evidence, flag, blank: 1 - nonEmpty.length / (vals.length || 1), unique: uniq / n, distinct: uniq, integer, decimals, percent, ambiguous };
+  return { type, style, evidence, flag, blank: 1 - nonEmpty.length / (vals.length || 1), unique: uniq / n, distinct: uniq, integer, decimals, percent, ambiguous, dateSure };
 }
 
 /** Karşılaştırma için tek biçim: sayı → number, tarih → ISO, metin → kırpılmış dize. */
@@ -255,7 +273,7 @@ export function normValue(v, type, style, o = {}) {
     if (x != null && typeof v === 'string') { const m = /^\s*([-+]?)0*(\d{16,})\s*$/.exec(v); if (m) return '#' + (m[1] === '-' ? '-' : '') + m[2]; }
     return x == null ? (o.ci ? norm(v) : String(v).trim()) : x;
   }
-  if (type === 'date') return typeof v === 'string' ? (parseDate(v) || v.trim()) : v;
+  if (type === 'date') return typeof v === 'string' ? (parseDate(v, style === 'mdy' ? 'mdy' : 'dmy') || v.trim()) : v;
   let s = String(v); if (o.trim !== false) s = s.trim().replace(/\s+/g, ' ');
   if (o.ci) s = s.toLocaleLowerCase('tr');
   return s;
@@ -614,6 +632,14 @@ function resolveStyles(A, B, map, styles) {
   const redo = (T, i, style, by) => { const c = T.columns[i], amb = c.ambiguous; Object.assign(c, profile(T.rows.map(r => r[i]), c.pctCells, style)); c.ambiguous = { ex: amb.ex, as: parseNumber(amb.ex, style), by }; };
   map.pairs.forEach((p, k) => {
     const ca = A.columns[p.a], cb = B.columns[p.b];
+    // Gün-ay sırası değerden anlaşılmıyorsa öbür dosyadaki aynı sütun söyler: kesin sıra ya da hangi okumada daha çok gün tutuyor
+    if (ca.type === 'date' && cb.type === 'date' && !(ca.dateSure && cb.dateSure)) {
+      const days = (T, i, o) => new Set(T.rows.map(r => (typeof r[i] === 'string' ? parseDate(r[i], o) : r[i])).filter(v => v != null).map(v => String(v).slice(0, 10)));
+      const fix = (T, i, O, j) => { const other = days(O, j, O.columns[j].style), hit = o => { let n = 0; days(T, i, o).forEach(v => { if (other.has(v)) n++; }); return n; }, us = hit('mdy'), tr = hit('dmy');
+        if (us !== tr) Object.assign(T.columns[i], profile(T.rows.map(r => r[i]), 0, us > tr ? 'mdy' : 'dmy')); };
+      if (!ca.dateSure && cb.dateSure) fix(A, p.a, B, p.b); else if (!cb.dateSure && ca.dateSure) fix(B, p.b, A, p.a);
+      return;
+    }
     if (!(ca.ambiguous || cb.ambiguous)) return;
     const u = user.get(norm(ca.name)) || user.get(norm(cb.name));
     if (u) { if (ca.ambiguous) redo(A, p.a, u, 'user'); if (cb.ambiguous) redo(B, p.b, u, 'user'); return; }
