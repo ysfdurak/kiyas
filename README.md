@@ -49,14 +49,14 @@ Kısmen. XLOOKUP ve koşullu biçimle ya da Power Query birleştirmesiyle kurula
 |---|---|
 | xlsx, xlsm | Okunur (değerler; formül ve biçim değil). Gizli sayfalar listelenir, varsayılan olarak seçilmez |
 | csv, txt | Okunur. Ayırıcı (`;` `,` sekme `|`) ve kodlama (UTF-8, Türkçe Windows-1254) kendiliğinden bulunur |
-| xls (eski biçim) | Okunmaz. Excel'de Dosya › Farklı Kaydet › Excel Çalışma Kitabı (.xlsx) |
+| xls (eski biçim) | Okunur, en çok 60 MB (kamu kurumları hâlâ bu biçimi yayımlıyor). Okuyucu yalnız .xls seçilince yüklenir |
 | Şifreli dosya | Okunmaz; uygulama bunu söyler |
 
 ## Klasör yapısı
 
 ```
 web/              Tarayıcı sürümü (Cloudflare'de kiyas.ysfdurak.com)
-  js/read.js      Okuyucu: bağımlılıksız xlsx (JSZip ile) ve CSV
+  js/read.js      Okuyucu: bağımlılıksız xlsx (JSZip ile), CSV ve eski xls (SheetJS ile)
   js/core.js      Çekirdek: başlık bulma, sayı/tarih, sütun eşleştirme, anahtar tahmini, fark, toplam köprüsü
   js/export.js    Farklar Excel'i (bağımlılıksız OOXML yazıcı)
   js/i18n.js      TR/EN metinler ve özet cümlesi; web ve MCP aynı cümleleri kullanır
@@ -90,7 +90,7 @@ Bu proje [Apache License 2.0](LICENSE) ile yayınlanır: açık kaynaktır.
 - **Şartlar:** Dağıtılan kopyalarda lisans metni ve [NOTICE](NOTICE) dosyası korunur; değiştirilen dosyalarda değişiklik belirtilir. Lisans "Kıyas" adını ve logosunu kullanma hakkı vermez.
 - **Garanti yok:** Yazılım olduğu gibi sunulur. Bağlayıcı olan İngilizce lisans metnidir.
 - 14 Aralık 2026'dan önce yayımlanan kod ve paketler PolyForm Shield 1.0.0 ile yayınlanmıştı ve o lisansla kalır; bu tarihten itibaren yayımlanan her şey Apache-2.0'dır.
-- Üçüncü taraf bileşenler kendi lisanslarına tabidir: JSZip (MIT). Bkz. `web/vendor/README.md`.
+- Üçüncü taraf bileşenler kendi lisanslarına tabidir: JSZip (MIT), SheetJS (Apache-2.0). Bkz. `web/vendor/README.md`.
 
 **Kurum içinde kullanım:** Tarayıcı sürümü sunucu gerektirmez; `web/` klasörünü kurumunuzun iç ağındaki herhangi bir web sunucusunda (IIS, nginx, Apache) yayınlamanız yeterlidir. Dosyalar kullanıcının tarayıcısında kalır. MCP sunucusu her kullanıcının kendi bilgisayarında çalışır ve ağa çıkmaz.
 

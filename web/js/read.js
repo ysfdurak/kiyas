@@ -1,11 +1,12 @@
-// Kıyas · dosya okuyucu: xlsx ve csv
+// Kıyas · dosya okuyucu: xlsx, xls ve csv
 // DOM'a, ağa ya da dosya sistemine dokunmaz; web ve MCP aynı dosyayı kullanır.
 // xlsx için dış kütüphane yok: JSZip ile açılan OOXML parçaları burada okunur (yalnız değerler; biçim ve formül değil).
 // Neden kendi okuyucumuz? npm'deki SheetJS (0.18.5) bilinen açıklar taşıyor; düzeltilmiş sürüm npm'de yok.
+// Eski .xls (kamu kurumları hâlâ bunu yayımlıyor) ikili biçimdir: yalnız o zaman, düzeltilmiş SheetJS (0.20.3, vendor/) yüklenir.
 
 import { metinCoz, satirlaraAyir, IceAktarmaHatasi } from './ice-aktarma.js';
 
-export const LIMITS = { fileBytes: 200 * 1024 * 1024, entryBytes: 400 * 1024 * 1024, cells: 8_000_000 };
+export const LIMITS = { fileBytes: 200 * 1024 * 1024, xlsBytes: 60 * 1024 * 1024, entryBytes: 400 * 1024 * 1024, cells: 8_000_000 };
 
 /* ---------------------------------------------------------------- CSV */
 
@@ -155,14 +156,52 @@ export function looksBinary(bytes) {
 }
 const filled = sheets => sheets.some(s => s.rows.some(r => r && r.some(v => v != null && String(v).trim() !== '')));
 
+/** İki kitapta adı aynı olup içeriği farklı olan, karşılaştırmaya seçilmemiş görünür sayfalar (kullanıcı yalnız birini karşılaştırır; ötekindeki değişiklik söylenir). */
+export function otherChangedSheets(wa, wb, chosenA, chosenB) {
+  const full = r => { let n = r ? r.length : 0; while (n && (r[n - 1] == null || r[n - 1] === '')) n--; return n; };
+  const last = s => { let n = s.rows.length; while (n && !full(s.rows[n - 1])) n--; return n; };
+  const same = (x, y) => { const n = last(x); if (n !== last(y)) return false; for (let i = 0; i < n; i++) { const a = x.rows[i] || [], b = y.rows[i] || [], w = full(a); if (w !== full(b)) return false; for (let k = 0; k < w; k++) if ((a[k] ?? null) !== (b[k] ?? null)) return false; } return true; };
+  return wa.sheets.filter(s => !s.hidden && s !== chosenA).map(s => [s, wb.sheets.find(x => x.name === s.name && !x.hidden && x !== chosenB)]).filter(([s, x]) => x && !same(s, x)).map(([s]) => s.name);
+}
+
+/** Eski .xls: SheetJS'in hücreleri xlsx okuyucusuyla aynı kurala çevrilir (tarih "YYYY-AA-GG", yüzde sayısı, formülün yalnız değeri). */
+export function readXls(bytes, XLSX) {
+  let wb;
+  try { wb = XLSX.read(bytes, { type: 'array', cellNF: true, cellHTML: false, cellText: false, cellFormula: false, bookVBA: false }); }
+  catch (e) { const c = /password|encrypt/i.test(String(e && e.message)) ? 'protected' : 'notTable'; throw Object.assign(new Error(c), { code: c }); }
+  const d1904 = !!(wb.Workbook && wb.Workbook.WBProps && wb.Workbook.WBProps.date1904), meta = (wb.Workbook && wb.Workbook.Sheets) || []; let cells = 0;
+  const sheets = wb.SheetNames.map((name, si) => {
+    const ws = wb.Sheets[name] || {}, rows = [], pct = [];
+    for (const ref in ws) {
+      if (ref[0] === '!') continue;
+      const c = ws[ref], a = XLSX.utils.decode_cell(ref); let v = null;
+      if (c.t === 'n') { v = c.z && isDateFormat(c.z) && c.z !== 'General' ? serialToDate(c.v, d1904) : c.v; if (typeof v === 'number' && c.z && isPctFormat(c.z)) pct[a.c] = (pct[a.c] || 0) + 1; }
+      else if (c.t === 's') v = c.v; else if (c.t === 'b') v = c.v ? 'TRUE' : 'FALSE';
+      if (v == null || v === '') continue;
+      if (++cells > LIMITS.cells) throw Object.assign(new Error('tooManyCells'), { code: 'tooManyCells' });
+      (rows[a.r] || (rows[a.r] = []))[a.c] = v;
+    }
+    for (let i = 0; i < rows.length; i++) { if (!rows[i]) rows[i] = []; for (let k = 0; k < rows[i].length; k++) if (rows[i][k] === undefined) rows[i][k] = null; }
+    return { name, hidden: !!(meta[si] && meta[si].Hidden), rows, noValue: 0, pct };
+  });
+  return { sheets, date1904: d1904 };
+}
+
 /**
  * Bir dosyanın baytlarından çalışma kitabı: { sheets: [{ name, hidden, rows }], kind }.
  * JSZip web'de window.JSZip, Node'da paket olarak verilir. Hata kodları: tooLarge, xls, protected, notTable, empty.
  * Okunamayan dosya sessizce "0 satır" sayılmaz: öbür dosyanın her satırı "eklendi" görünürdü.
  */
-export async function readWorkbook(bytes, name, JSZip) {
+export async function readWorkbook(bytes, name, JSZip, loadXls = null) {
   if (bytes.length > LIMITS.fileBytes) throw Object.assign(new Error('tooLarge'), { code: 'tooLarge' });
   const kind = sniff(bytes.subarray(0, 8));
+  if (kind === 'ole' && /\.xls$/i.test(name) && loadXls) {
+    if (bytes.length > LIMITS.xlsBytes) throw Object.assign(new Error('tooLarge'), { code: 'tooLarge' });
+    const XLSX = await loadXls().catch(() => null); if (!XLSX) throw Object.assign(new Error('xls'), { code: 'xls' });
+    const wb = { ...readXls(bytes, XLSX), kind: 'xlsx' };
+    if (!wb.sheets.length || !filled(wb.sheets)) throw Object.assign(new Error('empty'), { code: 'empty' });
+    return wb;
+  }
   if (kind === 'ole') throw Object.assign(new Error(/\.xls$/i.test(name) ? 'xls' : 'protected'), { code: /\.xls$/i.test(name) ? 'xls' : 'protected' });
   let wb;
   if (kind === 'zip') {

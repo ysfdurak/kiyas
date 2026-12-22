@@ -1,7 +1,7 @@
 // Kıyas · tarayıcı arayüzü. Dosyaları okur (read.js), karşılaştırmayı Worker'a yaptırır (core.js), sonucu çizer.
 // Modelden ya da dosyadan gelen HER değer esc() ile kaçışlanır.
-import { readWorkbook } from './read.js';
-import { compare, settingsOf, missingNames, parseNumber, norm, unlikePair } from './core.js';
+import { readWorkbook, otherChangedSheets } from './read.js';
+import { compare, settingsOf, swapSettings, missingNames, parseNumber, norm, unlikePair } from './core.js';
 import { makeT, LANGS, summaryText, keyText, noteText, fmt, fmtFixed, measureDigits, pairName, fmtDate, resultNotes, cellChange, cellText, pctCol } from './i18n.js';
 import { sampleRows, sampleNames } from './sample.js';
 import { diffSheets, buildXlsx } from './export.js';
@@ -66,6 +66,17 @@ function zip() {
   });
   return zipYukleniyor;
 }
+/* Eski .xls okuyucusu (950 KB) yalnız .xls seçilince yüklenir */
+let xlsYukleniyor = null;
+function xls() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  xlsYukleniyor ||= new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = 'vendor/xlsx.full.min.js';
+    s.onload = () => res(window.XLSX); s.onerror = () => { xlsYukleniyor = null; rej(new Error('vendor/xlsx.full.min.js yüklenemedi')); };
+    document.head.appendChild(s);
+  });
+  return xlsYukleniyor;
+}
 function setBusy(b) { state.busy = b; document.body.classList.toggle('busy', b); }
 
 /* ---------- Dosya okuma ---------- */
@@ -73,11 +84,11 @@ async function load(side, file) {
   state.notes = state.notes.filter(n => n.side !== side); state.setMsg = '';
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const wb = await readWorkbook(bytes, file.name, await zip().catch(() => undefined));   // CSV JSZip istemez
+    const wb = await readWorkbook(bytes, file.name, await zip().catch(() => undefined), xls);   // CSV JSZip istemez
     if (state.sample) { state.sample = false; state.wb = { a: null, b: null }; state.name = { a: '', b: '' }; }
     state.wb[side] = wb; state.name[side] = file.name;
     const vis = wb.sheets.map((s, i) => ({ s, i })).filter(x => !x.s.hidden);
-    const best = (vis.length ? vis : wb.sheets.map((s, i) => ({ s, i }))).reduce((m, x) => (x.s.rows.length > m.s.rows.length ? x : m));
+    const best = (vis.length ? vis : wb.sheets.map((s, i) => ({ s, i }))).reduce((m, x) => (filledRows(x.s) > filledRows(m.s) ? x : m));   // biçimlenmiş boş satırlar sayılmaz
     // Diğer dosyada aynı adlı sayfa varsa onu seç (aynı raporun iki sürümü)
     const other = side === 'a' ? 'b' : 'a', ow = state.wb[other];
     const same = ow ? wb.sheets.findIndex(s => s.name === ow.sheets[state.sheet[other]].name) : -1;
@@ -99,6 +110,14 @@ function loadSample() {
   renderFiles(); run();
 }
 
+/** Eski ve yeni dosya ters seçildiyse yeniden seçtirmeden yer değiştirir */
+function swapSides() {
+  for (const k of ['wb', 'sheet', 'name']) state[k] = { a: state[k].b, b: state[k].a };
+  state.notes = state.notes.map(n => (n.side ? { ...n, side: n.side === 'a' ? 'b' : 'a' } : n));
+  state.settings = swapSettings(state.settings); state.setMsg = '';
+  renderFiles(); if (state.wb.a && state.wb.b) run(); else render();
+}
+
 /* ---------- Çizim ---------- */
 function renderFiles() {
   ['a', 'b'].forEach(side => {
@@ -112,6 +131,7 @@ function renderFiles() {
   const N = sampleNames(lang);
   $('#sampleBadge').textContent = state.sample ? t('sample.badge', { a: N.a, b: N.b }) : '';
   $('#reset').hidden = state.sample;
+  $('#swap').disabled = !state.wb.a && !state.wb.b;
 }
 const colName = (T, i) => T.columns[i].name;
 const filledRows = sheet => sheet.rows.filter(r => r && r.some(v => v != null && String(v).trim() !== '')).length;
@@ -127,6 +147,8 @@ function notesHtml() {
     if (wa && wb) {
       const sa = wa.sheets[state.sheet.a], sb = wb.sheets[state.sheet.b];
       if (wa.kind === 'xlsx' && wb.kind === 'xlsx' && (wa.sheets.length > 1 || wb.sheets.length > 1) && norm(sa.name) !== norm(sb.name)) list.push({ code: 'sheets', args: { a: sa.name, b: sb.name } });
+      const others = wa.sheets.length > 1 && wb.sheets.length > 1 ? otherChangedSheets(wa, wb, sa, sb) : [];
+      if (others.length) list.push({ code: 'otherSheets', args: { names: others.slice(0, 5).map(n => `"${n}"`).join(', ') + (others.length > 5 ? `, … (${others.length})` : '') } });
       [['a', sa], ['b', sb]].forEach(([side, sh]) => { if (sh.noValue) list.push({ code: 'noValue', args: { name: state.name[side], n: fmt(lang, sh.noValue) } }); });
     }
   }
@@ -274,8 +296,8 @@ function renderTable() {
     head = [...(kc.length ? kc.map(k => ({ name: pairName(R, k) })) : [{ name: t('tbl.row') }]), ...ctx.map(k => ({ name: pairName(R, k) })), { name: t('tbl.cols') }];
     const list = lists.changed; total = list.length;
     body = list.slice(0, state.limit).map(m => {
-      // Yinelenen anahtarda kaçıncı tekrar ve kaynak satır numaraları yazılır: hangi "X1" satırının değiştiği okunur (K51)
-      const dup = m.dup ? `<small class="muted dupat">${esc(t('tbl.dupAt', { n: m.dup, a: A.rowNo[m.a], b: B.rowNo[m.b] }))}</small>` : '';
+      // Kaynak satır numaraları her değişiklikte yazılır: kullanıcı Excel'de o satıra gider. Yinelenen anahtarda kaçıncı tekrar olduğu da (K51)
+      const dup = `<small class="muted dupat">${esc(t(m.dup ? 'tbl.dupAt' : 'tbl.at', { n: m.dup, a: A.rowNo[m.a], b: B.rowNo[m.b] }))}</small>`;
       const ids = kc.length ? kc.map((k, i) => `<td class="key">${esc(show(A.rows[m.a][pairs[k].a], 2, A.columns[pairs[k].a]))}${i === kc.length - 1 ? dup : ''}</td>`).join('') : `<td class="key">${esc(`${A.rowNo[m.a]} → ${B.rowNo[m.b]}`)}</td>`;
       const ctxs = ctx.map((k, ci) => `<td class="ctx${ci ? '' : ' ctx1'}">${esc(show(B.rows[m.b][pairs[k].b] ?? A.rows[m.a][pairs[k].a], 2, B.columns[pairs[k].b]))}</td>`).join('');
       return `<tr>${ids}${ctxs}<td class="cells">${m.cells.map(c => {
@@ -295,7 +317,8 @@ function renderTable() {
     total = list.length;
     const keyIdx = new Set(kc.map(k => pairs[k][side]));
     const pcs = T.columns.map((c, ci) => pcOf(side, ci));
-    body = list.slice(0, state.limit).map(x => { const i = rowOf(x); return `<tr class="${state.tab}">${T.columns.map((c, ci) => `<td class="${keyIdx.has(ci) ? 'key' : c.type === 'number' ? 'num' : ''}">${esc(keyIdx.has(ci) ? show(T.rows[i][ci], 2, c) : cellText(lang, T.rows[i][ci], c, pcs[ci]))}</td>`).join('')}</tr>`; }).join('');
+    const atCol = keyIdx.size ? Math.max(...keyIdx) : 0;   // satır numarası anahtarın altında durur
+    body = list.slice(0, state.limit).map(x => { const i = rowOf(x); return `<tr class="${state.tab}">${T.columns.map((c, ci) => `<td class="${keyIdx.has(ci) ? 'key' : c.type === 'number' ? 'num' : ''}">${esc(keyIdx.has(ci) ? show(T.rows[i][ci], 2, c) : cellText(lang, T.rows[i][ci], c, pcs[ci]))}${ci === atCol ? `<small class="muted dupat">${esc(t('tbl.atOne', { n: T.rowNo[i] }))}</small>` : ''}</td>`).join('')}</tr>`; }).join('');
   }
   const nId = state.tab === 'changed' ? Math.max(1, kc.length) : 0, nCtx = state.tab === 'changed' ? head.length - nId - 1 : 0;
   $('#table').setAttribute('role', 'tabpanel'); $('#table').setAttribute('aria-labelledby', 'tab-' + state.tab);
@@ -332,7 +355,7 @@ async function exportXlsx() {
 
 /* ---------- Olaylar ---------- */
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#langSwitch,#zerosOn,[data-numstyle]'); if (!el) return;
+  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#swap,#langSwitch,#zerosOn,[data-numstyle]'); if (!el) return;
   if (el.id === 'zerosOn') { onSettingsChange(s => { s.zeros = true; }); return; }
   if (el.dataset.numstyle) { const st = el.dataset.numstyle, col = el.dataset.col; onSettingsChange(s => { s.styles = { ...(s.styles || {}), [col]: st }; }); return; }
   if (el.dataset.pick) { $('#input' + el.dataset.pick.toUpperCase()).click(); return; }
@@ -343,6 +366,7 @@ document.addEventListener('click', e => {
   if (el.id === 'loadSettings') { $('#settingsInput').click(); return; }
   if (el.id === 'resetSettings') { state.settings = {}; state.setMsg = ''; run(); return; }
   if (el.id === 'reset') { loadSample(); return; }
+  if (el.id === 'swap') { swapSides(); return; }
   if (el.id === 'langSwitch') {
     lang = lang === 'tr' ? 'en' : 'tr'; t = makeT(lang); store.set('kiyas.lang', lang);
     try { const u = new URL(location.href); if (lang === 'en') u.searchParams.set('lang', 'en'); else u.searchParams.delete('lang'); history.replaceState(null, '', u); } catch (x) { /* çerçeve */ }

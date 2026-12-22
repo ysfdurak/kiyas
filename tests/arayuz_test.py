@@ -172,6 +172,16 @@ def main():
         kontrol('K25 anahtar hücresi bölünmez', ws == 'nowrap', ws)
         kontrol('K70 örnek dosya adında "örnek" etiketi', metin(page, '#fileA .tag') == 'örnek', metin(page, '#fileA'))
         kontrol('K68 tablo başlıkları scope="col"', page.eval_on_selector_all('.difftable th', 'l => l.every(x => x.scope === "col")') and page.query_selector('.difftable caption') is not None)
+        # 22 Aralık 2026: muadil karşılaştırmasından gelen üç ek (satır numarası, yer değiştirme, baştan yazılan sınır)
+        at = page.eval_on_selector_all('.difftable td.key .dupat', 'l => l.map(x => x.innerText)')
+        kontrol('Her değişiklikte iki dosyadaki satır numarası', len(at) == page.eval_on_selector_all('.difftable tbody tr', 'l => l.length') and re.fullmatch(r'satır \d+ → \d+', at[0]) is not None, at[:3])
+        kayan = page.eval_on_selector_all('.difftable tbody tr', 'l => l.filter(r => new Set([...r.cells].filter(c => c.offsetParent).map(c => Math.round(c.getBoundingClientRect().bottom))).size > 1).length')
+        kontrol('Satırın bütün hücreleri aynı çizgide biter', kayan == 0, kayan)
+        kontrol('Dosya sınırı seçmeden önce yazılı', '200 MB' in metin(page, '#hint'), metin(page, '#hint'))
+        ozet = lambda: page.evaluate("({ad: document.querySelector('#fileA').innerText, ekle: document.querySelector('#tab-added b').innerText, kalk: document.querySelector('#tab-removed b').innerText})")
+        o1 = ozet(); page.click('#swap'); bekle(page); o2 = ozet()
+        kontrol('Yer değiştirince eklenen ile kalkan ve dosya adları döner', o1['ekle'] == o2['kalk'] and o1['kalk'] == o2['ekle'] and o1['ad'] != o2['ad'], (o1, o2))
+        page.click('#swap'); bekle(page); kontrol('İkinci kez basınca ilk hâline döner', ozet() == o1, (o1, ozet()))
         page.focus('#tabs [aria-selected=true]'); once = page.eval_on_selector('#tabs [aria-selected=true]', 'e => e.dataset.tab'); page.keyboard.press('ArrowRight')
         sonra = page.evaluate('document.activeElement.dataset.tab + "|" + document.activeElement.getAttribute("aria-selected") + "|" + document.querySelector("#table").getAttribute("aria-labelledby")')
         kontrol('K65 sekmelerde ok tuşu bir sonraki sekmeyi seçer, panel ona bağlı', sonra.split('|')[1] == 'true' and sonra.split('|')[0] != once and sonra.split('|')[2] == 'tab-' + sonra.split('|')[0], sonra)
@@ -374,6 +384,29 @@ def main():
         ayar_ac(page)
         kirp = page.evaluate('[...document.querySelectorAll(".maptable td:last-child")].some(td => td.scrollWidth > td.clientWidth + 1) || (w => w.scrollWidth > w.clientWidth + 1)(document.querySelector("#settingsBody .tablewrap"))')
         kontrol('K26 telefonda ayar tablosunun durum sütunu kırpılmaz', not kirp)
+
+        uzun = 'SPPI INDEX OUTPUT DOMESTIC Hizmet üretici fiyat endeksi yurt içi, ulaştırma ve depolama hizmetleri, 2015=100 toplam tutar'
+        for ad, zam in (('u_a.csv', 0), ('u_b.csv', 5)):
+            with open(p(ad), 'w', encoding='utf-8') as f:
+                f.write(f'Yer Kodu,{uzun},Güncelleme\n' + ''.join(f'"Çok Uzun Bir Yer Adı {i} Bölge Müdürlüğü, Türkiye",{100 + i + zam},2026-03-{10 + zam} 23:19:34\n' for i in range(1, 6)))
+        yukle(page, p('u_a.csv'), p('u_b.csv'))
+        page.wait_for_timeout(200); gen = [page.evaluate('document.documentElement.scrollWidth'), page.viewport_size['width']]
+        kontrol('Telefonda çok uzun sütun adı ve anahtar sayfayı genişletmez', gen[0] <= gen[1], gen)
+
+        # Betik çalışmadan önceki sayfa ile sonraki aynı yükseklikte: sonradan gelen "Örnek: …" yazısı ya da dil değişimi altını itmez
+        boy = "() => ['.sides', '#hint'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.y), s === '#hint' ? Math.round(r.height) : 0]; })"
+        for dil in ('tr-TR', 'en-US'):
+            for en in (390, 412):
+                olc = []
+                for betik in (False, True):
+                    c = br.new_context(locale=dil, viewport={'width': en, 'height': 850}, service_workers='block'); s2 = c.new_page()
+                    if not betik:
+                        s2.route('**/js/*.js', lambda r: r.abort())
+                    s2.goto(url); s2.evaluate('document.fonts.ready')
+                    if betik:
+                        bekle(s2)
+                    olc.append(s2.evaluate(boy)); c.close()
+                kontrol(f'Açılışta kayma yok ({dil}, {en} px)', olc[0] == olc[1], olc)
 
         print('İngilizce')
         page = br.new_context(locale='en-US', viewport={'width': 1366, 'height': 900}).new_page(); page.goto(url); bekle(page)
