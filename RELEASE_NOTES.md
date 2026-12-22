@@ -1,8 +1,22 @@
 # Sürüm notları
 
-## Sıradaki sürüm
+## 0.5.0 · 22 Aralık 2026
 
+- **Fark fiyattan mı, miktardan mı?** Tutar = miktar × birim fiyat olan raporda değişen satırlardaki farkı ikiye böler: "+92.625 farkın +62.467 kadarı fiyattan, +30.158 kadarı miktardan". Excel'de ve Claude ile kullanımda da vardır.
+- **Bütün sayfalar birden.** Çok sayfalı kitapta tek düğmeyle her sayfanın kaç satırının değiştiği ve toplam farkı listelenir; satıra basınca o sayfa açılır. "Şubat 2026" ile "Mart 2026" gibi dönemi değişen sayfa adları eşlenir.
+- **Formül yerine yazılmış sayı.** Eski sürümde formül olan hücreye yeni sürümde elle sayı yazılmışsa, değer aynı olsa bile satırıyla söylenir. Yalnız `.xlsx`; eski `.xls` dosyasında formül okunmaz.
+- **English.** Kıyas splits the change in changed rows into price and quantity, compares all sheets of a workbook with one button, and warns when a formula was replaced by a typed number (.xlsx only).
+
+## 0.4.0 · 22 Aralık 2026
+
+- **Birim fiyat mı, tutar mı?** Kıyas artık yalnız sütun adına bakmaz. Önce hesaba (Miktar × Birim Fiyat = Tutar), sonra dosyanın kendi toplam satırına, en son ada bakar. Anlayamazsa toplam yazmaz, tek tıkla sorar; cevap ayar dosyasına girer.
+- **Fiyat listesi özeti.** "Birim Fiyatı 786 satırda arttı; ortanca artış +%38,4" yazar, değişimin dağılımını çizer, listeyi en çok değişene göre sıralar. İndirilen Excel'de de vardır.
+- **Filtre.** Fark, eski ya da yeni değer için en az/en çok sınırı, en az % değişim ve yön. Özet ve grafik tüm dosyayı anlatmaya devam eder; listede "4.934 farktan 262 tanesi, hareketin %95,6'sı bunlarda" yazar. Excel'de satır atılmaz, uyanlar işaretlenir. Ayar dosyasına girer.
+- **Daha hızlı açılış.** Yalnız indirmede gereken kod açılışta yüklenmez; örnek özet baştan sayfadadır.
+- **Tarafsız renkler.** Artış mavi, azalış turuncu: gider artınca yeşil görünmez. Program artışın iyi mi kötü mü olduğuna karar vermez.
+- **Claude ile kullanım:** `olcu_turu` (toplanir / toplanmaz) ve filtre seçenekleri (`en_az`, `en_cok`, `en_az_yuzde`, `yon`, `suzgec_alani`).
 - **CSV okuma ortak pakette.** Tek sütunda "1,5" iki sütuna bölünmez; Excel'in `sep=;` satırı veri sayılmaz.
+- **English.** Kıyas now checks whether a column can be summed by looking at the arithmetic (Quantity × Unit Price = Amount), the file's own total row and the name, in that order, and asks when unsure. Price lists get "rose in 786 rows; median rise +38.4%". A filter narrows the list by difference, old or new value, percentage and direction, and says how much of all movement the shown rows hold. Increases are blue and decreases orange, with no good/bad meaning.
 
 ## 0.3.1 · 22 Aralık 2026
 

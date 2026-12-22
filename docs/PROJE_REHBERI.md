@@ -52,8 +52,13 @@ dosya (xlsx/csv) ─► read.js ─► ham satırlar ──┐
 - **`mapColumns`:** Önce aynı ad; kalanlarda `0,5 × ad benzerliği + 0,5 × değer benzerliği` (metinde ortak değer oranı, sayıda toplam yakınlığı) ≥ 0,6 ise öneri.
 - **`guessKey`:** Önce tek başına benzersiz sütunlar (adı kod/no/id olan öne), yoksa en umut verici 12 sütunun ikilileri, yoksa 8'inin üçlüleri. Bulunamazsa en benzersiz sütun seçilir ve "benzersiz değil" uyarısı verilir; yinelenenler (ve anahtar yoksa bütün satırlar) içeriğe ve sıraya göre hizalanır (`alignRows`): araya giren tek satır, altındakileri "değişti" göstermez.
 - **Gerçek dosyalardan sonra (0.3.0):** 1, 2, 3 diye giden sıra numarası anahtar olmaz (araya satır girince kayar). Benzersiz anahtar yoksa iki dosyada bire bir eşleşen satırı en çok yapan sütun ya da çift seçilir. Aynı anahtarlı satırlar içerikle hizalanır; yeri değişmiş ama içeriği aynı kalan satır da eşlenir. Neden ve ölçümler: [GERCEK_DOSYA_TESTLERI.md](GERCEK_DOSYA_TESTLERI.md).
+- **`measureKinds`:** Sütun toplanır mı? Kanıt sırası: hesap (A × B = C), dosyanın toplam satırı, ad. Hesap ile toplam satırı çelişirse ya da kanıt yoksa tahmin yazılmaz, kullanıcıya sorulur. **Neden "artış kötü" ayarı yok?** Aynı artış satın almacı için kötü, satıcı için iyidir; dosyadan anlaşılamaz. Renkler bu yüzden mavi ve turuncu.
+- **`rowFilter`:** Yalnız listeyi daraltır, özet ve köprü hep tüm dosyayı anlatır: süzülmüş sayı gerçek toplam sanılmasın. Tutar ve % birlikte verilir; yalnız % küçük kalemi (2 → 3 lira), yalnız tutar büyük kalemin olağan oynamasını öne çıkarır.
+- **`priceVolume`:** Miktar etkisi = (yeni − eski miktar) × eski fiyat; fiyat etkisi = (yeni − eski fiyat) × yeni miktar. Bu seçimle ikisinin toplamı tam olarak yeni − eski çarpımdır; ortak etki fiyata yazılır. Tutar elle düzeltilmişse kalan ayrı söylenir.
+- **`sheetPairs`, `sheetRow`:** Bütün sayfalar. Karşılaştırılamayan sayfa "aynı" diye yazılmaz.
+- **`formulaLoss`:** Okuyucu formüllü hücrelerin yerini tutar (`fx`). Formüllerin %90'ı gittiyse dosya değer olarak kaydedilmiştir, tek not yazılır.
 - **`bridge`:** `eklenen = Σ yeni(eklenen satırlar)`, `kalkan = Σ eski(kalkan satırlar)`, `değişen = Σ (yeni − eski)` tüm eşleşen satırlarda. Bu tanımla `eski + eklenen + değişen − kalkan = yeni` cebirsel olarak hep doğrudur.
-- **`export.js`:** OOXML parçaları elle üretilir; 7 hücre stili (başlık, sarı değişen, yeşil yeni, kırmızı kalkan…) ve bunların iki sayı biçimli kopyası (7-13: `#,##0`, 14-20: `#,##0.0###`), toplam 21 stil. Metin her zaman `t="inlineStr"`.
+- **`export.js`:** OOXML parçaları elle üretilir; 7 hücre stili (başlık, sarı değişen, mavi yeni, turuncu kalkan…) ve bunların iki sayı biçimli kopyası (7-13: `#,##0`, 14-20: `#,##0.0###`), toplam 21 stil. Metin her zaman `t="inlineStr"`.
   - **Neden binlik biçim stilde, değerde değil?** Hücreye `1.250.000` metni yazsaydık Excel onu sayı saymaz, toplanamazdı. Değer saf sayı kalır (`<v>1250000</v>`), görünüm stilden gelir. `#,##0` içindeki virgül "binlik ayraç" demektir; gerçek işaret Excel'in dil ayarından gelir (Türkçe Excel'de nokta).
   - **Anahtar sütunlar neden biçimsiz?** Kod ya da yıl sütunu (`2024001`, `2024`) binlik ayraçla `2.024.001` olur ve yanlış okunur. Hücre nesnesindeki `raw: true` bayrağı bunu engeller.
 
@@ -85,7 +90,6 @@ dosya (xlsx/csv) ─► read.js ─► ham satırlar ──┐
 
 - Formül ve biçim karşılaştırılmaz (değerler karşılaştırılır).
 - Eski .xls okunmaz; şifreli dosya açılmaz.
-- Fiyat/miktar etkisi ayrımı V1.1 (Bütçe Sapma'daki gibi).
 - Üç ve daha fazla sürüm, zaman serisi V2.
 - Depo, Cloudflare bağlantısı, site proje sayfası, Rota kaydı ve haftalık güvenlik taramasına ekleme **[depo açılınca]**.
 
