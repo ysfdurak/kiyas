@@ -11,8 +11,8 @@ import { z } from 'zod';
 import JSZip from 'jszip';
 import { otherChangedSheets } from '../web/js/read.js';
 import { readFile, pickSheet } from './files.mjs';
-import { compare, rowFilter, cleanFilter } from '../web/js/core.js';
-import { makeT, summaryText, keyText, noteText, fmt, resultNotes, pairName, cellChange, cellText, pctCol, kindText, filterText, filterRule } from '../web/js/i18n.js';
+import { compare, rowFilter, cleanFilter, sheetPairs, sheetRow } from '../web/js/core.js';
+import { makeT, summaryText, keyText, noteText, fmt, resultNotes, pairName, cellChange, cellText, pctCol, kindText, filterText, filterRule, pvText } from '../web/js/i18n.js';
 import { diffSheets, buildXlsx } from '../web/js/export.js';
 
 const ROOTS = (process.argv.slice(2).filter(a => !a.startsWith('--')).length ? process.argv.slice(2).filter(a => !a.startsWith('--')) : []).map(r => path.resolve(r));
@@ -61,7 +61,7 @@ async function run({ eski, yeni, sayfa_eski, sayfa_yeni, anahtar, olcu, olcu_tur
   const sa = pickSheet(fa, sayfa_eski), sb = pickSheet(fb, sayfa_yeni || sa.name);
   const settings = { tol: tolerans || 0, ci: !!buyuk_kucuk_harf_yok, zeros: !!bastaki_sifir_yok, measure: olcu || undefined, measureKind: olcu && olcu_turu ? (olcu_turu === 'toplanir' ? 'sum' : 'unit') : undefined, dim: boyut || undefined, styles: sayi_yazimi || undefined };
   // Excel'de yüzde biçimli hücreler (K58): "15%" metniyle %15 biçimli 0,15 aynı değer, aynı yüzde sütunu
-  const meta = { pctA: sa.pct || [], pctB: sb.pct || [] };
+  const meta = { pctA: sa.pct || [], pctB: sb.pct || [], fxA: sa.fx, fxB: sb.fx };
   let res = compare(sa.rows, sb.rows, settings, meta);
   if (anahtar && anahtar.length) res = compare(sa.rows, sb.rows, { ...settings, pairs: res.map.pairs.map(p => [res.A.columns[p.a].name, res.B.columns[p.b].name]), key: anahtar }, meta);
   return { res, fa, fb, sa, sb };
@@ -88,6 +88,7 @@ server.registerTool('kiyasla', {
   [[fa, sa], [fb, sb]].forEach(([f, sh]) => { if (sh.noValue) notes.push({ code: 'noValue', args: { name: f.name, n: sh.noValue } }); });
   notes.forEach(x => { const n = noteText(t, x.code, x.args); out.push(`! ${n.title}: ${n.text}`); });
   if (res.unit) out.push(kindText(t, res));
+  if (res.pv) out.push(pvText(t, lang, res));
   if (res.askKind != null) out.push(`! ${lang === 'en' ? 'Ask the user, then call again with' : 'Kullanıcıya sor, sonra yeniden çağır:'} olcu: ${JSON.stringify(A.columns[map.pairs[res.askKind].a].name)}, olcu_turu: toplanir | toplanmaz`);
   if (res.styleAsk.length) out.push(`! ${lang === 'en' ? 'Ask the user which format the file uses, then call again with' : 'Kullanıcıya dosyanın hangi yazımla olduğunu sor, sonra yeniden çağır:'} sayi_yazimi: ${JSON.stringify(Object.fromEntries(res.styleAsk.map(q => [q.col, 'tr | en'])))}`);
   out.push('', `### ${t('set.pairs')}`, ...map.pairs.map(p => `- ${A.columns[p.a].name} → ${B.columns[p.b].name} (${t('set.how.' + p.how, { s: Math.round(p.score * 100) })})`));
@@ -97,6 +98,22 @@ server.registerTool('kiyasla', {
     out.push('', `### ${t('br.dimTitle', { dim: pairName(res, b.dim) })}`);
     b.byDim.slice(0, 10).forEach(x => out.push(`- ${x.label ?? t('br.blank')}: ${t('br.net')} ${fmt(lang, x.net, true)} (${t('br.added')} ${fmt(lang, x.added, true)}, ${t('br.changed')} ${fmt(lang, x.changed, true)}, ${t('br.removed')} ${fmt(lang, -x.removed, true)})`));
   }
+  return text(out.join('\n'));
+});
+
+server.registerTool('sayfalari_karsilastir', {
+  title: 'Compare all sheets',
+  description: 'Compares every visible sheet of two workbooks at once and returns one line per sheet: changed, added and removed rows and the total change. Sheets are matched by name, or by name without year/month ("Feb 2026" and "Mar 2026"). Read only. Use it when a workbook has several sheets and it is unclear where the change is; then call kiyasla with sayfa_eski and sayfa_yeni for the sheet of interest. For a single table call kiyasla directly.',
+  inputSchema: z.object({ eski: P.eski, yeni: P.yeni, dil: P.dil }),
+  annotations: { readOnlyHint: true, openWorldHint: false }
+}, async args => {
+  const lang = args.dil || 'tr', t = makeT(lang), fa = await readFile(await checkPath(args.eski)), fb = await readFile(await checkPath(args.yeni)), S = sheetPairs(fa, fb), out = [`## ${fa.name} → ${fb.name}`, ''];
+  S.pairs.slice(0, 40).forEach(([x, y]) => {
+    let r; try { r = sheetRow(x.name, y.name, compare(x.rows, y.rows, {}, { pctA: x.pct || [], pctB: y.pct || [] })); } catch (e) { r = { ok: false }; }
+    const n = x.name === y.name ? x.name : `${x.name} → ${y.name}`;
+    out.push(`- ${n}: ${!r.ok ? t('sh.no') : !r.changed && !r.added && !r.removed && !r.cols ? t('sh.same') : `${t('chip.changed')} ${r.changed}, ${t('chip.added')} ${r.added}, ${t('chip.removed')} ${r.removed}${r.delta == null ? '' : `, ${t('sh.delta')} (${r.measure}) ${fmt(lang, r.delta, true)}`}`}`);
+  });
+  if (S.pairs.length > 40) out.push(t('sh.more', { n: 40 })); if (S.onlyA.length) out.push(t('sh.onlyA', { names: S.onlyA.join(', ') })); if (S.onlyB.length) out.push(t('sh.onlyB', { names: S.onlyB.join(', ') }));
   return text(out.join('\n'));
 });
 

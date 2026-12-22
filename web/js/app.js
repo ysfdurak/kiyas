@@ -1,8 +1,8 @@
 // Kıyas · tarayıcı arayüzü. Dosyaları okur (read.js), karşılaştırmayı Worker'a yaptırır (core.js), sonucu çizer.
 // Modelden ya da dosyadan gelen HER değer esc() ile kaçışlanır.
 import { readWorkbook, otherChangedSheets } from './read.js';
-import { compare, settingsOf, swapSettings, missingNames, parseNumber, norm, unlikePair, UNIT_BINS, rowFilter, cleanFilter } from './core.js';
-import { makeT, LANGS, summaryText, keyText, noteText, fmt, fmtFixed, measureDigits, pairName, fmtDate, resultNotes, cellChange, cellText, pctCol, unitChange, kindText, filterText, filterRule } from './i18n.js';
+import { compare, settingsOf, swapSettings, missingNames, parseNumber, norm, unlikePair, UNIT_BINS, rowFilter, cleanFilter, sheetPairs, sheetRow } from './core.js';
+import { makeT, LANGS, summaryText, keyText, noteText, fmt, fmtFixed, measureDigits, pairName, fmtDate, resultNotes, cellChange, cellText, pctCol, unitChange, kindText, filterText, filterRule, pvText } from './i18n.js';
 import { sampleRows, sampleNames } from './sample.js';
 
 const $ = s => document.querySelector(s);
@@ -26,7 +26,7 @@ function applyStatic() {
 }
 
 /* ---------- Durum ---------- */
-const state = { sample: true, wb: { a: null, b: null }, sheet: { a: 0, b: 0 }, name: { a: '', b: '' }, settings: {}, res: null, tab: 'changed', q: '', sort: 'file', limit: PAGE, notes: [], busy: false, run: 0, setMsg: '' };
+const state = { sample: true, wb: { a: null, b: null }, sheet: { a: 0, b: 0 }, name: { a: '', b: '' }, settings: {}, res: null, tab: 'changed', q: '', sort: 'file', limit: PAGE, notes: [], busy: false, run: 0, setMsg: '', all: null };
 
 /* ---------- Karşılaştırma (Worker) ---------- */
 let worker = null;
@@ -38,12 +38,13 @@ const runCompare = (a, b, settings, meta) => (worker ? new Promise((res, rej) =>
 const rowsOf = side => { const wb = state.wb[side]; return wb ? wb.sheets[state.sheet[side]].rows : null; };
 // Excel'de yüzde biçimli hücre sayısı (K58): "15%" metniyle %15 biçimli 0,15 aynı yüzde sütunu sayılır
 const pctOf = side => { const wb = state.wb[side]; return wb ? wb.sheets[state.sheet[side]].pct || [] : []; };
+const fxOf = side => { const wb = state.wb[side]; return wb ? wb.sheets[state.sheet[side]].fx || null : null; };
 async function run() {
   const a = rowsOf('a'), b = rowsOf('b'); if (!a || !b) { render(); return; }
   const my = ++state.run; setBusy(true);
   try {
     // Örnek küçük: ana iş parçacığında hesaplanır, açılıştaki sonuç Worker'ın inip açılmasını beklemez (LCP)
-    const meta = { pctA: pctOf('a'), pctB: pctOf('b') };
+    const meta = { pctA: pctOf('a'), pctB: pctOf('b'), fxA: fxOf('a'), fxB: fxOf('b') };
     const res = await (state.sample ? Promise.resolve(compare(a, b, state.settings, meta)) : runCompare(a, b, state.settings, meta)); if (my !== state.run) return;
     const fresh = !state.res || state.res.A.rows.length !== res.A.rows.length || state.res.B.rows.length !== res.B.rows.length;
     state.res = res; state.limit = PAGE;
@@ -98,12 +99,12 @@ async function load(side, file) {
     state.wb[side] = null; state.name[side] = '';
     state.notes.push({ side, code: e && e.code ? e.code : 'notTable', args: { name: file.name } });
   }
-  renderFiles();
+  state.all = null; renderFiles();
   if (state.wb.a && state.wb.b) run(); else { state.res = null; render(); }
 }
 function loadSample() {
   const S = sampleRows(lang), N = sampleNames(lang);
-  state.sample = true; state.settings = {}; state.notes = []; state.setMsg = '';
+  state.sample = true; state.all = null; state.settings = {}; state.notes = []; state.setMsg = '';
   state.wb = { a: { sheets: [{ name: 'Rapor', rows: S.a }] }, b: { sheets: [{ name: 'Rapor', rows: S.b }] } };
   state.sheet = { a: 0, b: 0 }; state.name = { a: N.a, b: N.b };
   renderFiles(); run();
@@ -113,7 +114,7 @@ function loadSample() {
 function swapSides() {
   for (const k of ['wb', 'sheet', 'name']) state[k] = { a: state[k].b, b: state[k].a };
   state.notes = state.notes.map(n => (n.side ? { ...n, side: n.side === 'a' ? 'b' : 'a' } : n));
-  state.settings = swapSettings(state.settings); state.setMsg = '';
+  state.settings = swapSettings(state.settings); state.setMsg = ''; state.all = null;
   renderFiles(); if (state.wb.a && state.wb.b) run(); else render();
 }
 
@@ -154,6 +155,7 @@ function notesHtml() {
   // Bazı notlar tek tıkla çözülebilir (ör. baştaki sıfır → "Bu ayarı aç"); düğme yalnız web arayüzünde
   const act = n => (n.action === 'zerosOn' ? `<span><button class="btn" type="button" id="zerosOn">${esc(t('n.zerosBtn'))}</button></span>`
     : n.action === 'numStyle' ? `<span class="btns">${['tr', 'en'].map(st => `<button class="btn" type="button" data-numstyle="${st}" data-col="${esc(n.args.col)}">${esc(t(st === 'tr' ? 'n.numStyleTr' : 'n.numStyleEn'))}</button>`).join('')}</span>`
+    : n.code === 'otherSheets' ? `<span><button class="btn" type="button" id="allSheets">${esc(t('sh.btn'))}</button></span>`
     : n.action === 'askKind' ? `<span class="btns">${['sum', 'unit'].map(x => `<button class="btn" type="button" data-kind="${x}" data-col="${esc(n.args.name)}">${esc(t('kind.' + x))}</button>`).join('')}</span>` : '');
   return list.map(n => { const x = noteText(t, n.code, n.args); return `<div class="notice${n.level ? ' ' + n.level : ''}"><b>${esc(x.title)}</b><span>${esc(x.text)}</span>${act(n)}</div>`; }).join('');
 }
@@ -176,6 +178,8 @@ function render() {
   $('#bridgeTitle').textContent = t(R.unit ? 'un.title' : 'br.title');
   $('#bridge').innerHTML = R.unit ? spreadHtml(R) : bridgeSvg(R);
   $('#byDim').innerHTML = byDimHtml(R);
+  $('#pv').textContent = pvText(t, lang, R);
+  renderAll();
   scrollCue();
   renderFilter();
   renderTable();
@@ -266,6 +270,25 @@ function settingsHtml(R) {
 }
 /** Arama için Türkçe harfleri katlar: "hadimkoy" "Hadımköy"ü bulur. */
 const fold = x => String(x ?? '').toLocaleLowerCase('tr').replace(/[ıİ]/g, 'i').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+/* Bütün sayfalar: her sayfa eşi kendi anahtarıyla Worker'da sırayla karşılaştırılır; satıra basınca o sayfa açılır */
+const MAX_SHEETS = 40;
+async function compareAll() {
+  const { a: wa, b: wb } = state.wb; if (!wa || !wb || (state.all && state.all.busy)) return;
+  const P = sheetPairs(wa, wb), L = P.pairs.slice(0, MAX_SHEETS), all = state.all = { ...P, rows: [], n: L.length, busy: true }; renderAll();
+  for (const [x, y] of L) {
+    let res = null; try { res = await runCompare(x.rows, y.rows, {}, { pctA: x.pct || [], pctB: y.pct || [] }); } catch (e) { res = null; }
+    if (state.all !== all) return;   // bu arada dosya değişti
+    all.rows.push({ ...sheetRow(x.name, y.name, res), ia: wa.sheets.indexOf(x), ib: wb.sheets.indexOf(y) }); renderAll();
+  }
+  all.busy = false; renderAll();
+}
+function renderAll() {
+  const A = state.all, box = $('#allBox'); box.hidden = !A; if (!A) { box.innerHTML = ''; return; }
+  const n = x => fmt(lang, x), rows = A.rows.map(r => `<tr><td><button class="link" type="button" data-sheet-open="${r.ia},${r.ib}" aria-label="${esc(t('sh.open', { s: r.nameB }))}">${esc(r.name === r.nameB ? r.name : `${r.name} → ${r.nameB}`)}</button></td>${!r.ok ? `<td colspan="4" class="muted">${esc(t('sh.no'))}</td>`
+    : !r.changed && !r.added && !r.removed && !r.cols ? `<td colspan="4" class="muted">${esc(t('sh.same'))}</td>` : `<td class="num">${n(r.changed)}</td><td class="num">${n(r.added)}</td><td class="num">${n(r.removed)}</td><td class="num">${r.delta == null ? '—' : `${esc(fmt(lang, r.delta, true))} <small class="muted">${esc(r.measure)}</small>`}</td>`}</tr>`).join('');
+  box.innerHTML = `<h3>${esc(t('sh.title'))}</h3>${A.busy ? `<p class="muted fs13" role="status">${esc(t('sh.busy', { i: A.rows.length, n: A.n }))}</p>` : ''}<div class="tablewrap"><table class="dtable"><caption class="sr">${esc(t('sh.title'))}</caption><thead><tr><th scope="col">${esc(t('sh.sheet'))}</th>${['changed', 'added', 'removed'].map(k => `<th scope="col" class="num">${esc(t('chip.' + k))}</th>`).join('')}<th scope="col" class="num">${esc(t('sh.delta'))}</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${[A.pairs.length > MAX_SHEETS ? t('sh.more', { n: MAX_SHEETS }) : '', A.onlyA.length ? t('sh.onlyA', { names: A.onlyA.join(', ') }) : '', A.onlyB.length ? t('sh.onlyB', { names: A.onlyB.join(', ') }) : ''].filter(Boolean).map(x => `<p class="muted fs13">${esc(x)}</p>`).join('')}`;
+}
 /* Filtre: ölçütler ayarda (state.settings.filter) durur, özet ve köprüyü etkilemez; değişince yalnız liste yeniden çizilir */
 function renderFilter() {
   const R = state.res, box = $('#filter'), f = cleanFilter(state.settings.filter) || { field: 'diff', min: null, max: null, pct: null, dir: 'all' };
@@ -387,7 +410,9 @@ async function exportXlsx() {
 
 /* ---------- Olaylar ---------- */
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#swap,#langSwitch,#zerosOn,#flClear,[data-numstyle],[data-kind]'); if (!el) return;
+  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#swap,#langSwitch,#zerosOn,#flClear,#allSheets,[data-sheet-open],[data-numstyle],[data-kind]'); if (!el) return;
+  if (el.id === 'allSheets') { compareAll().catch(() => { /* satırlar tek tek yakalanır */ }); return; }
+  if (el.dataset.sheetOpen) { const [ia, ib] = el.dataset.sheetOpen.split(',').map(Number); state.sheet = { a: ia, b: ib }; state.settings = {}; state.setMsg = ''; renderFiles(); run(); $('#summary').scrollIntoView({ block: 'center' }); return; }
   if (el.id === 'flClear') { delete state.settings.filter; state.limit = PAGE; renderFilter(); renderTable(); $('#flClear').focus(); return; }
   if (el.dataset.kind) { onSettingsChange(s => { s.measure = el.dataset.col; s.measureKind = el.dataset.kind; }); return; }
   if (el.id === 'zerosOn') { onSettingsChange(s => { s.zeros = true; }); return; }

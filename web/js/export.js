@@ -4,7 +4,7 @@
 // XML'de geçersiz denetim karakterleri atılır, tüm metin kaçışlanır.
 
 import { parseNumber, rowFilter } from './core.js';
-import { summaryText, keyText, colsText, resultNotes, noteText, pairName, pctCol, unitChange, kindText, filterText, filterRule } from './i18n.js';
+import { summaryText, keyText, colsText, resultNotes, noteText, pairName, pctCol, unitChange, kindText, filterText, filterRule, pvText } from './i18n.js';
 
 const xesc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const colName = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
@@ -109,13 +109,13 @@ export function diffSheets(t, lang, res, meta) {
     // Kullanılan ayar: aynı dosyalarla aynı sonucu yeniden üretmek ve sayıları denetlemek için
     [{ v: t('ex.k.tol'), s: 5 }, (res.opts && res.opts.tol) || 0], [{ v: t('ex.k.ci'), s: 5 }, t(res.opts && res.opts.ci ? 'ex.ci.on' : 'ex.ci.off')], [{ v: t('ex.k.zeros'), s: 5 }, t(res.opts && res.opts.zeros ? 'ex.ci.on' : 'ex.ci.off')],
     ...(colsText(t, res) ? [[{ v: t('ex.k.cols'), s: 5 }, colsText(t, res)]] : []),
-    ...resultNotes(t, res).filter(n => n.level === 'err' || n.code === 'totals' || n.code === 'zeroKeys' || n.code.startsWith('numStyle')).map(n => { const x = noteText(t, n.code, n.args); return [{ v: x.title, s: 5 }, x.text]; }),
+    ...resultNotes(t, res).filter(n => n.level === 'err' || n.code === 'totals' || n.code === 'fxLost' || n.code === 'zeroKeys' || n.code.startsWith('numStyle')).map(n => { const x = noteText(t, n.code, n.args); return [{ v: x.title, s: 5 }, x.text]; }),
     ...(F.active ? [[{ v: t('fl.title'), s: 5 }, filterRule(t, lang, F.filter)], ['', filterText(t, lang, res, F)]] : []),
     [{ v: t('chip.changed'), s: 5 }, d.changed.length], [{ v: t('chip.added'), s: 5 }, d.added.length], [{ v: t('chip.removed'), s: 5 }, d.removed.length], [{ v: t('chip.same'), s: 5 }, d.unchanged.length], []];
   if (b) {
     summary.push([{ v: t('br.title'), s: 1 }, { v: pairName(res, b.measure), s: 1 }],
       [t('br.old'), clean(b.oldTotal)], [t('br.added'), clean(b.added)], // Değişen satırlar artış ve azalış olarak iki satır (K61); toplamları köprüdeki net "Değişen satırlar" tutarıdır, köprü yine kapanır
-      [t('ex.k.up'), clean(b.up, b.oldTotal)], [t('ex.k.down'), clean(b.down, b.oldTotal)], ...(b.counts.within ? [[t('ex.k.within'), clean(b.within, b.oldTotal)]] : []), [t('br.removed'), clean(-b.removed)], [{ v: t('br.new'), s: 5 }, clean(b.newTotal)], []);
+      [t('ex.k.up'), clean(b.up, b.oldTotal)], [t('ex.k.down'), clean(b.down, b.oldTotal)], ...(b.counts.within ? [[t('ex.k.within'), clean(b.within, b.oldTotal)]] : []), [t('br.removed'), clean(-b.removed)], [{ v: t('br.new'), s: 5 }, clean(b.newTotal)], ...(res.pv ? [[t('ex.k.pv'), clean(res.pv.price, b.oldTotal)], [t('ex.k.vol'), clean(res.pv.volume, b.oldTotal)], ...(clean(res.pv.other, b.oldTotal) ? [[t('ex.k.pvo'), clean(res.pv.other, b.oldTotal)]] : []), ['', pvText(t, lang, res)]] : []), []);
     if (b.byDim && b.dim != null) {
       const dn = pairName(res, b.dim);
       summary.push([{ v: t('br.dimTitle', { dim: dn }), s: 1 }, { v: t('br.added'), s: 1 }, { v: t('br.changed'), s: 1 }, { v: t('br.removed'), s: 1 }, { v: t('br.net'), s: 1 }]);

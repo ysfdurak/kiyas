@@ -131,13 +131,13 @@ export async function readXlsxEntries(has, read) {
     const xml = await read(target), info = {};
     const rows = sheetRows(xml, shared, dateStyle, date1904, info, pctStyle);
     // pct: ham sütun indisine göre yüzde biçimli sayı hücresi sayısı; değer 0,15 olarak kalır, biçim yalnız gösterimi belirler
-    sheets.push({ name, hidden: state === 'hidden' || state === 'veryHidden', rows, noValue: info.noValue, pct: info.pct });
+    sheets.push({ name, hidden: state === 'hidden' || state === 'veryHidden', rows, noValue: info.noValue, pct: info.pct, fx: info.fx });
   }
   return { sheets, date1904 };
 }
 
 function sheetRows(xml, shared, dateStyle, date1904, info = {}, pctStyle = []) {
-  const rows = []; let cells = 0; info.noValue = 0; info.pct = [];
+  const rows = []; let cells = 0; info.noValue = 0; info.pct = []; info.fx = [];   // fx: satır indisi → formüllü sütunlar
   const rowRe = /<row\b([^>]*)>([\s\S]*?)<\/row>|<row\b[^>]*\/>/g; let rm, nextRow = 0;
   while ((rm = rowRe.exec(xml))) {
     const ra = rm[1] || '', r = /\sr="(\d+)"/.exec(ra), ri = r ? +r[1] - 1 : nextRow; nextRow = ri + 1;
@@ -151,6 +151,7 @@ function sheetRows(xml, shared, dateStyle, date1904, info = {}, pctStyle = []) {
       // Formülü olup hesaplanmış değeri olmayan hücre (betikle ya da ERP ile yazılmış, Excel'de hiç açılmamış dosya):
       // değeri bilinmez. Eskiden boş <v></v> Number('') = 0 okunuyordu; şimdi boş sayılır ve sayfa bilgisine yazılır.
       if (/<f[\s>\/]/.test(body) && (!vm || (vm[1] === '' && t !== 'str'))) { info.noValue++; continue; }
+      if (/<f[\s>\/]/.test(body)) (info.fx[ri] ||= []).push(ci);
       if (t === 's') v = vm ? (shared[+vm[1]] ?? null) : null;
       else if (t === 'inlineStr') v = textOf(body);
       else if (t === 'str') v = vm ? unesc(vm[1]) : null;
