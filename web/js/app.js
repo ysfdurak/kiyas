@@ -5,6 +5,8 @@ import { compare, settingsOf, swapSettings, missingNames, parseNumber, norm, unl
 import { makeT, LANGS, summaryText, keyText, noteText, fmt, fmtFixed, measureDigits, pairName, fmtDate, resultNotes, cellChange, cellText, pctCol } from './i18n.js';
 import { sampleRows, sampleNames } from './sample.js';
 import { diffSheets, buildXlsx } from './export.js';
+import { katla } from './ortak-metin.js';
+import { yerelGun } from './ortak-zaman.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -255,7 +257,7 @@ function settingsHtml(R) {
     <div class="btns"><button class="btn" type="button" id="saveSettings">${esc(t('set.save'))}</button><button class="btn" type="button" id="loadSettings">${esc(t('set.load'))}</button>${state.settings.pairs ? `<button class="btn" type="button" id="resetSettings">${esc(t('set.reset'))}</button>` : ''}<span class="copied" id="setMsg" role="status">${esc(state.setMsg)}</span></div>`;
 }
 /** Arama için Türkçe harfleri katlar: "hadimkoy" "Hadımköy"ü bulur. */
-const fold = x => String(x ?? '').toLocaleLowerCase('tr').replace(/[ıİ]/g, 'i').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+const fold = katla;
 function renderTable() {
   const R = state.res, d = R.diff, { A, B, map } = R, pairs = map.pairs, kc = R.key.cols;
   const q = fold(state.q.trim());
@@ -347,7 +349,7 @@ const ascii = x => x.replace(/[çÇğĞıİöÖşŞüÜ]/g, ch => ({ ç: 'c', Ç
 async function exportXlsx() {
   const R = state.res; if (!R || R.blocked) return;
   const sh = side => (state.wb[side] && state.wb[side].kind === 'xlsx' ? state.wb[side].sheets[state.sheet[side]].name : '');
-  const sheets = diffSheets(t, lang, R, { fileA: state.name.a, fileB: state.name.b, sheetA: sh('a'), sheetB: sh('b'), date: new Date().toISOString().slice(0, 10) });
+  const sheets = diffSheets(t, lang, R, { fileA: state.name.a, fileB: state.name.b, sheetA: sh('a'), sheetB: sh('b'), date: yerelGun() });
   const bytes = await buildXlsx(await zip(), sheets, { pts: t('ex.pts') }), name = (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + (lang === 'tr' ? '-farklar.xlsx' : '-differences.xlsx');
   await download(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name);
   $('#exMsg').textContent = t('ex.done', { name });
