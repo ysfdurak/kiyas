@@ -41,7 +41,7 @@ test('başka anahtar yoksa sıra numarası yine kullanılır', () => {
   assert.deepEqual(adlar(compare(a, a.map(r => [...r]))), ['No']);
 });
 test('İngilizce ondalık (değişken basamaklı) Türkçe binlik sanılmaz', () => {
-  const t = 'Yer,Olcum\nA,40.7672726\nB,-14.271\nC,30.295064\n', R = compare(csv(t), csv(t.replace('30.295064', '30.5')));
+  const t = 'Yer,Olcum\nA,40.7672726\nB,-14.271\nC,30.295064\n', R = compare(csv(t), csv(t.replace('30.295064', '30.5')), { measure: 'Olcum' });
   assert.equal(R.styleAsk.length, 0); assert.ok(Math.abs(R.bridge.oldTotal - 56.7913366) < 1e-9);
 });
 test('"20260315" tarihtir: toplanmaz, ikinci anahtar olabilir', () => {
@@ -52,7 +52,7 @@ test('"20260315" tarihtir: toplanmaz, ikinci anahtar olabilir', () => {
 });
 test('bitişik yazılan kimlik (POID, ItemID) anahtardır; kod sütunu toplanmaz', () => {
   const a = [['POID', 'FIPS', 'Supplier', 'Cases'], ...Array.from({ length: 6 }, (_, i) => [6001 + i, 36000 + i, i % 2 ? 'X' : 'Y', 10 * i])], b = a.map(r => [...r]); b[3][3] = 99;
-  const R = compare(a, b); assert.deepEqual(adlar(R), ['POID']); assert.equal(R.A.columns[R.map.pairs[R.bridge.measure].a].name, 'Cases');
+  const R = compare(a, b); assert.deepEqual(adlar(R), ['POID']); assert.equal(R.bridge, null); assert.equal(R.A.columns[R.map.pairs[R.askKind].a].name, 'Cases');
 });
 test('hiçbir anahtar benzersiz değilse en çok satırı bire bir eşleyen seçilir', () => {
   const h = 'Bolge,Ulke,Vaka\n', a = csv(h + 'Hubei,Çin,100\nGansu,Çin,5\n,İtalya,50\n,İspanya,20\nX,ABD,1\n'), b = csv(h + ',İtalya,60\nGansu,Çin,5\nHubei,Çin,101\nX,ABD,1\nX,ABD,2\n,İspanya,25\n');

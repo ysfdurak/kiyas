@@ -5,6 +5,7 @@
   --bg: #EDF2F4; --surface: #FFFFFF; --sunken: #E2EAEE; --ink: #14262F; --muted: #526771; --line: #CAD6DC;
   --accent: #0B6478; --accent-ink: #FFFFFF;
   --used: #0B726D; --indirect: #5EAAA5; --review: #8A5A0B; --cand: #B5390D;
+  --inc: #2A6FC4; --dec: #B45F06;   /* artış mavi, azalış turuncu: iyi/kötü demez (gider artınca yeşil görünmesin) */
   --code: #F3F7F8;
   --f-display: "Bricolage Grotesque", "Trebuchet MS", sans-serif;
   --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
@@ -14,12 +15,14 @@
   --bg: #0E1A20; --surface: #16262E; --sunken: #1E323C; --ink: #E5EFF2; --muted: #9BB0BA; --line: #2D444F;
   --accent: #58C3D3; --accent-ink: #06232A;
   --used: #3CC2B8; --indirect: #2C7D78; --review: #E3AE48; --cand: #F4825A;
+  --inc: #7DB4F2; --dec: #F0A04B;
   --code: #101E25; color-scheme: dark;
 } }
 :root[data-theme="dark"] {
   --bg: #0E1A20; --surface: #16262E; --sunken: #1E323C; --ink: #E5EFF2; --muted: #9BB0BA; --line: #2D444F;
   --accent: #58C3D3; --accent-ink: #06232A;
   --used: #3CC2B8; --indirect: #2C7D78; --review: #E3AE48; --cand: #F4825A;
+  --inc: #7DB4F2; --dec: #F0A04B;
   --code: #101E25; color-scheme: dark;
 }
 * { box-sizing: border-box }
@@ -280,20 +283,38 @@ ul.plain code { font: 13px var(--f-mono); background: var(--code); padding: 1px 
 svg.bridge { width: 100%; min-width: 520px; height: auto; display: block }
 svg.bridge rect { stroke-width: 0 }
 svg.bridge .tot rect { fill: var(--accent) }
-svg.bridge .up rect { fill: var(--used) }
-svg.bridge .down rect { fill: var(--cand) }
+svg.bridge .up rect { fill: var(--inc) }
+svg.bridge .down rect { fill: var(--dec) }
 svg.bridge .v { font: 600 12.5px var(--f-body); fill: var(--ink) }
 svg.bridge .k { font: 500 12px var(--f-body); fill: var(--muted) }
 svg.bridge .k.n { font-size: 11.5px }
 /* Değişen satırlarda artış ve azalış ayrı (K61): çubuk net tutarı gösterir, altındaki iki satır brüt hareketi */
 svg.bridge text.split { font-weight: 600 }
-svg.bridge text.split.up { fill: var(--used) }
-svg.bridge text.split.down { fill: var(--cand) }
+svg.bridge text.split.up { fill: var(--inc) }
+svg.bridge text.split.down { fill: var(--dec) }
 svg.bridge .link { stroke: var(--muted); stroke-dasharray: 3 3 }
 svg.bridge .cut { stroke: var(--line); stroke-dasharray: 6 4 }
 svg.bridge .zero { stroke: var(--ink); stroke-width: 1 }
 svg.bridge .brk { fill: none; stroke: var(--surface); stroke-width: 4 }
 .axisnote { margin: 4px 0 0 }
+.pv { margin: 8px 0 0; font-weight: 500 }
+.pv:empty { display: none }
+#allBox { min-width: 0 }
+#allBox h3 { font-size: 16px; margin-bottom: 8px }
+#allBox .link { text-align: left; min-height: 32px }
+.filter { margin-bottom: 8px }
+.filter .formgrid { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)) }
+.filter input, .filter select { width: 100%; min-width: 0 }
+.filterline { margin: 0 0 8px }
+.filterline:empty { display: none }
+.filter small.err { color: var(--cand) }
+/* Toplanmayan sütunda (birim fiyat) köprü yerine değişimin dağılımı */
+.spread { display: grid; gap: 6px; margin: 0; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; list-style: none }
+.spread li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr) 5rem; gap: 8px; align-items: center; font-size: 13px }
+.spread svg { width: 100%; height: 14px; display: block }
+.spread .up rect { fill: var(--inc) }
+.spread .down rect { fill: var(--dec) }
+.spread b { text-align: right; font-variant-numeric: tabular-nums }
 /* Köprü yana kayıyorsa (telefon) sağ kenarda gölge ve yazılı ipucu (K24) */
 .bridgewrap.scrolls { background: linear-gradient(to left, var(--surface) 30%, transparent) right / 40px 100% no-repeat local, linear-gradient(to left, color-mix(in srgb, var(--ink) 16%, transparent), transparent) right / 16px 100% no-repeat scroll, var(--surface) }
 .scrollcue { margin: 4px 0 0 }
@@ -332,8 +353,8 @@ svg.bridge .brk { fill: none; stroke: var(--surface); stroke-width: 4 }
 .dtable th { font-size: 12.5px; color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--surface) }
 .dtable .num, .dtable td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
 .maptable td { padding: 5px 8px }
-.difftable tr.added td:first-child { box-shadow: inset 3px 0 0 var(--used) }
-.difftable tr.removed td:first-child { box-shadow: inset 3px 0 0 var(--cand) }
+.difftable tr.added td:first-child { box-shadow: inset 3px 0 0 var(--inc) }
+.difftable tr.removed td:first-child { box-shadow: inset 3px 0 0 var(--dec) }
 /* Hücre tablo hücresi kalır: flex olunca satır yüksekliğini almaz, alt çizgisi öbür hücrelerden kayar */
 .difftable .chg { display: inline-block; margin-right: 14px; white-space: nowrap }
 .difftable s { color: var(--muted) }

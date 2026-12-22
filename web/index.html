@@ -17,7 +17,7 @@
 <link rel="preload" href="fonts/bricolage-grotesque-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="app.css">
-<link rel="modulepreload" href="js/app.js"><link rel="modulepreload" href="js/core.js"><link rel="modulepreload" href="js/i18n.js"><link rel="modulepreload" href="js/read.js"><link rel="modulepreload" href="js/ice-aktarma.js"><link rel="modulepreload" href="js/ortak-metin.js"><link rel="modulepreload" href="js/ortak-zaman.js"><link rel="modulepreload" href="js/sample.js"><link rel="modulepreload" href="js/export.js">
+<link rel="modulepreload" href="js/app.js"><link rel="modulepreload" href="js/core.js"><link rel="modulepreload" href="js/i18n.js"><link rel="modulepreload" href="js/read.js"><link rel="modulepreload" href="js/ice-aktarma.js"><link rel="modulepreload" href="js/ortak-metin.js"><link rel="modulepreload" href="js/ortak-zaman.js"><link rel="modulepreload" href="js/sample.js">
 </head>
 <body>
 <div class="wrap">
@@ -51,14 +51,16 @@
   </header>
 
   <section class="result acilis" id="result" aria-live="polite">
-    <h2 id="summary"></h2>
+    <h2 id="summary">Tutar (TL) toplamı 6.183.810 → 6.793.120 (+609.310, +%9,9). Farkın kaynakları: 3 yeni satır +652.480 · 8 satırda Tutar (TL) arttı +120.900 · 4 satırda azaldı −25.990 · 2 satır kalktı −138.080.</h2>
     <div class="chips" id="chips"></div>
     <p class="keyline" id="keyline"></p>
     <div class="notices" id="notices"></div>
+    <div id="allBox" hidden></div>
     <div class="cols2">
       <div class="minw0">
-        <h3 data-i18n="br.title">Toplam köprüsü</h3>
+        <h3 id="bridgeTitle" data-i18n="br.title">Toplam köprüsü</h3>
         <div id="bridge"></div>
+        <p class="pv" id="pv"></p>
         <div id="byDim"></div>
       </div>
       <details class="settings" id="settings">
@@ -74,6 +76,8 @@
       <div class="tabs" role="tablist" id="tabs" data-i18n-attr="aria-label:tabs.label"></div>
       <div class="listtools"><select id="sort" class="sort" data-i18n-attr="aria-label:tbl.sort" aria-label="Sıralama" hidden></select><input class="search" id="search" type="search" data-i18n-attr="placeholder:tbl.search,aria-label:tbl.search"></div>
     </div>
+    <details class="settings filter" id="filter" hidden><summary><span data-i18n="fl.title">Filtre</span> <span class="muted fs13" id="filterState"></span></summary><div id="filterBody"></div></details>
+    <p class="fs13 filterline" id="filterLine" role="status"></p>
     <div class="tablewrap" id="table"></div>
     <div id="more"></div>
   </section>
