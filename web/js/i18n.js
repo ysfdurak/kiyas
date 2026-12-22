@@ -24,7 +24,7 @@ const D = {
     'key.none': 'Anahtar olabilecek sütun bulunamadı. Ayardan seç.', 'key.saved': 'Ayar dosyasından.', 'key.manual': 'Elle seçildi.', 'key.noneChosen': 'Anahtar seçilmedi.',
     'key.lowOverlap': 'Dikkat: iki dosyada ortak olan anahtar değeri oranı %{p}. Yanlış anahtar seçilmiş olabilir.',
     'set.title': 'Karşılaştırma ayarları', 'set.pairs': 'Sütun eşleştirme', 'set.colA': 'Eski sürümde', 'set.colB': 'Yeni sürümde', 'set.none': '— eşleşmesin —',
-    'set.how.name': 'aynı ad', 'set.how.similar': 'benzer (%{s})', 'set.how.saved': 'ayardan', 'set.how.manual': 'elle',
+    'set.how.name': 'aynı ad', 'set.how.period': 'aynı ad, dönemi farklı', 'set.how.similar': 'benzer (%{s})', 'set.how.saved': 'ayardan', 'set.how.manual': 'elle',
     'set.onlyA': 'Yalnız eski sürümde olan sütunlar: {names}', 'set.onlyB': 'Yalnız yeni sürümde olan sütunlar: {names}',
     'set.mapLabel': '"{c}" sütununun yeni sürümdeki karşılığı', 'set.unmapped': '"{b}" artık "{a}" ile eşli; "{old}" eşleşmesiz kaldı.',
     'set.reset': 'Otomatik ayara dön', 'set.mismatch': 'Bu ayar bu dosyalara uymuyor; şu sütunlar yok: {names}. Önceki ayar korundu.', 'set.tolBad': 'Tolerans 0 ya da pozitif bir sayı olmalı (ör. 0,5).',
@@ -47,6 +47,7 @@ const D = {
     'n.protected': 'Dosya şifreli ya da korumalı|{name} açılamadı. Korumayı kaldırıp tekrar dene.', 'n.notTable': 'Tablo bulunamadı|{name} bir Excel ya da CSV dosyası gibi görünmüyor.',
     'n.seq': 'Sıra numarası karşılaştırılmadı|{names} yalnız satırları sayıyor; araya satır girince kaydığı için değişiklik sayılmadı.', 'n.otherSheets': 'Başka sayfalar da değişmiş|Bu iki kitapta {names} de farklı. Karşılaştırmak için yukarıdan sayfayı değiştir.', 'n.pageHeads': 'Yinelenen başlıklar atlandı|Sayfa başlarında tekrarlanan {n} başlık satırı karşılaştırmaya alınmadı.', 'n.totals': 'Toplam satırı ayrıldı|{n} toplam satırı karşılaştırmaya alınmadı: {labels}.', 'n.empty': 'Dosya boş|{name} içinde dolu hücre yok.',
     'n.noRowsA': 'Veri satırı yok|Eski sürümde başlıktan sonra veri satırı yok; yeni sürümün bütün satırları "eklendi" sayıldı.', 'n.noRowsB': 'Veri satırı yok|Yeni sürümde başlıktan sonra veri satırı yok; eski sürümün bütün satırları "kalktı" sayıldı.',
+    'n.period': 'Dönemi değişen sütunlar|Adındaki yıl ya da ay dışında aynı olan sütunlar eşleştirildi: {text}.',
     'n.cols': 'Sütun farkı|{text}', 'n.noKey': 'Anahtar yok|Satırlar içeriğine ve dosyadaki sırasına göre eşlendi. Satırların sırası değiştiyse sonuç yanlış olabilir; ayardan bir anahtar seç.',
     'n.sheets': 'Farklı sayfalar|Eski sürümde "{a}", yeni sürümde "{b}" sayfası karşılaştırılıyor. Doğru sayfaları seçtiğinden emin ol.',
     'n.zeroKeys': 'Baştaki sıfır|{n} eklenen satırın anahtarı, kalkan bir satırınkinden yalnız baştaki sıfırlarla ayrılıyor ({ex}). Aynı kalemse dosyalardan birinde kod biçimi değişmiş olabilir.', 'n.zerosBtn': 'Bu ayarı aç: baştaki sıfırları yok say', 'n.zerosOn': 'Baştaki sıfır yok sayıldı|Anahtarda yalnız rakamdan oluşan değerlerin baştaki sıfırları atıldı ("00123" ile 123 aynı satır). "001" ile "1" iki ayrı kayıtsa ayarı "Karşılaştırma ayarları"ndan kapat.',
@@ -78,7 +79,7 @@ const D = {
     'key.none': 'No column looks like a key. Choose one in the settings.', 'key.saved': 'From the settings file.', 'key.manual': 'Chosen by hand.', 'key.noneChosen': 'No key chosen.',
     'key.lowOverlap': 'Warning: only {p}% of key values appear in both files. The key may be wrong.',
     'set.title': 'Comparison settings', 'set.pairs': 'Column matching', 'set.colA': 'In the old version', 'set.colB': 'In the new version', 'set.none': '— no match —',
-    'set.how.name': 'same name', 'set.how.similar': 'similar ({s})', 'set.how.saved': 'from settings', 'set.how.manual': 'manual',
+    'set.how.name': 'same name', 'set.how.period': 'same name, different period', 'set.how.similar': 'similar ({s})', 'set.how.saved': 'from settings', 'set.how.manual': 'manual',
     'set.onlyA': 'Columns only in the old version: {names}', 'set.onlyB': 'Columns only in the new version: {names}',
     'set.mapLabel': 'New-version column for "{c}"', 'set.unmapped': '"{b}" is now matched to "{a}"; "{old}" has no match any more.',
     'set.reset': 'Back to automatic settings', 'set.mismatch': 'These settings do not fit these files; missing columns: {names}. The previous settings were kept.', 'set.tolBad': 'Tolerance must be 0 or a positive number (e.g. 0.5).',
@@ -101,6 +102,7 @@ const D = {
     'n.protected': 'File is encrypted or protected|{name} could not be opened. Remove the protection and try again.', 'n.notTable': 'No table found|{name} does not look like an Excel or CSV file.',
     'n.seq': 'Row numbering not compared|{names} only numbers the rows; it shifts when a row is inserted, so it is not counted as a change.', 'n.otherSheets': 'Other sheets changed too|In these workbooks {names} also differ. Change the sheet above to compare them.', 'n.pageHeads': 'Repeated headers skipped|{n} header rows repeated on each page were not compared.', 'n.pageHeads.one': 'Repeated header skipped|1 header row repeated on a page was not compared.', 'n.totals': 'Total rows set aside|{n} total rows were not compared: {labels}.', 'n.totals.one': 'Total row set aside|1 total row was not compared: {labels}.', 'n.empty': 'Empty file|{name} has no filled cells.',
     'n.noRowsA': 'No data rows|The old version has no data rows below the header; every row of the new version counts as added.', 'n.noRowsB': 'No data rows|The new version has no data rows below the header; every row of the old version counts as removed.',
+    'n.period': 'Columns with a new period|Columns whose names differ only by year or month were matched: {text}.',
     'n.cols': 'Column changes|{text}', 'n.noKey': 'No key|Rows were matched by content and file order. If the rows were reordered, the result may be wrong; choose a key in the settings.',
     'n.sheets': 'Different sheets|The old version uses sheet "{a}" and the new version sheet "{b}". Make sure these are the right sheets.',
     'n.zeroKeys': 'Leading zeros|{n} added rows have a key that differs from a removed row\'s key only by leading zeros ({ex}). If it is the same item, the code format changed in one of the files.',
@@ -250,6 +252,7 @@ export function resultNotes(t, res) {
     const labels = [...new Set([...A.totals, ...B.totals].map(x => `"${x.label}"`))];
     out.push({ code: 'totals', level: 'info', args: { n: tot, labels: labels.slice(0, 4).join(', ') + (labels.length > 4 ? ', …' : '') } });
   }
+  const per = res.map.pairs.filter(p => p.how === 'period'); if (per.length) out.push({ code: 'period', args: { text: per.slice(0, 6).map(p => `"${res.A.columns[p.a].name}" → "${res.B.columns[p.b].name}"`).join(' · ') + (per.length > 6 ? ' …' : '') } });
   if (res.map.removed.length || res.map.added.length) out.push({ code: 'cols', args: { text: colsText(t, res) } });
   if (!A.rows.length || !B.rows.length) out.push({ code: A.rows.length ? 'noRowsB' : 'noRowsA', level: 'err' });
   else if (d.positional) out.push({ code: 'noKey', level: 'err' });

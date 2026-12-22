@@ -89,3 +89,34 @@ test('anahtarsız listede yeri değişen ama içeriği aynı kalan satır kalkt�
   a.push([...a[1]]); b.push([...a[1]]);
   assert.deepEqual(sayim(compare(a, b)), [0, 0, 0]);
 });
+/* Büyük sürüm değişimi (0.3.1): yeni yılın dosyası */
+test('başlıktaki yıl ya da ay değişince sütunlar çapraz eşleşmez', () => {
+  const a = [['Poz No', '2025 Yılı İhaleli Birim Fiyatı', '2025 Yılı Birim Fiyatı', 'pop2022'], ['A1', 120.5, 100, 7], ['A2', 240, 200, 8], ['A3', 360, 300, 9]];
+  const b = [['Poz No', '2026 Yılı Birim Fiyatı', '2026 Yılı İhaleli Birim Fiyatı', 'pop2023'], ['A1', 121, 145, 7], ['A2', 242, 290, 8], ['A3', 300, 360, 9]];
+  const R = compare(a, b); assert.deepEqual(R.map.pairs.map(p => [p.a, p.b]), [[0, 0], [1, 2], [2, 1], [3, 3]]); assert.deepEqual(sayim(R), [2, 0, 0]);
+  const ay = compare([['Kod', 'Şubat Tutarı', 'February Amount'], ['a', 1, 5], ['b', 2, 6]], [['Kod', 'Mart Tutarı', 'March Amount'], ['a', 9, 5], ['b', 2, 6]]);
+  assert.equal(ay.map.pairs.length, 3); assert.ok(kod(ay).includes('period')); assert.deepEqual(sayim(ay), [1, 0, 0]);
+});
+test('yan yana iki yıl varsa hangisinin hangisi olduğu tahmin edilmez; aynı yıl aynı yılla eşleşir', () => {
+  const R = compare([['Kod', 'Tutar 2024', 'Tutar 2025'], ['a', 1, 2], ['b', 3, 4]], [['Kod', 'Tutar 2025', 'Tutar 2026'], ['a', 2, 9], ['b', 4, 8]]);
+  assert.ok(R.map.pairs.some(p => p.a === 2 && p.b === 1)); assert.ok(!R.map.pairs.some(p => p.how === 'period'));
+});
+test('tarihin arkasındaki ek ve saniye farkı değişiklik sayılır', () => {
+  const s = (x, y) => compare([['Kod', 'Tarih'], ...'abcdefghijkl'.split('').map(k => [k, '2026-03-10 10:05:01'])], [['Kod', 'Tarih'], ...'abcdefghijkl'.split('').map(k => [k, k === 'b' ? y : x])]);
+  assert.deepEqual(sayim(s('2026-03-10 10:05:01', '2026-03-10 (revize)')), [1, 0, 0]); assert.deepEqual(sayim(s('2026-03-10 10:05:01', '2026-03-10 10:05:59')), [1, 0, 0]);
+});
+test('metin "1,184", öbür dosyada sayı hücresi 1184 ise bin yüz seksen dörttür', () => {
+  const v = [1184, 1242, 1101, 1550], a = [['Code', 'Rent'], ...v.map((x, i) => ['k' + i, x])];
+  assert.deepEqual(sayim(compare(a, [['Code', 'Rent'], ...v.map((x, i) => ['k' + i, x.toLocaleString('en-US')])])), [0, 0, 0]);
+  assert.deepEqual(sayim(compare(a, [['Code', 'Rent'], ...v.map((x, i) => ['k' + i, x.toLocaleString('de-DE')])])), [0, 0, 0]);
+});
+test('iki satırlı başlık, altındaki sayılar metin olsa da birleşir; "Leeds Subtotal" satırı toplama girmez', () => {
+  const b = f => [['Depo', 'Kod', 'Mart 2026'], [null, null, 'Miktar', 'Tutar'], ['Leeds', 'A1', f[0], f[1]], ['Leeds', 'A2', f[0], f[1]], ['Leeds Subtotal', null, f[2], f[3]]];
+  const T = toTable(b(['1.188', '441.745,92', '2.376', '883.491,84'])); assert.deepEqual(T.columns.map(c => c.name), ['Depo', 'Kod', 'Mart 2026 Miktar', 'Mart 2026 Tutar']); assert.equal(T.rows.length, 2);
+  assert.equal(toTable(b(['1,188', '441,745.92', '2,376', '883,491.84'])).columns[2].name, 'Mart 2026 Miktar');
+});
+test('sıra sütununa tek tük yazı karışsa da sıra numarasıdır; 0/1 işaret sütunu varsayılan ölçü olmaz', () => {
+  const s = (sil) => [['Sıra No', 'Poz No', 'Aktif', 'Stok'], ...Array.from({ length: 30 }, (_, i) => ['P' + i, i % 2, i * 3]).filter((r, i) => i !== sil).map((r, i) => [i + 1, ...r]), ['Bölüm B', 'PX', 1, 4]];
+  const R = compare(s(-1), s(3)); assert.equal(R.A.columns[R.map.pairs[R.key.cols[0]].a].name, 'Poz No'); assert.deepEqual(sayim(R), [0, 0, 1]);
+  assert.equal(R.A.columns[R.map.pairs[R.bridge.measure].a].name, 'Stok');
+});

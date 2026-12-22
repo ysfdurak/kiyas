@@ -4,6 +4,15 @@
 
 - **CSV okuma ortak pakette.** Tek sütunda "1,5" iki sütuna bölünmez; Excel'in `sep=;` satırı veri sayılmaz.
 
+## 0.3.1 · 22 Aralık 2026
+
+- **Yeni yılın dosyası.** Başlıktaki yıl ya da ay değişince ("2025 Yılı Birim Fiyatı" → "2026 Yılı Birim Fiyatı") sütunlar doğru eşleşir; önceden iki fiyat sütunu yer değiştirebiliyordu. Eşleştirilen adlar notta yazılır.
+- **Gizlenen değişiklik kalmaz.** "2026-03-10 (revize)" ve yalnız saniyesi değişen saat artık değişiklik sayılır.
+- **"1,184" doğru okunur.** Öbür dosyada aynı sütun gerçek sayıysa (1184) yazım büyüklükten anlaşılır.
+- **İki satırlı başlık**, altındaki sayılar metin olarak yazılmış olsa da birleşir. "Leeds Subtotal" gibi satırlar toplama girmez.
+- **Sıra No** sütununa tek tük yazı karışsa da anahtar seçilmez; 0/1 işaret sütunu özet ölçüsü olmaz.
+- **English.** Columns that differ only by year or month are matched ("FY2025 Price" → "FY2026 Price"), changes after a date or in seconds are no longer hidden, "1,184" is read by comparing with the other file, two-row headers work with text numbers, and "Leeds Subtotal" rows are left out.
+
 ## 0.3.0 · 22 Aralık 2026
 
 - **Satır numarası her yerde.** Değişen, eklenen, kalkan ve aynı kalan her satırın dosyadaki numarası anahtarın altında yazar ("satır 8 → 9"); Excel'de o satıra doğrudan gidilir. İndirilen Excel'de numaralar en sağdaki sütunlardadır, öbür sütunların yeri değişmez.
