@@ -70,6 +70,26 @@ Açık kalan: satırların sırası karıştırılınca, serbest biçimli 2 dosy
 Aynı e-postaya eklenmiş 70 çiftten yapısı tutan 36'sı gerçek sürüm çifti olarak karşılaştırıldı; çökme olmadı, ilk 16'sının özeti elle okundu.
 Denemede kişisel ad geçen dosyalar vardır; hiçbiri depoya konmadı.
 
+## Büyük sürüm değişimi (0.3.1)
+
+Yayımlanmış yıllık dosyalar; değişen, eklenen ve kalkan sayıları pandas ile ayrı hesaplandı, aynı çıktı.
+
+| Çift | Satır | Değişen | Eklenen | Kalkan |
+|---|---|---|---|---|
+| ÇEM birim fiyat cetveli 2025 → 2026 (pozlu satırlar) | 1.353 → 1.365 | 885 | 12 | 0 |
+| ÇEM 2013 (`.xls`) → 2026 (pozu tek geçen satırlar) | 1.104 → 1.365 | 773 | 311 | 36 |
+| HUD Fair Market Rents FY2025 → FY2026 (English) | 4.764 → 4.764 | 4.594 | 170 | 170 |
+| ABD gümrük tarifesi, HTS 2026 ilk baskı → 1. revizyon (English) | 35.571 → 35.580 | 19 | 9 | 0 |
+
+Kaynaklar: webdosya.csb.gov.tr (ÇEM), huduser.gov, usitc.gov. Dosyalar depoya konmadı.
+
+Cevabı bilinen ağır değişimler (üreten betik Kıyas'ın kodunu kullanmaz):
+
+| Deneme | Dosya çifti | Düzeltmeden önce doğru | Sonra |
+|---|---|---|---|
+| 8 gerçek tablo (3 Türkçe, 5 İngilizce): satırların %15–30'u silindi, %20'si eklendi, sayıların %85'i değişti; karışık satır ve sütun sırası, yeni yıl başlığı, metin sayı | 96 | 77 | 96 |
+| Uydurma depo raporu (60 Türkçe, 60 İngilizce): iki satırlı birleşik başlık, ara toplam, dipnot, kapak sayfası, iki sütunlu anahtar, tarih ve sayı yazımı değişimi; toplam tutarlar da karşılaştırıldı | 120 | 60 | 120 |
+
 ## Bilinen sınırlar
 
 - 70 MB'lık, 225 sütunlu iki dosya yaklaşık 2 dakika sürer (önceki sürümde de böyleydi). Birkaç bin satırlık raporlar bir saniyenin altındadır.

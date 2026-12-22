@@ -92,12 +92,12 @@ export function isPctFormat(code) {
 export function serialToDate(v, date1904) {
   if (!Number.isFinite(v)) return null;
   const days = date1904 ? v + 1462 : v;
-  const ms = Math.round((days - 25569) * 86400000);
+  const ms = Math.round((days - 25569) * 86400) * 1000;   // saniyeye yuvarlanır: Excel'in kesirli günü milisaniye taşımaz
   const d = new Date(ms); if (isNaN(d)) return null;
   const p = n => String(n).padStart(2, '0');
   const date = `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
-  const t = d.getUTCHours() * 60 + d.getUTCMinutes();
-  return t ? `${date} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}` : date;
+  const s = d.getUTCSeconds(), t = d.getUTCHours() * 60 + d.getUTCMinutes();
+  return t || s ? `${date} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}${s ? ':' + p(s) : ''}` : date;
 }
 
 /**

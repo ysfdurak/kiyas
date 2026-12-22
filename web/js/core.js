@@ -48,17 +48,18 @@ export function parseNumber(v, style, strict = false) {
   return !Number.isFinite(out) ? null : (neg ? -out : out);
 }
 const DATE_RE = [
-  [/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/, m => [m[1], m[2], m[3], m[4], m[5]]],
-  [/^(\d{1,2})[./](\d{1,2})[./](\d{4})(?:\s+(\d{1,2}):(\d{2}))?$/, m => [m[3], m[2], m[1], m[4], m[5]]]   // GG.AA.YYYY (Türkiye)
+  // Sona kadar okunur: "2026-03-10 (revize)" tarih değildir, eki yok sayılırsa değişiklik gizlenir
+  [/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/, m => [m[1], m[2], m[3], m[4], m[5], m[6]]],
+  [/^(\d{1,2})[./](\d{1,2})[./](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/, m => [m[3], m[2], m[1], m[4], m[5], m[6]]]   // GG.AA.YYYY (Türkiye)
 ];
 export function parseDate(v) {
   if (typeof v !== 'string') return null;
   for (const [re, f] of DATE_RE) {
     const m = re.exec(v.trim()); if (!m) continue;
-    const [y, mo, d, h, mi] = f(m).map(x => (x == null ? null : +x));
+    const [y, mo, d, h, mi, sn] = f(m).map(x => (x == null ? null : +x));
     if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
     const p = n => String(n).padStart(2, '0');
-    return `${y}-${p(mo)}-${p(d)}` + (h != null && (h || mi) ? ` ${p(h)}:${p(mi)}` : '');
+    return `${y}-${p(mo)}-${p(d)}` + (h != null && (h || mi || sn) ? ` ${p(h)}:${p(mi)}` + (sn ? ':' + p(sn) : '') : '');
   }
   return null;
 }
@@ -112,7 +113,7 @@ function subHeader(rawRows, h) {
     used++;
     if (isBlank(head[c])) gap = true;
     // alt başlığın altında sayı gelmeli; yoksa bu satır başlık değil, metin verisidir
-    if (!after.some(r => r && typeof r[c] === 'number' || (r && typeof r[c] === 'string' && parseNumber(r[c]) != null))) { ok = false; break; }
+    if (!after.some(r => r && typeof r[c] === 'number' || (r && typeof r[c] === 'string' && (parseNumber(r[c], 'tr') != null || parseNumber(r[c], 'en') != null)))) { ok = false; break; }
   }
   if (!ok || !gap || used < 2) return null;
   const names = []; let top = null;
@@ -126,7 +127,7 @@ function subHeader(rawRows, h) {
 
 // Toplam satırı (ilk dolu hücrede): "Toplam", "Genel Toplam", "Ara Toplam", "Alt Toplam", "Total", "Grand Total", "Subtotal"
 // ve Excel'in Alt Toplam komutunun yazdığı "<değer> Toplam" / "<value> Total". Kıyasa girmez, etiketiyle bildirilir.
-export const TOTAL_RE = /^((genel|ara|alt)\s+)?toplam\b|^((grand|sub)[\s-]*)?totals?\b|^toplamlar\b|\s(toplam|toplamı|total|totals)$/i;
+export const TOTAL_RE = /^((genel|ara|alt)\s+)?toplam\b|^((grand|sub)[\s-]*)?totals?\b|^toplamlar\b|\s(toplam|toplamı|(sub[\s-]?)?totals?)$/i;
 
 /**
  * Ham satırlardan tablo: başlık, benzersiz sütun adları, sütun türü ve sayı biçimi (TR/EN). rowNo: kaynak dosyadaki satır numarası (1'den).
@@ -240,7 +241,8 @@ function profile(vals, pctCells = 0, forced = null) {
     const diff = both.find(v => parseNumber(v, 'tr') !== parseNumber(v, 'en'));
     if (diff && both.length === strs.length) { ambiguous = { ex: diff.trim(), as: parseNumber(diff, style) }; evidence = false; }
   }
-  return { type, style, evidence, blank: 1 - nonEmpty.length / (vals.length || 1), unique: uniq / n, distinct: uniq, integer, decimals, percent, ambiguous };
+  const flag = integer && nonEmpty.length > 10 && uniq === 2 && nonEmpty.every(v => { const x = parseNumber(v, style); return x === 0 || x === 1; });
+  return { type, style, evidence, flag, blank: 1 - nonEmpty.length / (vals.length || 1), unique: uniq / n, distinct: uniq, integer, decimals, percent, ambiguous };
 }
 
 /** Karşılaştırma için tek biçim: sayı → number, tarih → ISO, metin → kırpılmış dize. */
@@ -262,9 +264,20 @@ export function normValue(v, type, style, o = {}) {
 /* ---------------------------------------------------------------- Sütun eşleştirme */
 
 /** Aynı adlı sütunlar eşleşir; kalanlar için ad + değer benzerliğiyle öneri. Dönüş: [{a, b, how, score}], yeni ve kalkan sütunlar. */
+const MONTHS = /(?<!\p{L})(ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)(?!\p{L})/gu;
+/** Sütun adının yılı ve ayı çıkarılmış hâli; adda dönem yoksa ya da dönemden başka sözcük kalmıyorsa ''. */
+export function periodless(name) {
+  const s = norm(name).replace(/i\u0307/g, 'i'), t = s.replace(/(?<!\d)(19|20)\d{2}(?!\d)/g, '#').replace(/(?<!\p{L})(fy|q|ç)\s?\d{1,2}(?!\d)/gu, '#').replace(MONTHS, '#');
+  return t !== s && /\p{L}{2,}/u.test(t) ? t.replace(/\s+/g, ' ') : '';
+}
 export function mapColumns(A, B) {
   const pairs = [], usedA = new Set(), usedB = new Set();
   A.columns.forEach((ca, i) => { const j = B.columns.findIndex((cb, k) => !usedB.has(k) && norm(cb.name) === norm(ca.name)); if (j >= 0) { pairs.push({ a: i, b: j, how: 'name', score: 1 }); usedA.add(i); usedB.add(j); } });
+  // "2025 Yılı Birim Fiyatı" ↔ "2026 Yılı Birim Fiyatı", "pop2022" ↔ "pop2023", "Şubat Tutarı" ↔ "Mart Tutarı": dönemi çıkarınca aynı ad.
+  // Yalnız iki dosyada da tek sütun o ada iniyorsa; "Tutar 2024 | Tutar 2025" yan yanaysa hangisinin hangisi olduğu bilinemez.
+  const count = T => { const m = new Map(); T.columns.forEach(c => { const k = periodless(c.name); if (k) m.set(k, (m.get(k) || 0) + 1); }); return m; };
+  const pa = count(A), pb = count(B);
+  A.columns.forEach((ca, i) => { const k = !usedA.has(i) && periodless(ca.name); if (!k || pa.get(k) !== 1 || pb.get(k) !== 1) return; const j = B.columns.findIndex((cb, x) => !usedB.has(x) && periodless(cb.name) === k); if (j >= 0) { pairs.push({ a: i, b: j, how: 'period', score: 1 }); usedA.add(i); usedB.add(j); } });
   const sample = (T, i) => new Set(T.rows.slice(0, 3000).map(r => normValue(r[i], T.columns[i].type, T.columns[i].style, { ci: true })).filter(v => v != null));
   const cand = [];
   A.columns.forEach((ca, i) => { if (usedA.has(i)) return; B.columns.forEach((cb, j) => {
@@ -279,6 +292,7 @@ export function mapColumns(A, B) {
     if (score >= 0.6) cand.push({ a: i, b: j, how: 'similar', score });
   }); });
   cand.sort((x, y) => y.score - x.score).forEach(c => { if (!usedA.has(c.a) && !usedB.has(c.b)) { pairs.push(c); usedA.add(c.a); usedB.add(c.b); } });
+  pairs.sort((x, y) => x.a - y.a);
   return { pairs, removed: A.columns.map((c, i) => i).filter(i => !usedA.has(i)), added: B.columns.map((c, j) => j).filter(j => !usedB.has(j)) };
 }
 
@@ -322,8 +336,9 @@ export function guessKey(A, B, map) {
 const sequencePairs = (A, B, map) => map.pairs.map((p, k) => k).filter(k => isSequence(A, map.pairs[k].a) && isSequence(B, map.pairs[k].b));
 /** Değerleri 1'den başlayıp birer artan sütun mu? (boşlar ve en çok %5 sapma sayılmaz) */
 function isSequence(T, i) {
-  const c = T.columns[i]; if (c.type !== 'number' || !c.integer) return false;
-  const v = T.rows.map(r => parseNumber(r[i], c.style)).filter(x => x != null); if (v.length < 3 || v[0] !== 1) return false;
+  const c = T.columns[i], filled = T.rows.map(r => r[i]).filter(x => x != null);   // sütuna karışan tek tük yazı (dipnot, bölüm adı) sütunu metin yapar; sıra olduğu yine tanınır
+  const v = filled.map(x => parseNumber(x, c.style)).filter(x => Number.isInteger(x)); if (v.length < 0.9 * filled.length) return false;
+  if (v.length < 3 || v[0] !== 1) return false;
   let ok = 0; for (let k = 1; k < v.length; k++) if (v[k] === v[k - 1] + 1) ok++;
   return ok >= 0.95 * (v.length - 1);
 }
@@ -561,7 +576,7 @@ export function defaultMeasure(A, map, key, d = null) {
   const nums = map.pairs.map((p, k) => k).filter(k => !key.includes(k) && A.columns[map.pairs[k].a].type === 'number');
   // Toplamı anlamsız sütunlar (birim fiyat, oran, yüzde) varsayılan olamaz: birim maliyetlerin toplamı hiçbir şey söylemez
   const nm = k => A.columns[map.pairs[k].a].name, perUnit = k => /(birim|unit|fiyat|price|oran|rate|yüzde|percent|%|ortalama|average|avg)/i.test(nm(k));
-  const additive = nums.filter(k => !perUnit(k) && !notAdditive(nm(k)) && !A.columns[map.pairs[k].a].percent);
+  const additive = nums.filter(k => !perUnit(k) && !notAdditive(nm(k)) && !A.columns[map.pairs[k].a].percent && !A.columns[map.pairs[k].a].flag);   // 0/1 işaret sütunu ölçü değildir
   const money = additive.find(k => /(tutar|maliyet|ciro|değer|toplam|gider|gelir|amount|cost|value|total|sales|revenue|expense)/i.test(nm(k)));
   const qty = additive.find(k => /(miktar|adet|sayı|qty|quantity|count|units)/i.test(nm(k)));
   // Adından anlaşılmıyorsa: eşleşen satırlarda değeri değişen ilk sütun (kod gibi sabit kalan bir sayı değil)
@@ -593,6 +608,7 @@ export function zeroKeyPairs(A, B, map, d, key) {
  * aynı sütunun tek anlamlı yazımı kullanılır; ikisi de belirsizse kullanıcının seçimi (styles: { "A'daki ad": 'tr'|'en' })
  * uygulanır, seçim yoksa soru listesi döner. Sütun profili seçilen yazımla yeniden çıkarılır (ondalık, tam sayı, benzersizlik).
  */
+const median = l => { if (!l.length) return 0; const s = l.map(Math.abs).sort((x, y) => x - y); return s[s.length >> 1]; };
 function resolveStyles(A, B, map, styles) {
   const ask = [], user = new Map(Object.entries(styles && typeof styles === 'object' ? styles : {}).filter(([, v]) => v === 'tr' || v === 'en').map(([k, v]) => [norm(k), v]));
   const redo = (T, i, style, by) => { const c = T.columns[i], amb = c.ambiguous; Object.assign(c, profile(T.rows.map(r => r[i]), c.pctCells, style)); c.ambiguous = { ex: amb.ex, as: parseNumber(amb.ex, style), by }; };
@@ -604,6 +620,12 @@ function resolveStyles(A, B, map, styles) {
     const sure = c => c.type === 'number' && !c.ambiguous && c.evidence;
     if (ca.ambiguous && sure(cb)) { redo(A, p.a, cb.style, 'other'); return; }
     if (cb.ambiguous && sure(ca)) { redo(B, p.b, ca.style, 'other'); return; }
+    // Öbür dosyada aynı sütun gerçek sayı hücresiyse büyüklük söyler: 1184'ün yanındaki "1,184" bin yüz seksen dörttür
+    const plain = c => c.type === 'number' && !c.ambiguous;
+    const bySize = (T, i, O, j) => { const w = T.rows.map(r => r[i]).filter(v => typeof v === 'string' && /[.,]/.test(v)), o = median(O.rows.map(r => parseNumber(r[j], O.columns[j].style)).filter(x => x)); if (!o) return null;
+      const off = s => { const m = median(w.map(v => parseNumber(v, s)).filter(x => x)); return m ? Math.abs(Math.log10(m / o)) : 9; }, x = off('tr'), y = off('en'); return Math.min(x, y) < 1.2 && Math.abs(x - y) > 1.5 ? (x < y ? 'tr' : 'en') : null; };
+    if (ca.ambiguous && plain(cb)) { const s = bySize(A, p.a, B, p.b); if (s) { redo(A, p.a, s, 'other'); return; } }
+    if (cb.ambiguous && plain(ca)) { const s = bySize(B, p.b, A, p.a); if (s) { redo(B, p.b, s, 'other'); return; } }
     const ex = (ca.ambiguous || cb.ambiguous).ex;
     ask.push({ pair: k, col: ca.name, ex, tr: parseNumber(ex, 'tr'), en: parseNumber(ex, 'en') });
   });
