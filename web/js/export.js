@@ -3,8 +3,8 @@
 // Güvenlik: metinler satır içi metin (inlineStr) olarak yazılır; "=" ile başlayan değer Excel'de formül olarak ÇALIŞMAZ.
 // XML'de geçersiz denetim karakterleri atılır, tüm metin kaçışlanır.
 
-import { parseNumber } from './core.js';
-import { summaryText, keyText, colsText, resultNotes, noteText, pairName, pctCol, unitChange, kindText } from './i18n.js';
+import { parseNumber, rowFilter } from './core.js';
+import { summaryText, keyText, colsText, resultNotes, noteText, pairName, pctCol, unitChange, kindText, filterText, filterRule } from './i18n.js';
 
 const xesc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const colName = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
@@ -86,6 +86,8 @@ export function diffSheets(t, lang, res, meta) {
   shownCols.forEach(c => { const n = pairName(res, c); changedHead.push(hdr(`${n} (${t('ex.old')})`), hdr(`${n} (${t('ex.new')})`)); if (numCol(c)) changedHead.push(hdr(`${n} (${t('ex.diff')})`)); });
   // Kaynak satır numaraları en sağda: baştaki sütunların yeri değişmez
   changedHead.push(hdr(t('ex.rowOld')), hdr(t('ex.rowNew')));
+  // Filtre açıksa hiçbir satır atılmaz, uyanlar en sağda işaretlenir (Excel'in kendi filtresiyle süzülür)
+  const F = rowFilter(res, meta.filter), mark = ok => (F.active ? [ok ? t('ex.yes') : null] : []); if (F.active) changedHead.push(hdr(t('ex.pass')));
   const changedRows = [changedHead, ...d.changed.map(m => {
     const ra = A.rows[m.a], rb = B.rows[m.b], out = keyVals(A, 'a', ra, m), hit = new Set(m.cells);
     ctxCols.forEach(c => { const p = pairs[c]; out.push(val(B, p.b, rb[p.b] ?? ra[p.a] ?? null) ?? ra[p.a] ?? null); });
@@ -95,11 +97,11 @@ export function diffSheets(t, lang, res, meta) {
       out.push({ v: ov, s, pct }, { v: nv, s, pct });
       if (numCol(c)) out.push({ v: typeof ov === 'number' || typeof nv === 'number' ? clean(k * ((typeof nv === 'number' ? nv : 0) - (typeof ov === 'number' ? ov : 0)), k * Math.max(Math.abs(typeof nv === 'number' ? nv : 0), Math.abs(typeof ov === 'number' ? ov : 0))) : null, s, pts: pct });
     });
-    out.push(A.rowNo[m.a], B.rowNo[m.b]);
+    out.push(A.rowNo[m.a], B.rowNo[m.b], ...mark(F.changed(m)));
     return out;
   })];
   const pcOf = (T, side, ci) => { const k = pairs.findIndex(p => p[side] === ci); return k >= 0 ? pc(k) : !!T.columns[ci].percent; };
-  const full = (T, side, rows, style) => { const keyIdx = new Set(keyCols.map(k => pairs[k][side])), pcs = T.columns.map((c, ci) => pcOf(T, side, ci)); return [[...T.columns.map((c, ci) => hdr(headOf(side, ci))), hdr(t('ex.row'))], ...rows.map(i => [...T.columns.map((c, ci) => ({ v: val(T, ci, T.rows[i][ci]), s: style, raw: keyIdx.has(ci), pct: pcs[ci] })), T.rowNo[i]])]; };
+  const full = (T, side, rows, style) => { const keyIdx = new Set(keyCols.map(k => pairs[k][side])), pcs = T.columns.map((c, ci) => pcOf(T, side, ci)); return [[...T.columns.map((c, ci) => hdr(headOf(side, ci))), hdr(t('ex.row')), ...(F.active ? [hdr(t('ex.pass'))] : [])], ...rows.map(i => [...T.columns.map((c, ci) => ({ v: val(T, ci, T.rows[i][ci]), s: style, raw: keyIdx.has(ci), pct: pcs[ci] })), T.rowNo[i], ...mark(side === 'a' ? F.removed(i) : F.added(i))])]; };
   const summary = [[{ v: 'Kıyas', s: 5 }], [summaryText(t, lang, res)], [],
     [{ v: t('ex.k.file'), s: 5 }, `${meta.fileA} → ${meta.fileB}`], ...(meta.sheetA || meta.sheetB ? [[{ v: t('ex.k.sheet'), s: 5 }, `${meta.sheetA || '—'} → ${meta.sheetB || '—'}`]] : []), [{ v: t('ex.k.date'), s: 5 }, meta.date],
     [{ v: t('ex.k.key'), s: 5 }, keyCols.map(k => pairName(res, k)).join(' + ')], ['', keyText(t, res)],
@@ -108,6 +110,7 @@ export function diffSheets(t, lang, res, meta) {
     [{ v: t('ex.k.tol'), s: 5 }, (res.opts && res.opts.tol) || 0], [{ v: t('ex.k.ci'), s: 5 }, t(res.opts && res.opts.ci ? 'ex.ci.on' : 'ex.ci.off')], [{ v: t('ex.k.zeros'), s: 5 }, t(res.opts && res.opts.zeros ? 'ex.ci.on' : 'ex.ci.off')],
     ...(colsText(t, res) ? [[{ v: t('ex.k.cols'), s: 5 }, colsText(t, res)]] : []),
     ...resultNotes(t, res).filter(n => n.level === 'err' || n.code === 'totals' || n.code === 'zeroKeys' || n.code.startsWith('numStyle')).map(n => { const x = noteText(t, n.code, n.args); return [{ v: x.title, s: 5 }, x.text]; }),
+    ...(F.active ? [[{ v: t('fl.title'), s: 5 }, filterRule(t, lang, F.filter)], ['', filterText(t, lang, res, F)]] : []),
     [{ v: t('chip.changed'), s: 5 }, d.changed.length], [{ v: t('chip.added'), s: 5 }, d.added.length], [{ v: t('chip.removed'), s: 5 }, d.removed.length], [{ v: t('chip.same'), s: 5 }, d.unchanged.length], []];
   if (b) {
     summary.push([{ v: t('br.title'), s: 1 }, { v: pairName(res, b.measure), s: 1 }],
@@ -125,8 +128,8 @@ export function diffSheets(t, lang, res, meta) {
   return {
     [t('ex.sheet.summary')]: { rows: summary, widths: [30, 60, 16, 16, 16] },
     [t('tab.changed')]: { rows: changedRows, widths: changedHead.map(() => 16), filter: true },
-    [t('tab.added')]: { rows: full(B, 'b', d.added, 3), widths: [...B.columns, 0].map(() => 16), filter: true },
-    [t('tab.removed')]: { rows: full(A, 'a', d.removed, 4), widths: [...A.columns, 0].map(() => 16), filter: true }
+    [t('tab.added')]: { rows: full(B, 'b', d.added, 3), widths: [...B.columns, 0, ...(F.active ? [0] : [])].map(() => 16), filter: true },
+    [t('tab.removed')]: { rows: full(A, 'a', d.removed, 4), widths: [...A.columns, 0, ...(F.active ? [0] : [])].map(() => 16), filter: true }
   };
 }
 

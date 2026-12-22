@@ -1,8 +1,8 @@
 // Kıyas · tarayıcı arayüzü. Dosyaları okur (read.js), karşılaştırmayı Worker'a yaptırır (core.js), sonucu çizer.
 // Modelden ya da dosyadan gelen HER değer esc() ile kaçışlanır.
 import { readWorkbook, otherChangedSheets } from './read.js';
-import { compare, settingsOf, swapSettings, missingNames, parseNumber, norm, unlikePair, UNIT_BINS } from './core.js';
-import { makeT, LANGS, summaryText, keyText, noteText, fmt, fmtFixed, measureDigits, pairName, fmtDate, resultNotes, cellChange, cellText, pctCol, unitChange, kindText } from './i18n.js';
+import { compare, settingsOf, swapSettings, missingNames, parseNumber, norm, unlikePair, UNIT_BINS, rowFilter, cleanFilter } from './core.js';
+import { makeT, LANGS, summaryText, keyText, noteText, fmt, fmtFixed, measureDigits, pairName, fmtDate, resultNotes, cellChange, cellText, pctCol, unitChange, kindText, filterText, filterRule } from './i18n.js';
 import { sampleRows, sampleNames } from './sample.js';
 import { diffSheets, buildXlsx } from './export.js';
 
@@ -178,6 +178,7 @@ function render() {
   $('#bridge').innerHTML = R.unit ? spreadHtml(R) : bridgeSvg(R);
   $('#byDim').innerHTML = byDimHtml(R);
   scrollCue();
+  renderFilter();
   renderTable();
 }
 /** Telefonda köprü yana kayıyorsa bunu söyle (K24): kesik görünen grafik "bitti" sanılmasın. */
@@ -266,6 +267,24 @@ function settingsHtml(R) {
 }
 /** Arama için Türkçe harfleri katlar: "hadimkoy" "Hadımköy"ü bulur. */
 const fold = x => String(x ?? '').toLocaleLowerCase('tr').replace(/[ıİ]/g, 'i').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+/* Filtre: ölçütler ayarda (state.settings.filter) durur, özet ve köprüyü etkilemez; değişince yalnız liste yeniden çizilir */
+function renderFilter() {
+  const R = state.res, box = $('#filter'), f = cleanFilter(state.settings.filter) || { field: 'diff', min: null, max: null, pct: null, dir: 'all' };
+  box.hidden = !R.track; if (!R.track) return;
+  const pts = pctCol(R, R.track.k), v = x => (x == null ? '' : esc(fmt(lang, x, false, 10))), sel = (id, keys, cur) => `<select id="${id}" data-filter>${keys.map(k => `<option value="${k}"${k === cur ? ' selected' : ''}>${esc(t('fl.' + k))}</option>`).join('')}</select>`;
+  const inp = (id, x) => `<input id="${id}" data-filter type="text" inputmode="decimal" autocomplete="off" value="${v(x)}">`;
+  $('#filterBody').innerHTML = `<p class="muted fs13">${esc(pairName(R, R.track.k))} · ${esc(t('fl.note'))}${pts ? ' ' + esc(t('fl.pts')) : ''}</p><div class="formgrid">
+    <label>${esc(t('fl.field'))}${sel('flField', ['diff', 'old', 'new'], f.field)}</label><label>${esc(t('fl.min'))}${inp('flMin', f.min)}</label><label>${esc(t('fl.max'))}${inp('flMax', f.max)}</label>
+    ${pts ? '' : `<label>${esc(t('fl.pct'))}${inp('flPct', f.pct)}</label>`}<label>${esc(t('fl.dir'))}${sel('flDir', ['all', 'up', 'down'], f.dir)}</label></div>
+    <div class="btns"><button class="btn" type="button" id="flClear">${esc(t('fl.clear'))}</button><small class="err" id="flMsg" role="alert"></small></div>`;
+}
+function readFilter() {
+  let bad = false; const n = id => { const el = $('#' + id); if (!el) return null; const s = el.value.trim().replace(/%/g, ''), x = s === '' ? null : parseNumber(s, lang === 'tr' ? 'tr' : 'en'); const er = s !== '' && x == null; el.toggleAttribute('aria-invalid', er); if (er) { el.setAttribute('aria-invalid', 'true'); bad = true; } return x; };
+  const f = { field: $('#flField').value, min: n('flMin'), max: n('flMax'), pct: n('flPct'), dir: $('#flDir').value };
+  $('#flMsg').textContent = bad ? t('fl.bad') : f.min != null && f.max != null && f.min > f.max ? t('fl.range') : '';
+  const c = cleanFilter(f); if (c) state.settings.filter = c; else delete state.settings.filter;
+  state.limit = PAGE; renderTable();
+}
 function renderTable() {
   const R = state.res, d = R.diff, { A, B, map } = R, pairs = map.pairs, kc = R.key.cols;
   const q = fold(state.q.trim());
@@ -276,10 +295,13 @@ function renderTable() {
   // Arama satırın bütün değerlerinde (iki sürüm, ham ve ekranda görünen biçim) yapılır
   const hay = (T, r) => r.map((v, i) => (typeof v === 'number' ? `${v} ${fmt(lang, v)}${T.columns[i].percent ? ' ' + cellText(lang, v, T.columns[i], true) : ''}` : `${v ?? ''} ${T.columns[i].type === 'date' && v != null ? fmtDate(lang, String(v)) : ''}`)).join(' ');
   const hit = text => !q || fold(text).includes(q);
+  const F = rowFilter(R, state.settings.filter);
+  $('#filterState').textContent = F.active ? '· ' + filterRule(t, lang, F.filter) : '· ' + t('fl.off');
+  $('#filterLine').textContent = filterText(t, lang, R, F);
   const lists = {
-    changed: d.changed.filter(m => hit(hay(A, A.rows[m.a]) + ' ' + hay(B, B.rows[m.b]) + ' ' + m.cells.map(c => pairName(R, c)).join(' '))),
-    added: d.added.filter(i => hit(hay(B, B.rows[i]))),
-    removed: d.removed.filter(i => hit(hay(A, A.rows[i]))),
+    changed: d.changed.filter(m => F.changed(m) && hit(hay(A, A.rows[m.a]) + ' ' + hay(B, B.rows[m.b]) + ' ' + m.cells.map(c => pairName(R, c)).join(' '))),
+    added: d.added.filter(i => F.added(i) && hit(hay(B, B.rows[i]))),
+    removed: d.removed.filter(i => F.removed(i) && hit(hay(A, A.rows[i]))),
     same: d.unchanged.filter(m => hit(hay(B, B.rows[m.b])))
   };
   // Sıralama (K60): dosyadaki sıra (varsayılan) ya da izlenen sütundaki farkın büyüklüğü; eşitlerde dosya sırası korunur
@@ -291,7 +313,7 @@ function renderTable() {
   }
   const tabs = ['changed', 'added', 'removed', 'same'];
   // ARIA sekme deseni (K65): seçili sekme sekme sırasında, diğerleri ok tuşuyla; panel #table
-  $('#tabs').innerHTML = tabs.map(k => { const all = k === 'same' ? d.unchanged.length : d[k].length; return `<button class="tab" role="tab" type="button" id="tab-${k}" aria-controls="table" tabindex="${state.tab === k ? 0 : -1}" data-tab="${k}" aria-selected="${state.tab === k}">${esc(t('tab.' + k))} <b>${esc(q ? `${fmt(lang, lists[k].length)} / ${fmt(lang, all)}` : fmt(lang, all))}</b></button>`; }).join('');
+  $('#tabs').innerHTML = tabs.map(k => { const all = k === 'same' ? d.unchanged.length : d[k].length; return `<button class="tab" role="tab" type="button" id="tab-${k}" aria-controls="table" tabindex="${state.tab === k ? 0 : -1}" data-tab="${k}" aria-selected="${state.tab === k}">${esc(t('tab.' + k))} <b>${esc(q || (F.active && k !== 'same') ? `${fmt(lang, lists[k].length)} / ${fmt(lang, all)}` : fmt(lang, all))}</b></button>`; }).join('');
   const sel = $('#sort');
   if (sel) {
     sel.hidden = !sortable;
@@ -333,7 +355,7 @@ function renderTable() {
   const nId = state.tab === 'changed' ? Math.max(1, kc.length) : 0, nCtx = state.tab === 'changed' ? head.length - nId - 1 : 0;
   $('#table').setAttribute('role', 'tabpanel'); $('#table').setAttribute('aria-labelledby', 'tab-' + state.tab);
   const all = state.tab === 'same' ? d.unchanged.length : d[state.tab].length;
-  $('#table').innerHTML = total ? `<table class="dtable difftable"><caption class="sr">${esc(t('tab.' + state.tab))}</caption><thead><tr>${head.map((h, i) => `<th scope="col"${i >= nId && i < nId + nCtx ? ` class="ctx${i === nId ? ' ctx1' : ''}"` : ''}${h.old ? ` title="${esc(t('set.colA'))}: ${esc(h.old)}"` : ''}>${esc(h.name)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>` : `<p class="muted">${esc(q && all ? t('tbl.noHit', { q: state.q.trim() }) : t('tbl.empty'))}</p>`;
+  $('#table').innerHTML = total ? `<table class="dtable difftable"><caption class="sr">${esc(t('tab.' + state.tab))}</caption><thead><tr>${head.map((h, i) => `<th scope="col"${i >= nId && i < nId + nCtx ? ` class="ctx${i === nId ? ' ctx1' : ''}"` : ''}${h.old ? ` title="${esc(t('set.colA'))}: ${esc(h.old)}"` : ''}>${esc(h.name)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>` : `<p class="muted">${esc(F.active && all && state.tab !== 'same' && !q ? t('fl.none') : q && all ? t('tbl.noHit', { q: state.q.trim() }) : t('tbl.empty'))}</p>`;
   $('#more').innerHTML = total > state.limit ? `<button class="btn morebtn" type="button" id="showMore">${esc(t('tbl.more', { n: fmt(lang, total - state.limit) }))}</button>` : '';
   document.querySelectorAll('#chips [data-k]').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.k === state.tab)));
 }
@@ -342,7 +364,7 @@ function renderTable() {
 function currentSettings() {
   const R = state.res, auto = !['saved', 'manual'].includes(R.key.reason);
   // Anahtara dokunulmadıysa (otomatik önerildiyse) ölçü ya da tolerans değişince anahtar "elle seçildi" sayılmaz, yeniden önerilir
-  return settingsOf(R, { tol: state.settings.tol || 0, ci: !!state.settings.ci, zeros: !!state.settings.zeros, measure: R.track ? colName(R.A, R.map.pairs[R.track.k].a) : null, ...(state.settings.measureKind ? { measureKind: state.settings.measureKind } : {}), dim: R.bridge && R.bridge.dim != null ? colName(R.A, R.map.pairs[R.bridge.dim].a) : null, source: 'manual', ...(state.settings.styles ? { styles: state.settings.styles } : {}), ...(auto ? { keyAuto: true } : {}) });
+  return settingsOf(R, { tol: state.settings.tol || 0, ci: !!state.settings.ci, zeros: !!state.settings.zeros, measure: R.track ? colName(R.A, R.map.pairs[R.track.k].a) : null, ...(state.settings.measureKind ? { measureKind: state.settings.measureKind } : {}), ...(state.settings.filter ? { filter: state.settings.filter } : {}), dim: R.bridge && R.bridge.dim != null ? colName(R.A, R.map.pairs[R.bridge.dim].a) : null, source: 'manual', ...(state.settings.styles ? { styles: state.settings.styles } : {}), ...(auto ? { keyAuto: true } : {}) });
 }
 function onSettingsChange(fn, msg = '') { const s = currentSettings(); fn(s); state.settings = s; state.setMsg = msg; run(); }
 
@@ -357,7 +379,7 @@ const ascii = x => x.replace(/[çÇğĞıİöÖşŞüÜ]/g, ch => ({ ç: 'c', Ç
 async function exportXlsx() {
   const R = state.res; if (!R || R.blocked) return;
   const sh = side => (state.wb[side] && state.wb[side].kind === 'xlsx' ? state.wb[side].sheets[state.sheet[side]].name : '');
-  const sheets = diffSheets(t, lang, R, { fileA: state.name.a, fileB: state.name.b, sheetA: sh('a'), sheetB: sh('b'), date: new Date().toISOString().slice(0, 10) });
+  const sheets = diffSheets(t, lang, R, { fileA: state.name.a, fileB: state.name.b, sheetA: sh('a'), sheetB: sh('b'), filter: state.settings.filter, date: new Date().toISOString().slice(0, 10) });
   const bytes = await buildXlsx(await zip(), sheets, { pts: t('ex.pts') }), name = (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + (lang === 'tr' ? '-farklar.xlsx' : '-differences.xlsx');
   await download(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name);
   $('#exMsg').textContent = t('ex.done', { name });
@@ -365,7 +387,8 @@ async function exportXlsx() {
 
 /* ---------- Olaylar ---------- */
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#swap,#langSwitch,#zerosOn,[data-numstyle],[data-kind]'); if (!el) return;
+  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#swap,#langSwitch,#zerosOn,#flClear,[data-numstyle],[data-kind]'); if (!el) return;
+  if (el.id === 'flClear') { delete state.settings.filter; state.limit = PAGE; renderFilter(); renderTable(); $('#flClear').focus(); return; }
   if (el.dataset.kind) { onSettingsChange(s => { s.measure = el.dataset.col; s.measureKind = el.dataset.kind; }); return; }
   if (el.id === 'zerosOn') { onSettingsChange(s => { s.zeros = true; }); return; }
   if (el.dataset.numstyle) { const st = el.dataset.numstyle, col = el.dataset.col; onSettingsChange(s => { s.styles = { ...(s.styles || {}), [col]: st }; }); return; }
@@ -402,7 +425,8 @@ document.addEventListener('change', e => {
       s.key = s.key.filter(k => s.pairs.some(([na]) => na === k));
     }, msg); return;
   }
-  if (el.id === 'setMeasure') { onSettingsChange(s => { s.measure = el.value || null; delete s.measureKind; }); return; }
+  if (el.dataset.filter != null) { readFilter(); return; }
+  if (el.id === 'setMeasure') { onSettingsChange(s => { s.measure = el.value || null; delete s.measureKind; delete s.filter; }); return; }   // eşik eski sütunun birimindeydi
   if (el.id === 'setKind') { onSettingsChange(s => { s.measureKind = el.value; }); return; }
   if (el.id === 'setDim') { onSettingsChange(s => { s.dim = el.value || null; }); return; }
   if (el.id === 'setTol') {
@@ -422,6 +446,7 @@ document.addEventListener('change', e => {
       if (!ok) { state.setMsg = t('set.bad'); $('#setMsg').textContent = state.setMsg; return; }
       const next = { version: 1, pairs: s.pairs, key: s.key.filter(k => typeof k === 'string'), tol: Math.max(0, Number(s.tol) || 0), ci: !!s.ci, zeros: s.zeros === true, measure: typeof s.measure === 'string' ? s.measure : null, dim: typeof s.dim === 'string' ? s.dim : null, source: 'file' };
       if (next.measure && (s.measureKind === 'sum' || s.measureKind === 'unit')) next.measureKind = s.measureKind;
+      const fl = cleanFilter(s.filter); if (fl) next.filter = fl;
       // Sayı yazımı seçimi (19 Aralık 2026): yalnız 'tr' / 'en' değerleri alınır
       if (s.styles && typeof s.styles === 'object' && !Array.isArray(s.styles)) { const st = Object.fromEntries(Object.entries(s.styles).filter(([k, v]) => typeof k === 'string' && (v === 'tr' || v === 'en')).slice(0, 200)); if (Object.keys(st).length) next.styles = st; }
       // Ayardaki sütunlar bu dosyalarda yoksa uygulanmaz: eskiden "Ayar uygulandı" deyip bütün eşleştirmeyi kaldırıyordu

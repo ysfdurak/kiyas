@@ -11,8 +11,8 @@ import { z } from 'zod';
 import JSZip from 'jszip';
 import { otherChangedSheets } from '../web/js/read.js';
 import { readFile, pickSheet } from './files.mjs';
-import { compare } from '../web/js/core.js';
-import { makeT, summaryText, keyText, noteText, fmt, resultNotes, pairName, cellChange, cellText, pctCol, kindText } from '../web/js/i18n.js';
+import { compare, rowFilter, cleanFilter } from '../web/js/core.js';
+import { makeT, summaryText, keyText, noteText, fmt, resultNotes, pairName, cellChange, cellText, pctCol, kindText, filterText, filterRule } from '../web/js/i18n.js';
 import { diffSheets, buildXlsx } from '../web/js/export.js';
 
 const ROOTS = (process.argv.slice(2).filter(a => !a.startsWith('--')).length ? process.argv.slice(2).filter(a => !a.startsWith('--')) : []).map(r => path.resolve(r));
@@ -44,12 +44,18 @@ const P = {
   olcu: z.string().optional().describe('Numeric column whose total difference is explained (e.g. "Amount"); an amount/cost or quantity column is chosen when empty'),
   olcu_turu: z.enum(['toplanir', 'toplanmaz']).optional().describe('Whether olcu can be summed: toplanir (amount, quantity) or toplanmaz (unit price, rate: rows that rose/fell and the median change are reported instead of a total). Detected when empty; if the tool says it is unclear, ask the user'),
   boyut: z.string().optional().describe('Column to break the total difference down by (e.g. "Warehouse", "Category")'),
+  en_az: z.number().optional().describe('Filter: only rows whose suzgec_alani value in olcu is at least this (in percentage columns: points)'),
+  en_cok: z.number().optional().describe('Filter: only rows whose suzgec_alani value in olcu is at most this'),
+  en_az_yuzde: z.number().positive().optional().describe('Filter: only changed rows whose olcu changed by at least this percent (10 = 10%); added and removed rows have no percentage and are not excluded'),
+  yon: z.enum(['artan', 'azalan']).optional().describe('Filter: only rises (artan) or only falls (azalan) in olcu'),
+  suzgec_alani: z.enum(['fark', 'eski', 'yeni']).optional().describe('What en_az / en_cok look at: the size of the difference (fark, default), the old value or the new value'),
   tolerans: z.number().min(0).optional().describe(TOL),
   buyuk_kucuk_harf_yok: z.boolean().optional().describe('Treat text that differs only in upper/lower case as equal ("ANKARA" = "Ankara"); off by default'),
   bastaki_sifir_yok: z.boolean().optional().describe('Ignore leading zeros in the key ("00123" = 123); off by default, "001" and "1" can be different records'),
   sayi_yazimi: YAZIM, dil: LANG
 };
 
+const filterOf = a => cleanFilter({ field: { eski: 'old', yeni: 'new' }[a.suzgec_alani] || 'diff', min: a.en_az, max: a.en_cok, pct: a.en_az_yuzde, dir: { artan: 'up', azalan: 'down' }[a.yon] || 'all' });
 async function run({ eski, yeni, sayfa_eski, sayfa_yeni, anahtar, olcu, olcu_turu, boyut, tolerans, buyuk_kucuk_harf_yok, bastaki_sifir_yok, sayi_yazimi }) {
   const fa = await readFile(await checkPath(eski)), fb = await readFile(await checkPath(yeni));
   const sa = pickSheet(fa, sayfa_eski), sb = pickSheet(fb, sayfa_yeni || sa.name);
@@ -97,40 +103,41 @@ server.registerTool('kiyasla', {
 server.registerTool('farklari_listele', {
   title: 'List differences',
   description: 'Lists the rows behind a comparison, one kind at a time: added, removed or changed (at most 200, the rest counted). For changed rows each cell is shown as old → new with the numeric difference. Read only. Call kiyasla first and pass the same files and key; use farklari_kaydet instead when the user wants all rows in a file.',
-  inputSchema: z.object({ eski: P.eski, yeni: P.yeni, tur: z.enum(['degisen', 'eklenen', 'kalkan']).describe('Which rows: degisen (changed), eklenen (added in the new version) or kalkan (removed from the old version)'), sayfa_eski: P.sayfa_eski, sayfa_yeni: P.sayfa_yeni, anahtar: P.anahtar, tolerans: P.tolerans, buyuk_kucuk_harf_yok: P.buyuk_kucuk_harf_yok, sayi_yazimi: P.sayi_yazimi, bastaki_sifir_yok: P.bastaki_sifir_yok, dil: P.dil }),
+  inputSchema: z.object({ eski: P.eski, yeni: P.yeni, tur: z.enum(['degisen', 'eklenen', 'kalkan']).describe('Which rows: degisen (changed), eklenen (added in the new version) or kalkan (removed from the old version)'), sayfa_eski: P.sayfa_eski, sayfa_yeni: P.sayfa_yeni, anahtar: P.anahtar, olcu: P.olcu, olcu_turu: P.olcu_turu, en_az: P.en_az, en_cok: P.en_cok, en_az_yuzde: P.en_az_yuzde, yon: P.yon, suzgec_alani: P.suzgec_alani, tolerans: P.tolerans, buyuk_kucuk_harf_yok: P.buyuk_kucuk_harf_yok, sayi_yazimi: P.sayi_yazimi, bastaki_sifir_yok: P.bastaki_sifir_yok, dil: P.dil }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async args => {
   const lang = args.dil || 'tr', t = makeT(lang), { res } = await run(args), { A, B, map, diff: d } = res, P = map.pairs, kc = res.key.cols;
   if (res.blocked) return text(summaryText(t, lang, res));
   const show = (v, dg) => (v == null ? t('br.blank') : typeof v === 'number' ? fmt(lang, v, false, dg) : String(v).replace(/\s+/g, ' '));
-  const lines = [];
+  const F = rowFilter(res, filterOf(args)); if (filterOf(args) && !res.track) return text(lang === 'en' ? 'No column to filter on; pass olcu.' : 'Süzülecek sayısal sütun belli değil; olcu ver.');
+  const lines = F.active ? [`${t('fl.title')} (${pairName(res, res.track.k)}): ${filterRule(t, lang, F.filter)}. ${filterText(t, lang, res, F)}`, ''] : [], ch = d.changed.filter(F.changed), ad = d.added.filter(F.added), re = d.removed.filter(F.removed);
   const id = m => (kc.length ? kc.map(k => show(A.rows[m.a][P[k].a])).join(' / ') : `${t('tbl.row')} ${A.rowNo[m.a]} → ${B.rowNo[m.b]}`);
   // Ekranla aynı biçim (cellChange): yüzde sütununda "%12 → %15 (+3 puan)" (K58), tarihte gün farkı
-  if (args.tur === 'degisen') d.changed.slice(0, 200).forEach(m => lines.push(`- ${id(m)}: ${m.cells.map(c => {
+  if (args.tur === 'degisen') ch.slice(0, 200).forEach(m => lines.push(`- ${id(m)}: ${m.cells.map(c => {
     const ch = cellChange(t, lang, res, c, A.rows[m.a][P[c].a], B.rows[m.b][P[c].b]);
     return `${pairName(res, c)} ${ch.ot} → ${ch.nt}${ch.delta ? ` (${ch.delta})` : ''}`;
   }).join('; ')}`));
   else {
-    const T = args.tur === 'eklenen' ? B : A, list = args.tur === 'eklenen' ? d.added : d.removed, side = args.tur === 'eklenen' ? 'b' : 'a';
+    const T = args.tur === 'eklenen' ? B : A, list = args.tur === 'eklenen' ? ad : re, side = args.tur === 'eklenen' ? 'b' : 'a';
     const ks = T.columns.map((c, ci) => P.findIndex(p => p[side] === ci)), keyIdx = new Set(kc.map(k => P[k][side]));
     lines.push(T.columns.map((c, ci) => (ks[ci] < 0 ? c.name : pairName(res, ks[ci]))).join(' | '));
     list.slice(0, 200).forEach(i => lines.push(T.rows[i].map((v, ci) => (v == null ? t('br.blank') : keyIdx.has(ci) ? show(v) : cellText(lang, v, T.columns[ci], ks[ci] >= 0 ? pctCol(res, ks[ci]) : !!T.columns[ci].percent).replace(/\s+/g, ' '))).join(' | ')));
   }
-  const total = args.tur === 'degisen' ? d.changed.length : args.tur === 'eklenen' ? d.added.length : d.removed.length;
+  const total = args.tur === 'degisen' ? ch.length : args.tur === 'eklenen' ? ad.length : re.length;
   if (total > 200) lines.push(`… +${total - 200}`);
-  return text(total ? lines.join('\n') : makeT(lang)('tbl.empty'));
+  return text(total || F.active ? lines.join('\n') + (total ? '' : t('fl.none')) : t('tbl.empty'));
 });
 
 server.registerTool('farklari_kaydet', {
   title: 'Save differences to Excel',
   description: 'Runs the same comparison as kiyasla and writes all differences to a new .xlsx report (Summary, Changed, Added, Removed sheets; changed cells highlighted), then returns the summary. Never overwrites an existing file and writes only inside the allowed folder; returns an error if the target exists. Use it when the user asks for a file; pass the same key as in kiyasla.',
-  inputSchema: z.object({ eski: P.eski, yeni: P.yeni, hedef: z.string().describe('Path of the new .xlsx report to create inside the allowed folder (must not exist yet)'), sayfa_eski: P.sayfa_eski, sayfa_yeni: P.sayfa_yeni, anahtar: P.anahtar, olcu: P.olcu, olcu_turu: P.olcu_turu, boyut: P.boyut, tolerans: P.tolerans, buyuk_kucuk_harf_yok: P.buyuk_kucuk_harf_yok, sayi_yazimi: P.sayi_yazimi, bastaki_sifir_yok: P.bastaki_sifir_yok, dil: P.dil }),
+  inputSchema: z.object({ eski: P.eski, yeni: P.yeni, hedef: z.string().describe('Path of the new .xlsx report to create inside the allowed folder (must not exist yet)'), sayfa_eski: P.sayfa_eski, sayfa_yeni: P.sayfa_yeni, anahtar: P.anahtar, olcu: P.olcu, olcu_turu: P.olcu_turu, en_az: P.en_az, en_cok: P.en_cok, en_az_yuzde: P.en_az_yuzde, yon: P.yon, suzgec_alani: P.suzgec_alani, boyut: P.boyut, tolerans: P.tolerans, buyuk_kucuk_harf_yok: P.buyuk_kucuk_harf_yok, sayi_yazimi: P.sayi_yazimi, bastaki_sifir_yok: P.bastaki_sifir_yok, dil: P.dil }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 }, async args => {
   if (!/\.xlsx$/i.test(args.hedef)) return text('Yalnız .xlsx dosyasına yazılır / only .xlsx files.');
   const lang = args.dil || 'tr', t = makeT(lang), target = await checkTarget(args.hedef), { res, fa, fb, sa, sb } = await run(args);
   if (res.blocked) return text(summaryText(t, lang, res));
-  const bytes = await buildXlsx(JSZip, diffSheets(t, lang, res, { fileA: fa.name, fileB: fb.name, sheetA: fa.kind === 'xlsx' ? sa.name : '', sheetB: fb.kind === 'xlsx' ? sb.name : '', date: new Date().toISOString().slice(0, 10) }), { pts: t('ex.pts') });
+  const bytes = await buildXlsx(JSZip, diffSheets(t, lang, res, { fileA: fa.name, fileB: fb.name, sheetA: fa.kind === 'xlsx' ? sa.name : '', sheetB: fb.kind === 'xlsx' ? sb.name : '', filter: filterOf(args), date: new Date().toISOString().slice(0, 10) }), { pts: t('ex.pts') });
   // 'wx': hedef bu arada oluştuysa ya da izinli klasör dışını gösteren sarkan bir sembolik bağsa yazmaz (MCP turu 4c)
   try { await fs.writeFile(target, bytes, { flag: 'wx' }); } catch (e) { if (e.code === 'EEXIST') throw new Error(`Hedef zaten var, üzerine yazılmaz / target exists: ${target}`); throw e; }
   return text(`Kaydedildi / saved: ${target}\n\n${summaryText(t, lang, res)}`);

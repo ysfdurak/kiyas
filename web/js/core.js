@@ -740,12 +740,47 @@ function namesToKey(A, map, names, source) {
 }
 /** İki dosya yer değiştirince ayar da döner: eşleştirme ve başlık satırı taraf değiştirir; anahtar, ölçü ve dağılım eski dosyanın adıyla
  *  tutulduğu için eşleşen sütunun öbür dosyadaki adına çevrilir. Eşleştirmesi olmayan ayar (yalnız tolerans gibi) aynı kalır. */
+/* ---------------------------------------------------------------- Filtre */
+
+/** Ayar dosyasından ya da ekrandan gelen filtre: { field: 'diff'|'old'|'new', min, max, pct, dir: 'all'|'up'|'down' }. Boş filtre null döner. */
+export function cleanFilter(f) {
+  if (!f || typeof f !== 'object') return null;
+  const num = v => (v !== null && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v)) ? Number(v) : null), pct = num(f.pct);
+  const o = { field: ['old', 'new'].includes(f.field) ? f.field : 'diff', min: num(f.min), max: num(f.max), pct: pct > 0 ? pct : null, dir: ['up', 'down'].includes(f.dir) ? f.dir : 'all' };
+  return o.min == null && o.max == null && o.pct == null && o.dir === 'all' ? null : o;
+}
+/**
+ * İzlenen sütuna göre satır filtresi. Özet ve köprü bundan etkilenmez (hep tüm dosya); yalnız liste daralır.
+ * Fark işaretsiz büyüklüktür, yönü dir söyler. Yüzde sütununda sınırlar puandır ve % ölçütü uygulanmaz. Eklenen satırın eski, kalkanın yeni
+ * değeri yoktur: "eski değer" ölçütü eklenende, "yeni değer" kalkanda tutmaz; % ölçütü ikisinde de aranmaz.
+ * share: geçen satırların toplam harekete (artış ve azalışların mutlak toplamı) oranı; toplanmayan sütunda null.
+ */
+export function rowFilter(res, raw) {
+  const f = res.track && !res.blocked ? cleanFilter(raw) : null, d = res.diff, total = d.changed.length + d.added.length + d.removed.length;
+  if (!f) return { active: false, changed: () => true, added: () => true, removed: () => true, shown: total, total, share: null };
+  const { A, B, map } = res, p = map.pairs[res.track.k], ca = A.columns[p.a], cb = B.columns[p.b], pts = isPctPair(A, B, p), k = pts ? 100 : 1;
+  const va = i => parseNumber(A.rows[i][p.a], ca.style), vb = i => parseNumber(B.rows[i][p.b], cb.style), eps = v => 1e-9 * Math.max(1, Math.abs(v));
+  const move = (x, y) => (y ?? 0) - (x ?? 0);
+  const pass = (x, y, both) => {
+    const m = move(x, y), v = f.field === 'diff' ? Math.abs(m) : f.field === 'old' ? x : y;
+    if (f.min != null || f.max != null) { if (v == null) return false; const w = v * k; if (f.min != null && w < f.min - eps(f.min)) return false; if (f.max != null && w > f.max + eps(f.max)) return false; }
+    if (f.dir === 'up' && !(m > 0) || f.dir === 'down' && !(m < 0)) return false;
+    if (f.pct != null && both && !pts) { if (!m) return false; if (x && Math.abs(m / x) * 100 < f.pct - 1e-9) return false; }   // sıfırdan artışın yüzdesi yoktur: elenmez
+    return true;
+  };
+  const out = { active: true, filter: f, changed: m => pass(va(m.a), vb(m.b), true), added: i => pass(null, vb(i), false), removed: i => pass(va(i), null, false), shown: 0, total, share: null };
+  let part = 0, all = 0; const add = (ok, m) => { const w = Math.abs(m); all += w; if (ok) { out.shown++; part += w; } };
+  d.changed.forEach(m => add(out.changed(m), move(va(m.a), vb(m.b)))); d.added.forEach(i => add(out.added(i), move(null, vb(i)))); d.removed.forEach(i => add(out.removed(i), move(va(i), null)));
+  if (res.track.kind === 'sum' && all) out.share = part / all;
+  return out;
+}
 export function swapSettings(s = {}) {
   const out = { ...s }, to = new Map((s.pairs || []).map(([a, b]) => [norm(a), b])), nb = n => (n != null && to.has(norm(n)) ? to.get(norm(n)) : n);
   if (s.pairs) out.pairs = s.pairs.map(([a, b]) => [b, a]);
   if (s.key) out.key = s.key.map(nb);
   if (s.measure != null) out.measure = nb(s.measure);
   if (s.dim != null) out.dim = nb(s.dim);
+  if (s.filter) out.filter = { ...s.filter, field: { old: 'new', new: 'old' }[s.filter.field] || s.filter.field, dir: { up: 'down', down: 'up' }[s.filter.dir] || s.filter.dir };
   if ('headerA' in s || 'headerB' in s) { out.headerA = s.headerB; out.headerB = s.headerA; }
   return out;
 }
