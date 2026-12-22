@@ -75,7 +75,9 @@ export function findHeader(rows) {
     const r = look[i] || [], f = filled(r);
     if (f < Math.max(2, Math.ceil(widest * 0.6))) continue;
     const texty = r.filter(v => typeof v === 'string' && v.trim() && parseNumber(v) == null).length;
-    if (texty / f < 0.7) continue;
+    // "Kalem | 2022 | 2023 | 2024": yıl başlıkları sayı hücresidir
+    const years = r.filter(v => typeof v === 'number'), yearHead = years.length >= 2 && years.length + texty === f && years.every((v, k) => Number.isInteger(v) && v >= 1900 && v <= 2100 && (!k || v > years[k - 1]));
+    if (texty / f < 0.7 && !yearHead) continue;
     if (!rows.slice(i + 1, i + 6).some(x => filled(x) >= 2)) continue;
     return i;
   }
@@ -112,7 +114,7 @@ function subHeader(rawRows, h) {
 
 // Toplam satırı (ilk dolu hücrede): "Toplam", "Genel Toplam", "Ara Toplam", "Alt Toplam", "Total", "Grand Total", "Subtotal"
 // ve Excel'in Alt Toplam komutunun yazdığı "<değer> Toplam" / "<value> Total". Kıyasa girmez, etiketiyle bildirilir.
-export const TOTAL_RE = /^((genel|ara|alt)\s+)?toplam\b|^((grand|sub)[\s-]*)?total\b|\s(toplam|total)$/i;
+export const TOTAL_RE = /^((genel|ara|alt)\s+)?toplam\b|^((grand|sub)[\s-]*)?totals?\b|^toplamlar\b|\s(toplam|toplamı|total|totals)$/i;
 
 /**
  * Ham satırlardan tablo: başlık, benzersiz sütun adları, sütun türü ve sayı biçimi (TR/EN). rowNo: kaynak dosyadaki satır numarası (1'den).
@@ -140,6 +142,42 @@ export function toTable(rawRows, opts = {}) {
   });
   columns.forEach((col, i) => { col.pctCells = (opts.pct && opts.pct[col.src]) || 0; Object.assign(col, profile(rows.map(r => r[i]), col.pctCells)); });
   return { headerRow: h, headerRows: merged ? 2 : 1, columns, rows, rowNo, skippedTotals: totals.length, totals };
+}
+
+/**
+ * Üst satırlar: "Batı Marmara" satırı, hemen altındaki illerin toplamı. Adında toplam yazmaz; kıyasa girerse fark iki kez sayılır.
+ * Bir satır, altındaki en az iki satırın toplamına bütün sayı sütunlarında eşitse adaydır; satırların en az %60'ı böyle grupların
+ * içinde değilse hiçbiri sayılmaz (tek tük rastlantı). Otopano'daki findParents ile aynı kural. Dönüş: satır indisleri kümesi ya da null.
+ */
+export function parentRows(T) {
+  const n = T.rows.length; if (n < 5 || n > 20000) return null;
+  const cs = T.columns.map((c, i) => i).filter(i => { const c = T.columns[i]; return c.type === 'number' && !c.percent && c.blank <= 0.4 && !KEY_NAME.test(c.name) && T.rows.every(r => r[i] == null || parseNumber(r[i], c.style) != null); }).slice(0, 8);
+  if (!cs.length) return null;
+  const val = T.rows.map(r => cs.map(i => parseNumber(r[i], T.columns[i].style) || 0)), neg = val.some(v => v[0] < 0), tol = (v, k) => 0.05 + Math.min(k * 0.5, Math.abs(v) * 0.002);
+  const up = new Set(); let kids = 0;
+  for (let pass = 0; pass < 3; pass++) {
+    const L = []; for (let i = 0; i < n; i++) if (!up.has(i)) L.push(i);
+    let found = 0;
+    for (let a = 0; a < L.length; a++) {
+      const v = val[L[a]]; if (Math.abs(v[0]) < (cs.length > 1 ? 2 : 20)) continue;
+      const s = cs.map(() => 0); let end = -1;
+      for (let b = a + 1, k = 1; b < L.length && k <= 150; b++, k++) {
+        const w = val[L[b]]; for (let c = 0; c < s.length; c++) s[c] += w[c];
+        if (k >= 2 && s.every((x, c) => Math.abs(x - v[c]) <= tol(v[c], k))) { end = b; break; }
+        if (!neg && s[0] > v[0] + tol(v[0], k)) break;
+      }
+      if (end < 0) continue;
+      up.add(L[a]); found++; if (!pass) { kids += end - a; a = end; }
+    }
+    if (!found) break;
+    if (!pass && (found < 2 || (kids + found) / L.length < 0.6)) return null;
+  }
+  return up.size ? up : null;
+}
+function dropRows(T, set) {
+  const text = T.columns.findIndex(c => c.type === 'text'), keep = T.rows.map((r, i) => i).filter(i => !set.has(i));
+  set.forEach(i => T.totals.push({ label: String(T.rows[i][text >= 0 ? text : 0] ?? '').trim().replace(/\s+/g, ' '), no: T.rowNo[i], parent: true }));
+  T.rows = keep.map(i => T.rows[i]); T.rowNo = keep.map(i => T.rowNo[i]); T.skippedTotals = T.totals.length;
 }
 
 /** Sütun profili: tür (number/date/text), sayı biçimi, boşluk oranı, benzersizlik, yüzde sütunu mu. pctCells: Excel yüzde biçimli hücre sayısı.
@@ -270,11 +308,55 @@ function overlap(A, B, ps) {
   let i = 0; a.forEach(k => { if (b.has(k)) i++; }); return i / Math.max(1, Math.min(a.size, b.size));
 }
 
+/* ---------------------------------------------------------------- Satır hizalama */
+
+/**
+ * Anahtarın ayıramadığı satırları içerikle hizalar. la, lb: satır sıraları; sig: satırın bütün eşlenen hücreleri tek dize;
+ * sim(i, j): 0-1 arası benzerlik (aynı kalan hücrelerin payı). Dönüş: [[ia | null, ib | null]].
+ * Neden: araya tek satır eklenince sırayla eşleme bütün listeyi "değişti" gösteriyordu (22 Aralık 2026, gerçek dosya denemesi).
+ * Önce içeriği aynı kalan satırlar eşlenir (iki yanda da bir kez geçenler çapa olur, sıra bozulmaz), arada kalanlar benzerliğe göre.
+ */
+export function alignRows(la, lb, sigA, sigB, sim) {
+  const out = [];
+  const gap = (a0, a1, b0, b1, depth) => {
+    while (a0 < a1 && b0 < b1 && sigA(la[a0]) === sigB(lb[b0])) out.push([la[a0++], lb[b0++]]);
+    const tail = [];
+    while (a0 < a1 && b0 < b1 && sigA(la[a1 - 1]) === sigB(lb[b1 - 1])) tail.push([la[--a1], lb[--b1]]);
+    const n = a1 - a0, m = b1 - b0;
+    if (!n || !m) { for (let i = a0; i < a1; i++) out.push([la[i], null]); for (let j = b0; j < b1; j++) out.push([null, lb[j]]); }
+    else {
+      const cnt = new Map();
+      for (let i = a0; i < a1; i++) { const s = sigA(la[i]), c = cnt.get(s); if (c) c.a++; else cnt.set(s, { a: 1, b: 0, i, j: -1 }); }
+      for (let j = b0; j < b1; j++) { const c = cnt.get(sigB(lb[j])); if (c) { c.b++; c.j = j; } }
+      const uniq = [...cnt.values()].filter(c => c.a === 1 && c.b === 1).sort((x, y) => x.i - y.i);
+      // en uzun artan altdizi: sırası bozulan çapalar bırakılır
+      const top = [], prev = new Array(uniq.length).fill(-1);
+      uniq.forEach((c, k) => { let lo = 0, hi = top.length; while (lo < hi) { const q = (lo + hi) >> 1; if (uniq[top[q]].j < c.j) lo = q + 1; else hi = q; } if (lo) prev[k] = top[lo - 1]; top[lo] = k; });
+      const lis = []; for (let k = top.length ? top[top.length - 1] : -1; k >= 0; k = prev[k]) lis.push(uniq[k]); lis.reverse();
+      if (lis.length && depth < 60) { let i = a0, j = b0; for (const c of lis) { gap(i, c.i, j, c.j, depth + 1); out.push([la[c.i], lb[c.j]]); i = c.i + 1; j = c.j + 1; } gap(i, a1, j, b1, depth + 1); }
+      else if (n * m <= 250000) {
+        // küçük boşluk: toplam benzerliği en çok yapan, sırayı bozmayan eşleme; yarısından azı aynı olan satırlar eşlenmez
+        const W = m + 1, S = new Float64Array((n + 1) * W), D = new Uint8Array((n + 1) * W);
+        for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) {
+          const s = sim(la[a0 + i], lb[b0 + j]), pair = s >= 0.5 ? S[(i + 1) * W + j + 1] + s : -1, down = S[(i + 1) * W + j], right = S[i * W + j + 1];
+          if (pair >= down && pair >= right) { S[i * W + j] = pair; D[i * W + j] = 1; } else if (down >= right) { S[i * W + j] = down; D[i * W + j] = 2; } else { S[i * W + j] = right; D[i * W + j] = 3; }
+        }
+        let i = 0, j = 0;
+        while (i < n && j < m) { const d = D[i * W + j]; if (d === 1) out.push([la[a0 + i++], lb[b0 + j++]]); else if (d === 2) out.push([la[a0 + i++], null]); else out.push([null, lb[b0 + j++]]); }
+        for (; i < n; i++) out.push([la[a0 + i], null]); for (; j < m; j++) out.push([null, lb[b0 + j]]);
+      } else { const k = Math.min(n, m); for (let i = 0; i < k; i++) out.push([la[a0 + i], lb[b0 + i]]); for (let i = k; i < n; i++) out.push([la[a0 + i], null]); for (let j = k; j < m; j++) out.push([null, lb[b0 + j]]); }
+    }
+    for (let k = tail.length - 1; k >= 0; k--) out.push(tail[k]);
+  };
+  gap(0, la.length, 0, lb.length, 0);
+  return out;
+}
+
 /* ---------------------------------------------------------------- Fark */
 
 /**
  * Satır farkı. opts: { key: [eşleşme indisi], tol: sayısal tolerans (mutlak), ci: büyük/küçük harf yok say, zeros: anahtarda baştaki sıfırı yok say, trim }
- * Yinelenen anahtarlar sırayla eşlenir (1. ile 1., 2. ile 2.) ve sonuçta işaretlenir.
+ * Yinelenen anahtarlar (ve anahtar yoksa bütün satırlar) içeriğe göre hizalanır, sıra korunur (alignRows) ve sonuçta işaretlenir.
  */
 /**
  * İki sayının farkı tolerans içinde mi? Tolerans mutlaktır; üstüne yalnız kayan nokta gürültüsü kadar (≈1e-15 göreli) pay eklenir.
@@ -293,7 +375,7 @@ export const numSame = (a, b, tol = 0) => Math.abs(a - b) <= tol + 8 * Number.EP
 export function diffTables(A, B, map, opts = {}) {
   const pairs = map.pairs, key = opts.key || [], tol = opts.tol || 0;
   const kA = key.map(k => pairs[k].a), kB = key.map(k => pairs[k].b);
-  const index = (T, idx) => { const m = new Map(), occ = new Map(), nth = new Map(); T.rows.forEach((r, i) => { const base = keyOf(T, r, idx, opts), n = (occ.get(base) || 0) + 1; occ.set(base, n); nth.set(i, n); m.set(n > 1 ? base + '\u0002' + n : base, i); }); return { m, occ, nth }; };
+  const index = (T, idx) => { const g = new Map(), occ = new Map(), nth = new Map(); T.rows.forEach((r, i) => { const base = keyOf(T, r, idx, opts), l = g.get(base); if (l) l.push(i); else g.set(base, [i]); const n = (occ.get(base) || 0) + 1; occ.set(base, n); nth.set(i, n); }); return { g, occ, nth }; };
   const IA = index(A, kA), IB = index(B, kB);
   // Yinelenen anahtar (K51): hangi anahtar kaç kez geçiyor; eşlenen satırda kaçıncı tekrar olduğu (m.dup) yazılır
   const baseA = i => keyOf(A, A.rows[i], kA, opts), isDup = base => (IA.occ.get(base) || 0) > 1 || (IB.occ.get(base) || 0) > 1;
@@ -306,16 +388,28 @@ export function diffTables(A, B, map, opts = {}) {
     return a === b;
   };
   const changed = [], added = [], removed = [], unchanged = [];
-  IA.m.forEach((ia, k) => {
-    const ib = IB.m.get(k);
+  // Satırın bütün eşlenen hücreleri, iki dosyanın kendi yazımıyla okunmuş hâliyle (tür A'dan)
+  const cellsOf = (T, side, i) => pairs.map(p => { const ca = A.columns[p.a], c = T.columns[p[side]]; const v = normValue(T.rows[i][p[side]], ca.type, c.style, opts); return v == null ? null : typeof v === 'number' ? +v.toPrecision(12) : v; });
+  const memo = [new Map(), new Map()], cellsA = i => memo[0].get(i) || (memo[0].set(i, cellsOf(A, 'a', i)), memo[0].get(i)), cellsB = i => memo[1].get(i) || (memo[1].set(i, cellsOf(B, 'b', i)), memo[1].get(i));
+  const sgA = new Map(), sgB = new Map(), sigOf = (m, f) => i => { let s = m.get(i); if (s === undefined) { s = JSON.stringify(f(i)); m.set(i, s); } return s; };
+  const sigA = sigOf(sgA, cellsA), sigB = sigOf(sgB, cellsB);
+  const sim = (i, j) => { const x = cellsA(i), y = cellsB(j); let n = 0, s = 0; for (let k = 0; k < x.length; k++) { if (x[k] === null && y[k] === null) continue; const w = typeof x[k] === 'string' || typeof y[k] === 'string' ? 4 : 1; n += w; if (x[k] === y[k]) s += w; } return n ? s / n : 1; };   // ad aynıysa satır aynıdır: fiyatların hepsi değişse de
+  const match = []; IA.g.forEach((la, k) => {
+    const lb = IB.g.get(k);
+    if (!lb) la.forEach(i => match.push([i, null])); else if (la.length === 1 && lb.length === 1) match.push([la[0], lb[0]]); else for (const x of alignRows(la, lb, sigA, sigB, sim)) match.push(x);
+  });
+  match.forEach(([ia, ib]) => {
+    if (ia == null) return;
     if (ib == null) { removed.push(ia); return; }
     const ra = A.rows[ia], rb = B.rows[ib], cells = [];
     valueCols.forEach(c => { const p = pairs[c]; if (!same(ra[p.a], rb[p.b], A.columns[p.a], colTol(A, B, p, tol), B.columns[p.b])) cells.push(c); });
     const m = { a: ia, b: ib, cells }; if (key.length && isDup(baseA(ia))) m.dup = IA.nth.get(ia);
     (cells.length ? changed : unchanged).push(m);
   });
-  IB.m.forEach((ib, k) => { if (!IA.m.has(k)) added.push(ib); });
-  // Anahtar yoksa bütün satırların anahtarı aynıdır ve satırlar dosyadaki sırayla eşlenir: bu "yinelenen anahtar" değil, sıra eşlemesidir.
+  const usedB = new Set(match.filter(x => x[0] != null && x[1] != null).map(x => x[1]));
+  B.rows.forEach((r, i) => { if (!usedB.has(i)) added.push(i); });
+  removed.sort((x, y) => x - y); changed.sort((x, y) => x.a - y.a); unchanged.sort((x, y) => x.a - y.a);
+  // Anahtar yoksa bütün satırların anahtarı aynıdır ve satırlar içerik ve sırayla hizalanır: bu "yinelenen anahtar" değil, sıra eşlemesidir.
   const positional = !key.length;
   const dupKeys = !positional && [...IA.occ.values(), ...IB.occ.values()].some(n => n > 1);
   const dups = [];
@@ -418,6 +512,8 @@ function resolveStyles(A, B, map, styles) {
 }
 export function compare(rawA, rawB, settings = {}, meta = {}) {
   const A = toTable(rawA, { headerRow: settings.headerA, pct: meta.pctA }), B = toTable(rawB, { headerRow: settings.headerB, pct: meta.pctB });
+  // Bölge satırları iki dosyada da tanınırsa çıkar; yalnız birinde tanınırsa (toplam tutmuyorsa) satır kıyasta kalır ki fark görünsün
+  { const pa = parentRows(A), pb = parentRows(B); if (pa && pb) { dropRows(A, pa); dropRows(B, pb); } }
   const auto = mapColumns(A, B);
   const map = settings.pairs ? applyPairs(A, B, settings.pairs, auto, settings.source) : auto;
   const styleAsk = resolveStyles(A, B, map, settings.styles);
