@@ -35,3 +35,7 @@ test('Excel: satır atılmaz, uyanlar işaretlenir; filtre yoksa sütun da yok',
   const m = { fileA: 'a', fileB: 'b', date: '' }, S = diffSheets(tr, 'tr', R, { ...m, filter: { min: 6000 } }), D = S[tr('tab.changed')].rows; assert.equal(D.length, 5); assert.equal(D[0].at(-1).v, 'Filtreye uyuyor'); assert.deepEqual(D.slice(1).map(r => r.at(-1)), [null, null, 'evet', 'evet']);
   assert.equal(S[tr('tab.added')].rows[1].at(-1), 'evet'); assert.ok(!JSON.stringify(diffSheets(tr, 'tr', R, m)).includes('Filtreye'));
 });
+test('açılış: sayfadaki örnek özeti hesaplananla aynıdır; indirme kodu açılışta yüklenmez', async () => {
+  const { readFileSync } = await import('node:fs'), { sampleRows } = await import('../web/js/sample.js'), html = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8'), S = sampleRows('tr');
+  assert.equal(/<h2 id="summary">([^<]*)<\/h2>/.exec(html)[1], summaryText(tr, 'tr', compare(S.a, S.b))); assert.ok(!html.includes('js/export.js'));
+});

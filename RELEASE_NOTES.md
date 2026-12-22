@@ -5,6 +5,7 @@
 - **Birim fiyat mı, tutar mı?** Kıyas artık yalnız sütun adına bakmaz. Önce hesaba (Miktar × Birim Fiyat = Tutar), sonra dosyanın kendi toplam satırına, en son ada bakar. Anlayamazsa toplam yazmaz, tek tıkla sorar; cevap ayar dosyasına girer.
 - **Fiyat listesi özeti.** "Birim Fiyatı 786 satırda arttı; ortanca artış +%38,4" yazar, değişimin dağılımını çizer, listeyi en çok değişene göre sıralar. İndirilen Excel'de de vardır.
 - **Filtre.** Fark, eski ya da yeni değer için en az/en çok sınırı, en az % değişim ve yön. Özet ve grafik tüm dosyayı anlatmaya devam eder; listede "4.934 farktan 262 tanesi, hareketin %95,6'sı bunlarda" yazar. Excel'de satır atılmaz, uyanlar işaretlenir. Ayar dosyasına girer.
+- **Daha hızlı açılış.** Yalnız indirmede gereken kod açılışta yüklenmez; örnek özet baştan sayfadadır.
 - **Tarafsız renkler.** Artış mavi, azalış turuncu: gider artınca yeşil görünmez. Program artışın iyi mi kötü mü olduğuna karar vermez.
 - **Claude ile kullanım:** `olcu_turu` (toplanir / toplanmaz) ve filtre seçenekleri (`en_az`, `en_cok`, `en_az_yuzde`, `yon`, `suzgec_alani`).
 - **English.** Kıyas now checks whether a column can be summed by looking at the arithmetic (Quantity × Unit Price = Amount), the file's own total row and the name, in that order, and asks when unsure. Price lists get "rose in 786 rows; median rise +38.4%". A filter narrows the list by difference, old or new value, percentage and direction, and says how much of all movement the shown rows hold. Increases are blue and decreases orange, with no good/bad meaning.
