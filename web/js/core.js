@@ -640,7 +640,7 @@ export function unitStats(A, B, map, d, k) {
 /** Köprü için varsayılan ölçü: önce tutar/maliyet, sonra miktar/adet. Yalnız toplandığı anlaşılan sütunlar (measureKinds) aday olur. */
 export function defaultMeasure(A, map, key, d = null, kinds = null) {
   const nums = map.pairs.map((p, k) => k).filter(k => !key.includes(k) && A.columns[map.pairs[k].a].type === 'number');
-  const nm = k => A.columns[map.pairs[k].a].name, kindOf = k => (kinds ? kinds.get(k).kind : nameKind(nm(k)));
+  const nm = k => A.columns[map.pairs[k].a].name, kindOf = k => (kinds ? (kinds.get(k) || {}).kind : nameKind(nm(k)));
   const additive = nums.filter(k => kindOf(k) === 'sum' && !notAdditive(nm(k)) && !A.columns[map.pairs[k].a].percent && !A.columns[map.pairs[k].a].flag);   // 0/1 işaret sütunu ölçü değildir
   const money = additive.find(k => /(tutar|maliyet|ciro|değer|toplam|gider|gelir|amount|cost|value|total|sales|revenue|expense)/i.test(nm(k)));
   const qty = additive.find(k => /(miktar|adet|sayı|qty|quantity|count|units)/i.test(nm(k)));
@@ -706,7 +706,7 @@ export function compare(rawA, rawB, settings = {}, meta = {}) {
   const key = settings.key && !settings.keyAuto ? namesToKey(A, map, settings.key, settings.source) : guessKey(A, B, map);
   const tol = settings.tol || 0, ci = !!settings.ci, zeros = !!settings.zeros;
   const d = diffTables(A, B, map, { key: key.cols, tol, ci, zeros, skip: sequencePairs(A, B, map) });
-  const kinds = measureKinds(A, B, map), isNum = k => k >= 0 && A.columns[map.pairs[k].a].type === 'number';
+  const kinds = measureKinds(A, B, map), isNum = k => k >= 0 && A.columns[map.pairs[k].a].type === 'number' && kinds.has(k);   // bir dosyada sayı, ötekinde metin olan sütun izlenmez
   let measure = settings.measure != null ? map.pairs.findIndex(p => norm(A.columns[p.a].name) === norm(settings.measure)) : defaultMeasure(A, map, key.cols, d, kinds);
   // Toplanan sütun yoksa değişen birim fiyat/oran izlenir (toplanmadan); türü anlaşılmayan sütun varsa kullanıcıya sorulur
   const movedK = f => map.pairs.map((p, k) => k).find(k => !key.cols.includes(k) && kinds.has(k) && f(kinds.get(k), k) && d.changed.some(m => m.cells.includes(k)));

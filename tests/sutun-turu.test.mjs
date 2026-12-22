@@ -46,3 +46,7 @@ test('kanıt yoksa toplam yazılmaz, sorulur; seçim ayara girer ve dosyalar yer
   const s = { ...settingsOf(R), measure: 'Ocak', measureKind: 'unit' }, U = compare(g(1), g(2), s); assert.equal(U.track.why, 'user'); assert.ok(U.unit); assert.equal(U.askKind, null); assert.equal(swapSettings(s).measureKind, 'unit');
   assert.ok(compare(g(1), g(2), { ...s, measureKind: 'sum' }).bridge); assert.ok(kindText(tr, U).includes('Ocak'));
 });
+test('bir dosyada sayı, ötekinde metin olan sütun izlenmez ve çökme olmaz', () => {
+  const a = liste(['Tutar', 'Adet'], i => [10 + i, 5 + i]), b = liste(['Tutar', 'Adet'], i => ['bekliyor ' + i, 6 + i]);
+  const R = compare(a, b); assert.equal(ad(R, R.track.k), 'Adet'); assert.equal(R.bridge.delta, 12); assert.equal(compare(a, b, { measure: 'Tutar' }).track, null);
+});
