@@ -1,5 +1,12 @@
 # Sürüm notları
 
+## 0.5.0 · 22 Aralık 2026
+
+- **Fark fiyattan mı, miktardan mı?** Tutar = miktar × birim fiyat olan raporda değişen satırlardaki farkı ikiye böler: "+92.625 farkın +62.467 kadarı fiyattan, +30.158 kadarı miktardan". Excel'de ve Claude ile kullanımda da vardır.
+- **Bütün sayfalar birden.** Çok sayfalı kitapta tek düğmeyle her sayfanın kaç satırının değiştiği ve toplam farkı listelenir; satıra basınca o sayfa açılır. "Şubat 2026" ile "Mart 2026" gibi dönemi değişen sayfa adları eşlenir.
+- **Formül yerine yazılmış sayı.** Eski sürümde formül olan hücreye yeni sürümde elle sayı yazılmışsa, değer aynı olsa bile satırıyla söylenir. Yalnız `.xlsx`; eski `.xls` dosyasında formül okunmaz.
+- **English.** Kıyas splits the change in changed rows into price and quantity, compares all sheets of a workbook with one button, and warns when a formula was replaced by a typed number (.xlsx only).
+
 ## 0.4.0 · 22 Aralık 2026
 
 - **Birim fiyat mı, tutar mı?** Kıyas artık yalnız sütun adına bakmaz. Önce hesaba (Miktar × Birim Fiyat = Tutar), sonra dosyanın kendi toplam satırına, en son ada bakar. Anlayamazsa toplam yazmaz, tek tıkla sorar; cevap ayar dosyasına girer.

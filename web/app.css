@@ -299,6 +299,7 @@ svg.bridge .brk { fill: none; stroke: var(--surface); stroke-width: 4 }
 .axisnote { margin: 4px 0 0 }
 .pv { margin: 8px 0 0; font-weight: 500 }
 .pv:empty { display: none }
+#allBox { min-width: 0 }
 #allBox h3 { font-size: 16px; margin-bottom: 8px }
 #allBox .link { text-align: left; min-height: 32px }
 .filter { margin-bottom: 8px }

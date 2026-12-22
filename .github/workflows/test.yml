@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with: { python-version: '3.13' }
-      - run: pip install playwright==1.63.0 && python -m playwright install --with-deps chromium
+      - run: pip install playwright==1.63.0 openpyxl==3.1.5 && python -m playwright install --with-deps chromium
       - run: python tests/arayuz_test.py
       # Ortak ekran testi (ysfdurak.com/sablonlar/ekran-testleri): köprü = liste, TR/EN sayılar, geçersiz tolerans, telefon düzeni,
       # indirilen Excel, tohumlu rastgele kullanım (19 Aralık 2026 kararı)

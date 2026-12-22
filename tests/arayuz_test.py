@@ -406,6 +406,22 @@ def main():
         kontrol('Filtre telefonda taşmaz', page.evaluate('document.documentElement.scrollWidth') <= 390)
         page.click('#flClear'); kontrol('Filtre kaldırılır', page.inner_text('#filterLine') == '' and '/' not in page.inner_text('#tabs [data-tab=changed] b'))
 
+        # Bütün sayfalar: tek düğme, satırdan sayfa açılır; fiyat/miktar cümlesi
+        import openpyxl
+        for ad, z in (('s1.xlsx', 0), ('s2.xlsx', 1)):
+            w = openpyxl.Workbook(); w.active.title = 'Gebze'
+            for sh, k in ((w['Gebze'], 1), (w.create_sheet('Tuzla'), 2)):
+                sh.append(['Kod', 'Miktar', 'Birim Fiyat', 'Tutar'])
+                for i in range(12):
+                    q, u = 3 + i + z * k, 2.5 + i + z * 0.5; sh.append([f'K{i}', q, u, round(q * u, 2)])
+            w.save(p(ad))
+        page = br.new_context(locale='tr-TR', viewport={'width': 390, 'height': 850}).new_page(); page.goto(url); bekle(page); yukle(page, p('s1.xlsx'), p('s2.xlsx')); page.wait_for_timeout(300)
+        kontrol('Fiyat/miktar cümlesi yazılır', 'fiyattan (Birim Fiyat)' in page.inner_text('#pv') and 'miktardan (Miktar)' in page.inner_text('#pv'), page.inner_text('#pv'))
+        page.click('#allSheets'); page.wait_for_function("document.querySelectorAll('#allBox tbody tr').length === 2 && !document.querySelector('#allBox [role=status]')")
+        page.click('#allBox tbody tr:nth-child(2) button'); page.wait_for_timeout(500)
+        kontrol('Sayfa listesinden sayfa açılır', page.eval_on_selector('select[data-sheet=b]', 'e => e.selectedOptions[0].text') == 'Tuzla' and page.is_visible('#allBox'))
+        kontrol('Bütün sayfalar telefonda taşmaz', page.evaluate('document.documentElement.scrollWidth') <= 390, page.evaluate('document.documentElement.scrollWidth'))
+
         # Betik çalışmadan önceki sayfa ile sonraki aynı yükseklikte: sonradan gelen "Örnek: …" yazısı ya da dil değişimi altını itmez
         boy = "() => ['.sides', '#hint'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.y), s === '#hint' ? Math.round(r.height) : 0]; })"
         for dil in ('tr-TR', 'en-US'):
