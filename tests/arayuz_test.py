@@ -393,6 +393,21 @@ def main():
         page.wait_for_timeout(200); gen = [page.evaluate('document.documentElement.scrollWidth'), page.viewport_size['width']]
         kontrol('Telefonda çok uzun sütun adı ve anahtar sayfayı genişletmez', gen[0] <= gen[1], gen)
 
+        # Betik çalışmadan önceki sayfa ile sonraki aynı yükseklikte: sonradan gelen "Örnek: …" yazısı ya da dil değişimi altını itmez
+        boy = "() => ['.sides', '#hint'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.y), s === '#hint' ? Math.round(r.height) : 0]; })"
+        for dil in ('tr-TR', 'en-US'):
+            for en in (390, 412):
+                olc = []
+                for betik in (False, True):
+                    c = br.new_context(locale=dil, viewport={'width': en, 'height': 850}, service_workers='block'); s2 = c.new_page()
+                    if not betik:
+                        s2.route('**/js/*.js', lambda r: r.abort())
+                    s2.goto(url); s2.evaluate('document.fonts.ready')
+                    if betik:
+                        bekle(s2)
+                    olc.append(s2.evaluate(boy)); c.close()
+                kontrol(f'Açılışta kayma yok ({dil}, {en} px)', olc[0] == olc[1], olc)
+
         print('İngilizce')
         page = br.new_context(locale='en-US', viewport={'width': 1366, 'height': 900}).new_page(); page.goto(url); bekle(page)
         yukle(page, p('kod_a.csv'), p('tr_b.csv'))
