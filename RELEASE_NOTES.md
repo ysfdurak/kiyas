@@ -1,5 +1,9 @@
 # Sürüm notları
 
+## Sıradaki sürüm
+
+- **CSV okuma ortak pakette.** Tek sütunda "1,5" iki sütuna bölünmez; Excel'in `sep=;` satırı veri sayılmaz.
+
 ## 0.3.1 · 22 Aralık 2026
 
 - **Yeni yılın dosyası.** Başlıktaki yıl ya da ay değişince ("2025 Yılı Birim Fiyatı" → "2026 Yılı Birim Fiyatı") sütunlar doğru eşleşir; önceden iki fiyat sütunu yer değiştirebiliyordu. Eşleştirilen adlar notta yazılır.
