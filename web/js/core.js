@@ -158,7 +158,7 @@ export function toTable(rawRows, opts = {}) {
       return;
     }
     const first = columns.map(c => r[c.src]).find(v => !isBlank(v));
-    if (typeof first === 'string' && TOTAL_RE.test(first.trim())) totals.push({ label: first.trim().replace(/\s+/g, ' '), no });
+    if (typeof first === 'string' && TOTAL_RE.test(first.trim())) totals.push({ label: first.trim().replace(/\s+/g, ' '), no, at: rows.length, row: columns.map(c => (isBlank(r[c.src]) ? null : r[c.src])) });
     else { rows.push(columns.map(c => (isBlank(r[c.src]) ? null : r[c.src]))); rowNo.push(no); }
   });
   // SAP/ERP dökümündeki "20260315" tarihi: sayı sanılırsa toplanır ve anahtara giremez. Dolu bütün değerler geçerli gün ise tarihe çevrilir.
@@ -204,12 +204,12 @@ export function parentRows(T) {
     if (!found) break;
     if (!pass && (found < 2 || (kids + found) / L.length < 0.6)) return null;
   }
-  return up.size ? up : null;
+  up.cols = cs; return up.size ? up : null;
 }
 function dropRows(T, set) {
   const text = T.columns.findIndex(c => c.type === 'text'), keep = T.rows.map((r, i) => i).filter(i => !set.has(i));
   set.forEach(i => T.totals.push({ label: String(T.rows[i][text >= 0 ? text : 0] ?? '').trim().replace(/\s+/g, ' '), no: T.rowNo[i], parent: true }));
-  T.rows = keep.map(i => T.rows[i]); T.rowNo = keep.map(i => T.rowNo[i]); T.skippedTotals = T.totals.length;
+  T.rows = keep.map(i => T.rows[i]); T.rowNo = keep.map(i => T.rowNo[i]); T.skippedTotals = T.totals.length; T.sumCols = set.cols;   // üst satır bu sütunların toplamı: toplanabildiklerinin kanıtı
 }
 
 /** Sütun profili: tür (number/date/text), sayı biçimi, boşluk oranı, benzersizlik, yüzde sütunu mu. pctCells: Excel yüzde biçimli hücre sayısı.
@@ -571,12 +571,77 @@ export function bridge(A, B, map, d, measure, dim) {
   return out;
 }
 
-/** Köprü için varsayılan ölçü: önce tutar/maliyet, sonra miktar/adet; birim fiyat ve oran sütunları hiç seçilmez (kullanıcı elle seçebilir). */
-export function defaultMeasure(A, map, key, d = null) {
+/**
+ * Sütun toplanır mı (tutar, adet) yoksa toplanmaz mı (birim fiyat, oran)? "Fiyat mı?" diye sorulmaz; toplamı anlamlı mı diye bakılır.
+ * Kanıt sırası: hesap (Miktar × Birim Fiyat = Tutar) → dosyanın kendi toplam satırı → sütun adı. Hesap ile toplam satırı çelişirse ya da
+ * hiç kanıt yoksa null döner: program tahminini bilgi gibi yazmaz, kullanıcıya sorar.
+ * Dönüş: Map(eşleşme indisi → { kind: 'sum' | 'unit' | null, why: 'product' | 'total' | 'name' | null, ex })
+ */
+const letters = s => norm(s).split(/[^\p{L}%]+/u).filter(Boolean);
+const AVG = /^(ortalama|ort|average|avg|mean|oran|oranı|yüzde|yüzdesi|percent|percentage|%|rate|ratio|kur|kuru|marj|margin)$/;
+const PRICE = /^(fiyat|fiyatı|fiyatlar|fiyatları|price|prices)$/, UNIT = /^(birim|unit)$/;
+const SUM_WORD = /^(tutar|tutarı|bütçe|bütçesi|gider|gideri|giderler|gelir|geliri|gelirler|ciro|cirosu|toplam|toplamı|maliyet|maliyeti|bedel|bedeli|harcama|harcaması|gerçekleşen|ödenek|ödeneği|borç|alacak|bakiye|satış|satışlar|değer|değeri|miktar|miktarı|adet|adedi|sayı|sayısı|stok|stoğu|nüfus|nüfusu|ağırlık|hacim|amount|budget|actual|expense|expenses|spend|income|revenue|sales|total|cost|costs|value|balance|debit|credit|qty|quantity|count|units|stock|onhand|population|pop|weight|volume)$/;
+export function nameKind(name) {
+  const s = String(name).replace(/([\p{Ll}])(\p{Lu})/gu, '$1 $2'), w = letters(s); if (/%/.test(name) || w.some(x => AVG.test(x))) return 'unit';
+  const u = w.findIndex(x => UNIT.test(x)), next = u >= 0 ? w[u + 1] : null;
+  if (next && (PRICE.test(next) || /^(maliyet|maliyeti|cost|ücret|ücreti|bedel|bedeli|tutar|tutarı|value|değer|değeri)$/.test(next))) return 'unit';   // "Birim Bütçesi" değil, "Birim Maliyet"
+  // Fiyat sözcüğü ancak adın asıl sözcüğüyse: "Fiyat Farkı Tutarı" ve "Total Price" toplanır
+  const sum = w.some(x => SUM_WORD.test(x)); if (w.some(x => PRICE.test(x)) && !sum) return 'unit';
+  return sum ? 'sum' : null;
+}
+export function measureKinds(A, B, map) {
+  const out = new Map(), nums = map.pairs.map((p, k) => k).filter(k => { const c = A.columns[map.pairs[k].a]; return c.type === 'number' && B.columns[map.pairs[k].b].type === 'number'; });
+  const nm = k => A.columns[map.pairs[k].a].name, plain = nums.filter(k => !notAdditive(nm(k)) && !A.columns[map.pairs[k].a].flag && A.columns[map.pairs[k].a].distinct > 1);
+  // 1. Hesap: q × u = a. Çarpılan iki sütundan tam sayı olan miktardır; ikisi de aynı türdense yalnız adı fiyat diyen toplanmaz sayılır
+  const prod = new Map(), votes = [];
+  const near = (x, y) => Math.abs(x - y) <= Math.max(0.011, Math.abs(y) * 0.0005);
+  for (const [T, side] of [[A, 'a'], [B, 'b']]) {
+    const L = plain.slice(0, 14), step = Math.max(1, Math.floor(T.rows.length / 400)), S = []; for (let i = 0; i < T.rows.length; i += step) S.push(L.map(k => parseNumber(T.rows[i][map.pairs[k][side]], T.columns[map.pairs[k][side]].style)));
+    const found = new Set();
+    for (let x = 0; x < L.length; x++) for (let y = x + 1; y < L.length; y++) for (let z = 0; z < L.length; z++) {
+      if (z === x || z === y) continue; let ok = 0, n = 0;
+      for (const r of S) { if (!r[x] || !r[y] || !r[z] || r[x] === 1 || r[y] === 1) continue; n++; if (near(r[x] * r[y], r[z])) ok++; else if (n - ok > 3 + S.length * 0.1) break; }
+      if (n >= 5 && ok >= 0.9 * n) found.add([L[x], L[y], L[z]].join());
+    }
+    votes.push(found);
+  }
+  votes[0].forEach(v => { if (!votes[1].has(v)) return; const [x, y, z] = v.split(',').map(Number), int = k => A.columns[map.pairs[k].a].integer && B.columns[map.pairs[k].b].integer;
+    let u = int(x) !== int(y) ? (int(x) ? y : x) : [x, y].find(k => nameKind(nm(k)) === 'unit'), q = u === x ? y : x; if (u != null && int(x) !== int(y) && nameKind(nm(q)) === 'unit' && nameKind(nm(u)) !== 'unit') [u, q] = [q, u];   // tam sayı yazılmış fiyat, küsuratlı miktar (kg)
+    if (u == null) return; const ex = `${nm(q)} × ${nm(u)} = ${nm(z)}`; prod.set(u, { kind: 'unit', ex }); prod.set(q, { kind: 'sum', ex }); if (!prod.has(z)) prod.set(z, { kind: 'sum', ex }); });
+  // 2. Dosyanın kendi toplam satırı: değer, üstündeki satırların toplamına eşitse sütun toplanır. Tersi kanıt değildir: 300 gerçek iş kitabında
+  // toplam satırı boş bırakılan sütunların çoğu yine tutardı ("Cost", "Market Value").
+  const tot = new Map();
+  for (const [T, side] of [[A, 'a'], [B, 'b']]) {
+    let from = 0;
+    (T.totals || []).filter(x => x.row).forEach(x => {
+      plain.forEach(k => { const c = map.pairs[k][side], v = parseNumber(x.row[c], T.columns[c].style), sum = (a, b) => { let s = 0; for (let i = a; i < b; i++) s += parseNumber(T.rows[i][c], T.columns[c].style) || 0; return s; };
+        if (v && x.at - from > 1 && [sum(from, x.at), sum(0, x.at), sum(0, T.rows.length)].some(s => Math.abs(s - v) <= 0.05 + Math.abs(v) * 1e-6)) tot.set(k, 'sum'); });
+      from = x.at; });
+  }
+  plain.forEach(k => { if ((A.sumCols || []).includes(map.pairs[k].a)) tot.set(k, 'sum'); });
+  nums.forEach(k => {
+    const p = prod.get(k), g = tot.get(k), n = pctOrFlag(A, B, map.pairs[k]) ? 'unit' : notAdditive(nm(k)) ? null : nameKind(nm(k));
+    out.set(k, p && g && p.kind !== g ? { kind: null, why: 'conflict', ex: p.ex } : p ? { kind: p.kind, why: 'product', ex: p.ex } : g ? { kind: g, why: 'total' } : { kind: n, why: n ? 'name' : null });
+  });
+  return out;
+}
+const pctOrFlag = (A, B, p) => !!(A.columns[p.a].percent || B.columns[p.b].percent);
+
+/** Toplanmayan sütunun (birim fiyat, oran) değişimi: kaç satırda arttı/azaldı, ortanca değişim ve dağılım. Yüzde sütununda puan. */
+export const UNIT_BINS = [-0.25, -0.1, 0, 0.1, 0.25, 0.5];
+export function unitStats(A, B, map, d, k) {
+  const p = map.pairs[k], pts = pctOrFlag(A, B, p), l = []; let up = 0, down = 0;
+  d.changed.forEach(m => { if (!m.cells.includes(k)) return; const x = parseNumber(A.rows[m.a][p.a], A.columns[p.a].style), y = parseNumber(B.rows[m.b][p.b], B.columns[p.b].style); if (x == null || y == null) return;
+    if (y > x) up++; else down++; if (pts) l.push(y - x); else if (x) l.push((y - x) / Math.abs(x)); });
+  l.sort((x, y) => x - y); const n = l.length, bins = new Array(UNIT_BINS.length + 1).fill(0); l.forEach(v => { let i = 0; while (i < UNIT_BINS.length && (v > UNIT_BINS[i] || (UNIT_BINS[i] === 0 && v === 0))) i++; bins[i]++; });
+  return { measure: k, up, down, pts, median: n ? (n % 2 ? l[n >> 1] : (l[n / 2 - 1] + l[n / 2]) / 2) : null, bins };
+}
+
+/** Köprü için varsayılan ölçü: önce tutar/maliyet, sonra miktar/adet. Yalnız toplandığı anlaşılan sütunlar (measureKinds) aday olur. */
+export function defaultMeasure(A, map, key, d = null, kinds = null) {
   const nums = map.pairs.map((p, k) => k).filter(k => !key.includes(k) && A.columns[map.pairs[k].a].type === 'number');
-  // Toplamı anlamsız sütunlar (birim fiyat, oran, yüzde) varsayılan olamaz: birim maliyetlerin toplamı hiçbir şey söylemez
-  const nm = k => A.columns[map.pairs[k].a].name, perUnit = k => /(birim|unit|fiyat|price|oran|rate|yüzde|percent|%|ortalama|average|avg)/i.test(nm(k));
-  const additive = nums.filter(k => !perUnit(k) && !notAdditive(nm(k)) && !A.columns[map.pairs[k].a].percent && !A.columns[map.pairs[k].a].flag);   // 0/1 işaret sütunu ölçü değildir
+  const nm = k => A.columns[map.pairs[k].a].name, kindOf = k => (kinds ? kinds.get(k).kind : nameKind(nm(k)));
+  const additive = nums.filter(k => kindOf(k) === 'sum' && !notAdditive(nm(k)) && !A.columns[map.pairs[k].a].percent && !A.columns[map.pairs[k].a].flag);   // 0/1 işaret sütunu ölçü değildir
   const money = additive.find(k => /(tutar|maliyet|ciro|değer|toplam|gider|gelir|amount|cost|value|total|sales|revenue|expense)/i.test(nm(k)));
   const qty = additive.find(k => /(miktar|adet|sayı|qty|quantity|count|units)/i.test(nm(k)));
   // Adından anlaşılmıyorsa: eşleşen satırlarda değeri değişen ilk sütun (kod gibi sabit kalan bir sayı değil)
@@ -641,13 +706,21 @@ export function compare(rawA, rawB, settings = {}, meta = {}) {
   const key = settings.key && !settings.keyAuto ? namesToKey(A, map, settings.key, settings.source) : guessKey(A, B, map);
   const tol = settings.tol || 0, ci = !!settings.ci, zeros = !!settings.zeros;
   const d = diffTables(A, B, map, { key: key.cols, tol, ci, zeros, skip: sequencePairs(A, B, map) });
-  const measure = settings.measure != null ? map.pairs.findIndex(p => norm(A.columns[p.a].name) === norm(settings.measure)) : defaultMeasure(A, map, key.cols, d);
+  const kinds = measureKinds(A, B, map), isNum = k => k >= 0 && A.columns[map.pairs[k].a].type === 'number';
+  let measure = settings.measure != null ? map.pairs.findIndex(p => norm(A.columns[p.a].name) === norm(settings.measure)) : defaultMeasure(A, map, key.cols, d, kinds);
+  // Toplanan sütun yoksa değişen birim fiyat/oran izlenir (toplanmadan); türü anlaşılmayan sütun varsa kullanıcıya sorulur
+  const movedK = f => map.pairs.map((p, k) => k).find(k => !key.cols.includes(k) && kinds.has(k) && f(kinds.get(k), k) && d.changed.some(m => m.cells.includes(k)));
+  const ask = settings.measure == null && measure == null ? movedK((x, k) => x.kind == null && !notAdditive(A.columns[map.pairs[k].a].name) && !A.columns[map.pairs[k].a].flag) : null;
+  if (measure == null && settings.measure == null) measure = movedK((x, k) => x.kind === 'unit') ?? null;
+  const track = isNum(measure ?? -1) ? { k: measure, ...kinds.get(measure), ...(settings.measureKind === 'sum' || settings.measureKind === 'unit' ? { kind: settings.measureKind, why: 'user' } : {}) } : null;
+  if (track && !track.kind) Object.assign(track, { kind: 'sum', why: 'picked' });   // kullanıcı türü belirsiz sütunu kendisi seçtiyse toplamı gösterilir
+  const unit = track && track.kind === 'unit' ? unitStats(A, B, map, d, measure) : null;
   const dim = settings.dim != null ? map.pairs.findIndex(p => norm(A.columns[p.a].name) === norm(settings.dim)) : null;
-  const br = measure != null && measure >= 0 ? bridge(A, B, map, d, measure, dim != null && dim >= 0 ? dim : null) : null;
+  const br = measure != null && measure >= 0 && !unit ? bridge(A, B, map, d, measure, dim != null && dim >= 0 ? dim : null) : null;
   // Yalnız değer benzerliğiyle tahmin edilmiş eşleşme (ör. "Tutar" ↔ "Maaş") iki dosyayı ilişkili kılmaz.
   // Kullanıcı ayara dokunduysa (eşleştirmeyi elle onayladıysa) durdurulmaz.
   const blocked = !settings.pairs && !map.pairs.some(p => p.how !== 'similar') ? 'noCommon' : null;
-  return { A, B, map, key, diff: d, bridge: br, opts: { tol, ci, zeros }, blocked, styleAsk, zeroKeys: zeros ? [] : zeroKeyPairs(A, B, map, d, key.cols) };
+  return { A, B, map, key, diff: d, bridge: br, track, unit, askKind: ask ?? null, opts: { tol, ci, zeros }, blocked, styleAsk, zeroKeys: zeros ? [] : zeroKeyPairs(A, B, map, d, key.cols) };
 }
 /** Kaydedilmiş ayar: sütun adlarıyla eşleştirme ve anahtar (bir sonraki ayın dosyalarına uygulanır).
  *  auto verilirse, otomatik eşleştirmeyle aynı olan çiftler kendi nedenini ("aynı ad", "benzer") korur. */

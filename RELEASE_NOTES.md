@@ -1,5 +1,13 @@
 # Sürüm notları
 
+## 0.4.0 · 22 Aralık 2026
+
+- **Birim fiyat mı, tutar mı?** Kıyas artık yalnız sütun adına bakmaz. Önce hesaba (Miktar × Birim Fiyat = Tutar), sonra dosyanın kendi toplam satırına, en son ada bakar. Anlayamazsa toplam yazmaz, tek tıkla sorar; cevap ayar dosyasına girer.
+- **Fiyat listesi özeti.** "Birim Fiyatı 786 satırda arttı; ortanca artış +%38,4" yazar, değişimin dağılımını çizer, listeyi en çok değişene göre sıralar. İndirilen Excel'de de vardır.
+- **Tarafsız renkler.** Artış mavi, azalış turuncu: gider artınca yeşil görünmez. Program artışın iyi mi kötü mü olduğuna karar vermez.
+- **Claude ile kullanım:** `olcu_turu` seçeneği (toplanir / toplanmaz).
+- **English.** Kıyas now checks whether a column can be summed by looking at the arithmetic (Quantity × Unit Price = Amount), the file's own total row and the name, in that order, and asks when unsure. Price lists get "rose in 786 rows; median rise +38.4%". Increases are blue and decreases orange, with no good/bad meaning.
+
 ## 0.3.1 · 22 Aralık 2026
 
 - **Yeni yılın dosyası.** Başlıktaki yıl ya da ay değişince ("2025 Yılı Birim Fiyatı" → "2026 Yılı Birim Fiyatı") sütunlar doğru eşleşir; önceden iki fiyat sütunu yer değiştirebiliyordu. Eşleştirilen adlar notta yazılır.

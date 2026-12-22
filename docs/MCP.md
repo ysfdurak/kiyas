@@ -41,7 +41,7 @@ npm test        # isteğe bağlı
 | `farklari_listele` | Değişen (eski → yeni, fark; yüzde sütununda "%12 → %15 (+3 puan)"), eklenen ya da kalkan satırlar (en çok 200) | Hayır |
 | `farklari_kaydet` | Farklar Excel'i (Özet, Değişenler, Eklenenler, Kalkanlar) | Yalnızca yeni `.xlsx` |
 
-Ortak seçenekler: `sayfa_eski`, `sayfa_yeni`, `anahtar` (sütun adları), `olcu`, `boyut`, `tolerans` (yüzde sütunlarında puan: 0.5 = 0,5 puan), `bastaki_sifir_yok` (anahtarda "00123" = 123; varsayılan kapalı), `sayi_yazimi` (iki anlamlı sayı sütununun yazımı, ör. `{ "Tutar": "en" }`; araç sorarsa kullanıcıya sorulup verilir), `dil` (`tr`/`en`).
+Ortak seçenekler: `sayfa_eski`, `sayfa_yeni`, `anahtar` (sütun adları), `olcu`, `olcu_turu` (`toplanir`: tutar, adet; `toplanmaz`: birim fiyat, oran; boşsa araç anlamaya çalışır), `boyut`, `tolerans` (yüzde sütunlarında puan: 0.5 = 0,5 puan), `bastaki_sifir_yok` (anahtarda "00123" = 123; varsayılan kapalı), `sayi_yazimi` (iki anlamlı sayı sütununun yazımı, ör. `{ "Tutar": "en" }`; araç sorarsa kullanıcıya sorulup verilir), `dil` (`tr`/`en`).
 
 ## Örnek sorular
 

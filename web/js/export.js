@@ -4,11 +4,11 @@
 // XML'de geçersiz denetim karakterleri atılır, tüm metin kaçışlanır.
 
 import { parseNumber } from './core.js';
-import { summaryText, keyText, colsText, resultNotes, noteText, pairName, pctCol } from './i18n.js';
+import { summaryText, keyText, colsText, resultNotes, noteText, pairName, pctCol, unitChange, kindText } from './i18n.js';
 
 const xesc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const colName = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
-// Stiller: 0 normal, 1 başlık, 2 değişen hücre (sarı), 3 yeni satır (yeşil), 4 kalkan satır (kırmızı), 5 kalın, 6 soluk not.
+// Stiller: 0 normal, 1 başlık, 2 değişen hücre (sarı), 3 yeni satır (mavi), 4 kalkan satır (turuncu), 5 kalın, 6 soluk not.
 // Her temel stil 6 sayı biçimiyle yinelenir (indis = temel + 7 × biçim): 0 biçimsiz, 1 tam sayı binlik (#,##0 → Türkçe Excel'de
 // 1.250.000), 2 ondalıklı (#,##0.0###), 3 tam yüzde (0%), 4 ondalıklı yüzde (0.0#%), 5 puan farkı (+3 puan, K58).
 // Biçim yerel ayara uyar: Excel ayraçları kendi dil ayarından alır. Anahtar sütunlar (kod, yıl) biçimlenmez (raw).
@@ -26,7 +26,7 @@ function styles(pts) {
 <fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><i/><sz val="10"/><color rgb="FF526771"/><name val="Calibri"/></font></fonts>
 <fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FFDCE8EC"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF1B8"/></patternFill></fill>
-<fill><patternFill patternType="solid"><fgColor rgb="FFDDF2E3"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFBE0DA"/></patternFill></fill></fills>
+<fill><patternFill patternType="solid"><fgColor rgb="FFD9E8F8"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFCE5CF"/></patternFill></fill></fills>
 <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
 <cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
@@ -120,6 +120,7 @@ export function diffSheets(t, lang, res, meta) {
       summary.push([]);
     }
   }
+  if (res.unit) { const u = res.unit; summary.push([{ v: t('ex.k.measure'), s: 1 }, { v: pairName(res, u.measure), s: 1 }], [t('ex.k.nup'), u.up], [t('ex.k.ndown'), u.down], [t('ex.k.median'), unitChange(t, lang, u, u.median)], ['', kindText(t, res)], []); }
   summary.push([{ v: t('ex.note'), s: 6 }]);
   return {
     [t('ex.sheet.summary')]: { rows: summary, widths: [30, 60, 16, 16, 16] },

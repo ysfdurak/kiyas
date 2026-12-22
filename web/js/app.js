@@ -1,8 +1,8 @@
 // Kıyas · tarayıcı arayüzü. Dosyaları okur (read.js), karşılaştırmayı Worker'a yaptırır (core.js), sonucu çizer.
 // Modelden ya da dosyadan gelen HER değer esc() ile kaçışlanır.
 import { readWorkbook, otherChangedSheets } from './read.js';
-import { compare, settingsOf, swapSettings, missingNames, parseNumber, norm, unlikePair } from './core.js';
-import { makeT, LANGS, summaryText, keyText, noteText, fmt, fmtFixed, measureDigits, pairName, fmtDate, resultNotes, cellChange, cellText, pctCol } from './i18n.js';
+import { compare, settingsOf, swapSettings, missingNames, parseNumber, norm, unlikePair, UNIT_BINS } from './core.js';
+import { makeT, LANGS, summaryText, keyText, noteText, fmt, fmtFixed, measureDigits, pairName, fmtDate, resultNotes, cellChange, cellText, pctCol, unitChange, kindText } from './i18n.js';
 import { sampleRows, sampleNames } from './sample.js';
 import { diffSheets, buildXlsx } from './export.js';
 
@@ -154,7 +154,8 @@ function notesHtml() {
   }
   // Bazı notlar tek tıkla çözülebilir (ör. baştaki sıfır → "Bu ayarı aç"); düğme yalnız web arayüzünde
   const act = n => (n.action === 'zerosOn' ? `<span><button class="btn" type="button" id="zerosOn">${esc(t('n.zerosBtn'))}</button></span>`
-    : n.action === 'numStyle' ? `<span class="btns">${['tr', 'en'].map(st => `<button class="btn" type="button" data-numstyle="${st}" data-col="${esc(n.args.col)}">${esc(t(st === 'tr' ? 'n.numStyleTr' : 'n.numStyleEn'))}</button>`).join('')}</span>` : '');
+    : n.action === 'numStyle' ? `<span class="btns">${['tr', 'en'].map(st => `<button class="btn" type="button" data-numstyle="${st}" data-col="${esc(n.args.col)}">${esc(t(st === 'tr' ? 'n.numStyleTr' : 'n.numStyleEn'))}</button>`).join('')}</span>`
+    : n.action === 'askKind' ? `<span class="btns">${['sum', 'unit'].map(x => `<button class="btn" type="button" data-kind="${x}" data-col="${esc(n.args.name)}">${esc(t('kind.' + x))}</button>`).join('')}</span>` : '');
   return list.map(n => { const x = noteText(t, n.code, n.args); return `<div class="notice${n.level ? ' ' + n.level : ''}"><b>${esc(x.title)}</b><span>${esc(x.text)}</span>${act(n)}</div>`; }).join('');
 }
 function render() {
@@ -173,7 +174,8 @@ function render() {
   if (R.blocked) { $('#settings').open = true; $('#chips').innerHTML = ''; $('#bridge').innerHTML = ''; $('#byDim').innerHTML = ''; return; }
   const d = R.diff, chip = (k, n) => `<button class="chip" type="button" data-tab="${k}" data-k="${k}" aria-pressed="${state.tab === k}"><b>${esc(fmt(lang, n))}</b> ${esc(t('chip.' + k))}</button>`;
   $('#chips').innerHTML = chip('changed', d.changed.length) + chip('added', d.added.length) + chip('removed', d.removed.length) + chip('same', d.unchanged.length) + `<span class="muted fs13">${esc(t('sum.rows', { o: fmt(lang, R.A.rows.length), n: fmt(lang, R.B.rows.length) }))}</span>`;
-  $('#bridge').innerHTML = bridgeSvg(R);
+  $('#bridgeTitle').textContent = t(R.unit ? 'un.title' : 'br.title');
+  $('#bridge').innerHTML = R.unit ? spreadHtml(R) : bridgeSvg(R);
   $('#byDim').innerHTML = byDimHtml(R);
   scrollCue();
   renderTable();
@@ -192,12 +194,19 @@ addEventListener('resize', scrollCue);
  * taban çizgisinin değeri yazılır ve toplam çubuklarında kırık işareti çizilir (çubuk boyu toplamla orantılı değildir).
  * Negatif değerler için sıfır çizgisi çizilir; negatif toplam sıfırdan aşağı iner, artış her zaman yukarı adımdır.
  */
+function spreadHtml(R) {
+  const u = R.unit, why = `<p class="muted fs13 axisnote">${esc(kindText(t, R))}</p>`; if (!u.up && !u.down) return why;
+  const mx = Math.max(...u.bins), v = x => unitChange(t, lang, u, x), E = UNIT_BINS;
+  // Yüzde sütununda aralıklar da puandır (0,25 = 25 puan)
+  const lab = i => (i === 0 ? t('un.lt', { b: v(E[0]) }) : i === E.length ? t('un.gt', { a: v(E[i - 1]) }) : t('un.to', { a: v(E[i - 1]), b: v(E[i]) }));
+  return `<ul class="spread">${u.bins.map((n, i) => (n ? `<li class="${i < 3 ? 'down' : 'up'}"><span>${esc(lab(i))}</span><svg viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true"><rect width="${Math.max(1, n / mx * 100)}" height="14"/></svg><b>${esc(t('un.rows', { n: fmt(lang, n) }))}</b></li>` : '')).join('')}</ul>${why}`;
+}
 function bridgeSvg(R) {
   const b = R.bridge;
   if (!b) {
     // Özet cümlesini tekrar etme; neden köprü olmadığını söyle (birim fiyat/oran sütunu varsayılan ölçü olmaz)
     const nums = R.map.pairs.filter((p, k) => R.A.columns[p.a].type === 'number' && !R.key.cols.includes(k)).map(p => R.A.columns[p.a].name);
-    return `<p class="muted">${esc(nums.length ? t('br.pickMeasure', { cols: nums.join(', ') }) : t('br.noNumeric'))}</p>`;
+    return `<p class="muted">${esc(R.askKind != null ? t('br.askFirst') : nums.length ? t('br.pickMeasure', { cols: nums.join(', ') }) : t('br.noNumeric'))}</p>`;
   }
   const m = pairName(R, b.measure), dp = measureDigits(R), num = (x, sg) => fmtFixed(lang, x, sg, dp);
   const steps = [{ k: 'old', v: b.oldTotal, total: true }, { k: 'added', v: b.added }, { k: 'changed', v: b.changed }, ...(b.counts.within ? [{ k: 'within', v: b.within }] : []), { k: 'removed', v: -b.removed }, { k: 'new', v: b.newTotal, total: true }];
@@ -245,8 +254,9 @@ function settingsHtml(R) {
   return `<div class="tablewrap"><table class="dtable maptable"><caption class="sr">${esc(t('set.pairs'))}</caption><thead><tr><th scope="col">${esc(t('key.title'))}</th><th scope="col">${esc(t('set.colA'))}</th><th scope="col">${esc(t('set.colB'))}</th><td></td></tr></thead><tbody>${rows}</tbody></table></div>
     ${onlyA.length ? `<p class="muted fs13">${esc(t('set.onlyA', { names: onlyA.join(', ') }))}</p>` : ''}${onlyB.length ? `<p class="muted fs13">${esc(t('set.onlyB', { names: onlyB.join(', ') }))}</p>` : ''}
     <div class="formgrid">
-      <label>${esc(t('set.measure'))}<select id="setMeasure">${nums.map(k => opt(k, b && b.measure === k)).join('')}</select></label>
-      <label>${esc(t('set.dim'))}<select id="setDim"><option value="">${esc(t('set.dimNone'))}</option>${dims.map(k => opt(k, b && b.dim === k)).join('')}</select></label>
+      <label>${esc(t('set.measure'))}<select id="setMeasure">${(R.track ? '' : `<option value="" selected>—</option>`) + nums.map(k => opt(k, R.track && R.track.k === k)).join('')}</select></label>
+      ${R.track ? `<label>${esc(t('set.kind'))}<select id="setKind">${['sum', 'unit'].map(x => `<option value="${x}"${R.track.kind === x ? ' selected' : ''}>${esc(t('kind.' + x))}</option>`).join('')}</select><small class="muted">${esc(kindText(t, R))}</small></label>` : ''}
+      <label${R.unit ? ' hidden' : ''}>${esc(t('set.dim'))}<select id="setDim"><option value="">${esc(t('set.dimNone'))}</option>${dims.map(k => opt(k, b && b.dim === k)).join('')}</select></label>
       <label>${esc(t('set.tol'))}<input id="setTol" type="text" inputmode="decimal" autocomplete="off" value="${esc(fmt(lang, state.settings.tol || 0, false, 10))}"><small class="muted">${esc(t('set.tolHint'))}</small></label>
       <label class="check"><input id="setCi" type="checkbox" ${state.settings.ci ? 'checked' : ''}> ${esc(t('set.ci'))}</label>
       <label class="check"><input id="setZeros" type="checkbox" aria-describedby="zerosHint" ${state.settings.zeros ? 'checked' : ''}> ${esc(t('set.zeros'))}</label>
@@ -273,10 +283,10 @@ function renderTable() {
     same: d.unchanged.filter(m => hit(hay(B, B.rows[m.b])))
   };
   // Sıralama (K60): dosyadaki sıra (varsayılan) ya da izlenen sütundaki farkın büyüklüğü; eşitlerde dosya sırası korunur
-  const b = R.bridge, sortable = !!b && state.tab !== 'same';
+  const b = R.bridge, u = R.unit, sortable = (!!b && state.tab !== 'same') || (!!u && state.tab === 'changed');
   if (sortable && state.sort === 'impact') {
-    const p = pairs[b.measure], va = i => parseNumber(A.rows[i][p.a], A.columns[p.a].style) || 0, vb = i => parseNumber(B.rows[i][p.b], B.columns[p.b].style) || 0;
-    const size = { changed: m => Math.abs(vb(m.b) - va(m.a)), added: i => Math.abs(vb(i)), removed: i => Math.abs(va(i)) }[state.tab];
+    const p = pairs[(b || u).measure], va = i => parseNumber(A.rows[i][p.a], A.columns[p.a].style) || 0, vb = i => parseNumber(B.rows[i][p.b], B.columns[p.b].style) || 0;
+    const size = { changed: m => Math.abs(vb(m.b) - va(m.a)) / (u && !u.pts ? Math.abs(va(m.a)) || Infinity : 1), added: i => Math.abs(vb(i)), removed: i => Math.abs(va(i)) }[state.tab];
     lists[state.tab] = lists[state.tab].map((x, i) => [x, size(x), i]).sort((x, y) => y[1] - x[1] || x[2] - y[2]).map(x => x[0]);
   }
   const tabs = ['changed', 'added', 'removed', 'same'];
@@ -285,7 +295,7 @@ function renderTable() {
   const sel = $('#sort');
   if (sel) {
     sel.hidden = !sortable;
-    if (sortable) sel.innerHTML = `<option value="file"${state.sort === 'file' ? ' selected' : ''}>${esc(t('tbl.sortFile'))}</option><option value="impact"${state.sort === 'impact' ? ' selected' : ''}>${esc(t('tbl.sortImpact', { m: pairName(R, b.measure) }))}</option>`;
+    if (sortable) sel.innerHTML = `<option value="file"${state.sort === 'file' ? ' selected' : ''}>${esc(t('tbl.sortFile'))}</option><option value="impact"${state.sort === 'impact' ? ' selected' : ''}>${esc(t(u ? 'tbl.sortPct' : 'tbl.sortImpact', { m: pairName(R, (b || u).measure) }))}</option>`;
   }
   // Eşlenen sütunun başlığı her sekmede yeni sürümdeki adıdır (K42); eski adı farklıysa başlığın ipucunda yazar
   const headOf = (side, ci) => { const k = pairs.findIndex(p => p[side] === ci), T = side === 'a' ? A : B; if (k < 0) return { name: T.columns[ci].name }; const nb = pairName(R, k), na = A.columns[pairs[k].a].name; return { name: nb, old: na !== nb ? na : null }; };
@@ -332,7 +342,7 @@ function renderTable() {
 function currentSettings() {
   const R = state.res, auto = !['saved', 'manual'].includes(R.key.reason);
   // Anahtara dokunulmadıysa (otomatik önerildiyse) ölçü ya da tolerans değişince anahtar "elle seçildi" sayılmaz, yeniden önerilir
-  return settingsOf(R, { tol: state.settings.tol || 0, ci: !!state.settings.ci, zeros: !!state.settings.zeros, measure: R.bridge ? colName(R.A, R.map.pairs[R.bridge.measure].a) : null, dim: R.bridge && R.bridge.dim != null ? colName(R.A, R.map.pairs[R.bridge.dim].a) : null, source: 'manual', ...(state.settings.styles ? { styles: state.settings.styles } : {}), ...(auto ? { keyAuto: true } : {}) });
+  return settingsOf(R, { tol: state.settings.tol || 0, ci: !!state.settings.ci, zeros: !!state.settings.zeros, measure: R.track ? colName(R.A, R.map.pairs[R.track.k].a) : null, ...(state.settings.measureKind ? { measureKind: state.settings.measureKind } : {}), dim: R.bridge && R.bridge.dim != null ? colName(R.A, R.map.pairs[R.bridge.dim].a) : null, source: 'manual', ...(state.settings.styles ? { styles: state.settings.styles } : {}), ...(auto ? { keyAuto: true } : {}) });
 }
 function onSettingsChange(fn, msg = '') { const s = currentSettings(); fn(s); state.settings = s; state.setMsg = msg; run(); }
 
@@ -355,7 +365,8 @@ async function exportXlsx() {
 
 /* ---------- Olaylar ---------- */
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#swap,#langSwitch,#zerosOn,[data-numstyle]'); if (!el) return;
+  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#swap,#langSwitch,#zerosOn,[data-numstyle],[data-kind]'); if (!el) return;
+  if (el.dataset.kind) { onSettingsChange(s => { s.measure = el.dataset.col; s.measureKind = el.dataset.kind; }); return; }
   if (el.id === 'zerosOn') { onSettingsChange(s => { s.zeros = true; }); return; }
   if (el.dataset.numstyle) { const st = el.dataset.numstyle, col = el.dataset.col; onSettingsChange(s => { s.styles = { ...(s.styles || {}), [col]: st }; }); return; }
   if (el.dataset.pick) { $('#input' + el.dataset.pick.toUpperCase()).click(); return; }
@@ -391,7 +402,8 @@ document.addEventListener('change', e => {
       s.key = s.key.filter(k => s.pairs.some(([na]) => na === k));
     }, msg); return;
   }
-  if (el.id === 'setMeasure') { onSettingsChange(s => { s.measure = el.value; }); return; }
+  if (el.id === 'setMeasure') { onSettingsChange(s => { s.measure = el.value || null; delete s.measureKind; }); return; }
+  if (el.id === 'setKind') { onSettingsChange(s => { s.measureKind = el.value; }); return; }
   if (el.id === 'setDim') { onSettingsChange(s => { s.dim = el.value || null; }); return; }
   if (el.id === 'setTol') {
     // "3,5" Türkçe ondalık: 35 değil 3,5. Negatif ya da sayı olmayan değer sessizce 0 yapılmaz; uyarılır, önceki değer kalır
@@ -409,6 +421,7 @@ document.addEventListener('change', e => {
       const ok = s && s.version === 1 && Array.isArray(s.pairs) && Array.isArray(s.key) && s.pairs.every(p => Array.isArray(p) && p.length === 2 && p.every(v => typeof v === 'string'));
       if (!ok) { state.setMsg = t('set.bad'); $('#setMsg').textContent = state.setMsg; return; }
       const next = { version: 1, pairs: s.pairs, key: s.key.filter(k => typeof k === 'string'), tol: Math.max(0, Number(s.tol) || 0), ci: !!s.ci, zeros: s.zeros === true, measure: typeof s.measure === 'string' ? s.measure : null, dim: typeof s.dim === 'string' ? s.dim : null, source: 'file' };
+      if (next.measure && (s.measureKind === 'sum' || s.measureKind === 'unit')) next.measureKind = s.measureKind;
       // Sayı yazımı seçimi (19 Aralık 2026): yalnız 'tr' / 'en' değerleri alınır
       if (s.styles && typeof s.styles === 'object' && !Array.isArray(s.styles)) { const st = Object.fromEntries(Object.entries(s.styles).filter(([k, v]) => typeof k === 'string' && (v === 'tr' || v === 'en')).slice(0, 200)); if (Object.keys(st).length) next.styles = st; }
       // Ayardaki sütunlar bu dosyalarda yoksa uygulanmaz: eskiden "Ayar uygulandı" deyip bütün eşleştirmeyi kaldırıyordu
