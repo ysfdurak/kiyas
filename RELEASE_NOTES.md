@@ -15,6 +15,7 @@
 - **Daha hızlı açılış.** Yalnız indirmede gereken kod açılışta yüklenmez; örnek özet baştan sayfadadır.
 - **Tarafsız renkler.** Artış mavi, azalış turuncu: gider artınca yeşil görünmez. Program artışın iyi mi kötü mü olduğuna karar vermez.
 - **Claude ile kullanım:** `olcu_turu` (toplanir / toplanmaz) ve filtre seçenekleri (`en_az`, `en_cok`, `en_az_yuzde`, `yon`, `suzgec_alani`).
+- **CSV okuma ortak pakette.** Tek sütunda "1,5" iki sütuna bölünmez; Excel'in `sep=;` satırı veri sayılmaz.
 - **English.** Kıyas now checks whether a column can be summed by looking at the arithmetic (Quantity × Unit Price = Amount), the file's own total row and the name, in that order, and asks when unsure. Price lists get "rose in 786 rows; median rise +38.4%". A filter narrows the list by difference, old or new value, percentage and direction, and says how much of all movement the shown rows hold. Increases are blue and decreases orange, with no good/bad meaning.
 
 ## 0.3.1 · 22 Aralık 2026
