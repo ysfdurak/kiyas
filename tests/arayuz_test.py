@@ -422,6 +422,28 @@ def main():
         kontrol('Sayfa listesinden sayfa açılır', page.eval_on_selector('select[data-sheet=b]', 'e => e.selectedOptions[0].text') == 'Tuzla' and page.is_visible('#allBox'))
         kontrol('Bütün sayfalar telefonda taşmaz', page.evaluate('document.documentElement.scrollWidth') <= 390, page.evaluate('document.documentElement.scrollWidth'))
 
+        # Aylar kipi: örnek, dört dosya, üç dosyada etiket yok, geri dönüş, dil değişimi
+        for ay in range(1, 6):
+            w = openpyxl.Workbook(); sh = w.active; sh.append(['Kod', 'Ad', 'Birim Fiyat'])
+            for i in range(20):
+                sh.append([f'M{i}', f'Malzeme {i}', round((50 + i) * (1.02 ** ay) * (1.5 if i == 3 and ay == 5 else 1), 2)])
+            w.save(p(f'fiyat 2026-0{ay}.xlsx'))
+        page = br.new_context(locale='tr-TR', viewport={'width': 390, 'height': 850}).new_page(); page.on('pageerror', lambda e: konsol.append(str(e))); page.goto(url); bekle(page)
+        page.click('[data-mode=months]'); page.wait_for_selector('.jumps li')
+        kontrol('Aylar: örnekte sıçrayan 3 kalem', page.inner_text('#months h2').startswith('Mart 2026: 3 kalem'), page.inner_text('#months h2'))
+        kontrol('Aylar: iki sürüm ekranı gizli', not page.is_visible('#summary') and not page.is_visible('#table'))
+        page.set_input_files('#moInput', [p(f'fiyat 2026-0{x}.xlsx') for x in (3, 1, 2)]); page.wait_for_function("document.querySelectorAll('.periods li').length === 3 && !document.querySelector('#months [role=status]')")
+        kontrol('Aylar: 3 ayda sıçrama yazılmaz', 'en az 4 ay' in page.inner_text('#months') and page.locator('#months h2').count() == 0)
+        page.set_input_files('#moInput', [p(f'fiyat 2026-0{x}.xlsx') for x in (5, 4)]); page.wait_for_function("document.querySelectorAll('.periods li').length === 5 && document.querySelector('#months h2')")
+        kontrol('Aylar: dosyalar aya göre sıralanır', page.inner_text('.periods').split('\n')[0].startswith('Ocak 2026') and 'Mayıs 2026: 1 kalem' in page.inner_text('#months h2'), page.inner_text('.periods'))
+        kontrol('Aylar: sıçrayan kalem ve cümlesi', 'M3' in page.inner_text('.jumps li') and '+%53' in page.inner_text('.jumps li') and page.locator('.jumps li').count() == 1, page.inner_text('.jumps'))
+        kontrol('Aylar telefonda taşmaz', page.evaluate('document.documentElement.scrollWidth') <= 390, page.evaluate('document.documentElement.scrollWidth'))
+        page.click('#langSwitch'); page.wait_for_timeout(300); kontrol('Aylar İngilizceye döner', '1 item broke away' in page.inner_text('#months h2') and 'May 2026' in page.inner_text('.periods'), page.inner_text('#months h2'))
+        with page.expect_download() as ind:
+            page.click('[data-mo=export]')
+        ind.value.save_as(p('inen.xlsx')); w = openpyxl.load_workbook(p('inen.xlsx')); kontrol('Aylar: Excel iner', w.sheetnames == ['Jumped', 'All items'] and w['Jumped'].max_row == 2 and w['All items'].max_row == 21, w.sheetnames)
+        page.click('[data-mode=two]'); page.wait_for_timeout(200); kontrol('Aylar: iki sürüme dönülür', page.is_visible('#summary') and not page.is_visible('#months'))
+
         # Betik çalışmadan önceki sayfa ile sonraki aynı yükseklikte: sonradan gelen "Örnek: …" yazısı ya da dil değişimi altını itmez
         boy = "() => ['.sides', '#hint'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.y), s === '#hint' ? Math.round(r.height) : 0]; })"
         for dil in ('tr-TR', 'en-US'):

@@ -1,5 +1,13 @@
 # Sürüm notları
 
+## 0.6.0 · 22 Aralık 2026
+
+- **Aylar: ne sıçradı?** Aynı raporun 4 ve daha çok ayını ekle; Kıyas her kalemi kendi geçmişiyle karşılaştırır ve seyrinden kopanları gösterir. Her ay %3 artan kalem listeye girmez, birden %25 artan girer; her ay zaten %20 oynayan kalem de girmez.
+  - Son ayda sıçrayan, sıçrayıp orada kalan ve geri dönen ayrı yazılır. 10 ya da 100 katlık fark virgül hatası olabilir diye uyarılır.
+  - Zam ayında herkes birlikte artar: ortak artış bir cümleyle söylenir, listede ondan fazla sıçrayanlar kalır.
+  - Dosyalar adındaki aya göre sıralanır; ay sayfaları olan tek kitap da olur. Claude ile kullanımda `sicramalari_bul`.
+- **English.** A new "Months: what jumped?" view takes four or more months of the same report, measures each item against its own history and lists the ones that broke away, setting aside rises shared by most items and flagging 10x changes as possible decimal errors.
+
 ## 0.5.0 · 22 Aralık 2026
 
 - **Fark fiyattan mı, miktardan mı?** Tutar = miktar × birim fiyat olan raporda değişen satırlardaki farkı ikiye böler: "+92.625 farkın +62.467 kadarı fiyattan, +30.158 kadarı miktardan". Excel'de ve Claude ile kullanımda da vardır.
