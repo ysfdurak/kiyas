@@ -260,7 +260,8 @@ ul.plain code { font: 13px var(--f-mono); background: var(--code); padding: 1px 
 .top { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) }
 .top .hint { grid-column: 1 / -1; margin: 0; font-size: 13.5px }
 .sides { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: stretch }
-.sides .arrow { align-self: center; font-size: 22px; color: var(--muted) }
+.sides .swap { align-self: center; justify-self: center; width: 44px; height: 44px; padding: 0; font-size: 20px; line-height: 1 }
+.sides .swap > span { display: block }
 .sides .drop { padding: 14px; gap: 8px; align-content: start }
 .drop-file { font-weight: 600; overflow-wrap: anywhere; min-height: 1.5em }
 .sheet { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px }
@@ -332,8 +333,8 @@ svg.bridge .brk { fill: none; stroke: var(--surface); stroke-width: 4 }
 .maptable td { padding: 5px 8px }
 .difftable tr.added td:first-child { box-shadow: inset 3px 0 0 var(--used) }
 .difftable tr.removed td:first-child { box-shadow: inset 3px 0 0 var(--cand) }
-.difftable .cells { display: flex; flex-wrap: wrap; gap: 4px 14px }
-.difftable .chg { white-space: nowrap }
+/* Hücre tablo hücresi kalır: flex olunca satır yüksekliğini almaz, alt çizgisi öbür hücrelerden kayar */
+.difftable .chg { display: inline-block; margin-right: 14px; white-space: nowrap }
 .difftable s { color: var(--muted) }
 .difftable ins { text-decoration: none; background: color-mix(in srgb, var(--review) 18%, transparent); border-radius: 2px; padding: 0 2px }
 .difftable .delta { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums }
@@ -344,7 +345,7 @@ body.busy .result, body.busy .rows { opacity: .55; transition: opacity .2s }
 
 @media (max-width: 880px) {
   .sides { grid-template-columns: minmax(0, 1fr) }
-  .sides .arrow { transform: rotate(90deg); justify-self: center }
+  .sides .swap > span { transform: rotate(90deg) }
   .cols2, .formgrid { grid-template-columns: minmax(0, 1fr) }
   .exportbox { grid-template-columns: minmax(0, 1fr) }
   .exportbox > div:first-child { grid-row: auto }

@@ -448,6 +448,17 @@ function namesToKey(A, map, names, source) {
   const cols = names.map(n => map.pairs.findIndex(p => norm(A.columns[p.a].name) === norm(n))).filter(k => k >= 0);
   return { cols, unique: true, dupA: 0, dupB: 0, overlap: 1, reason: source === 'manual' ? 'manual' : 'saved' };
 }
+/** İki dosya yer değiştirince ayar da döner: eşleştirme ve başlık satırı taraf değiştirir; anahtar, ölçü ve dağılım eski dosyanın adıyla
+ *  tutulduğu için eşleşen sütunun öbür dosyadaki adına çevrilir. Eşleştirmesi olmayan ayar (yalnız tolerans gibi) aynı kalır. */
+export function swapSettings(s = {}) {
+  const out = { ...s }, to = new Map((s.pairs || []).map(([a, b]) => [norm(a), b])), nb = n => (n != null && to.has(norm(n)) ? to.get(norm(n)) : n);
+  if (s.pairs) out.pairs = s.pairs.map(([a, b]) => [b, a]);
+  if (s.key) out.key = s.key.map(nb);
+  if (s.measure != null) out.measure = nb(s.measure);
+  if (s.dim != null) out.dim = nb(s.dim);
+  if ('headerA' in s || 'headerB' in s) { out.headerA = s.headerB; out.headerB = s.headerA; }
+  return out;
+}
 /** Ayar dosyasındaki adlar bu dosyalarda var mı? Eksik adların listesi (boşsa ayar uyar). */
 export function missingNames(A, B, s) {
   const inA = n => A.columns.some(c => norm(c.name) === norm(n)), inB = n => B.columns.some(c => norm(c.name) === norm(n)), miss = new Set();

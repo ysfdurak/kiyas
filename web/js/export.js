@@ -84,6 +84,8 @@ export function diffSheets(t, lang, res, meta) {
   const ctxCols = valueCols.filter(c => !hitCols.has(c) && !numCol(c));
   ctxCols.forEach(c => changedHead.push(hdr(B.columns[pairs[c].b].name)));
   shownCols.forEach(c => { const n = pairName(res, c); changedHead.push(hdr(`${n} (${t('ex.old')})`), hdr(`${n} (${t('ex.new')})`)); if (numCol(c)) changedHead.push(hdr(`${n} (${t('ex.diff')})`)); });
+  // Kaynak satır numaraları en sağda: baştaki sütunların yeri değişmez
+  changedHead.push(hdr(t('ex.rowOld')), hdr(t('ex.rowNew')));
   const changedRows = [changedHead, ...d.changed.map(m => {
     const ra = A.rows[m.a], rb = B.rows[m.b], out = keyVals(A, 'a', ra, m), hit = new Set(m.cells);
     ctxCols.forEach(c => { const p = pairs[c]; out.push(val(B, p.b, rb[p.b] ?? ra[p.a] ?? null) ?? ra[p.a] ?? null); });
@@ -93,10 +95,11 @@ export function diffSheets(t, lang, res, meta) {
       out.push({ v: ov, s, pct }, { v: nv, s, pct });
       if (numCol(c)) out.push({ v: typeof ov === 'number' || typeof nv === 'number' ? clean(k * ((typeof nv === 'number' ? nv : 0) - (typeof ov === 'number' ? ov : 0)), k * Math.max(Math.abs(typeof nv === 'number' ? nv : 0), Math.abs(typeof ov === 'number' ? ov : 0))) : null, s, pts: pct });
     });
+    out.push(A.rowNo[m.a], B.rowNo[m.b]);
     return out;
   })];
   const pcOf = (T, side, ci) => { const k = pairs.findIndex(p => p[side] === ci); return k >= 0 ? pc(k) : !!T.columns[ci].percent; };
-  const full = (T, side, rows, style) => { const keyIdx = new Set(keyCols.map(k => pairs[k][side])), pcs = T.columns.map((c, ci) => pcOf(T, side, ci)); return [T.columns.map((c, ci) => hdr(headOf(side, ci))), ...rows.map(i => T.columns.map((c, ci) => ({ v: val(T, ci, T.rows[i][ci]), s: style, raw: keyIdx.has(ci), pct: pcs[ci] })))]; };
+  const full = (T, side, rows, style) => { const keyIdx = new Set(keyCols.map(k => pairs[k][side])), pcs = T.columns.map((c, ci) => pcOf(T, side, ci)); return [[...T.columns.map((c, ci) => hdr(headOf(side, ci))), hdr(t('ex.row'))], ...rows.map(i => [...T.columns.map((c, ci) => ({ v: val(T, ci, T.rows[i][ci]), s: style, raw: keyIdx.has(ci), pct: pcs[ci] })), T.rowNo[i]])]; };
   const summary = [[{ v: 'Kıyas', s: 5 }], [summaryText(t, lang, res)], [],
     [{ v: t('ex.k.file'), s: 5 }, `${meta.fileA} → ${meta.fileB}`], ...(meta.sheetA || meta.sheetB ? [[{ v: t('ex.k.sheet'), s: 5 }, `${meta.sheetA || '—'} → ${meta.sheetB || '—'}`]] : []), [{ v: t('ex.k.date'), s: 5 }, meta.date],
     [{ v: t('ex.k.key'), s: 5 }, keyCols.map(k => pairName(res, k)).join(' + ')], ['', keyText(t, res)],
@@ -121,8 +124,8 @@ export function diffSheets(t, lang, res, meta) {
   return {
     [t('ex.sheet.summary')]: { rows: summary, widths: [30, 60, 16, 16, 16] },
     [t('tab.changed')]: { rows: changedRows, widths: changedHead.map(() => 16), filter: true },
-    [t('tab.added')]: { rows: full(B, 'b', d.added, 3), widths: B.columns.map(() => 16), filter: true },
-    [t('tab.removed')]: { rows: full(A, 'a', d.removed, 4), widths: A.columns.map(() => 16), filter: true }
+    [t('tab.added')]: { rows: full(B, 'b', d.added, 3), widths: [...B.columns, 0].map(() => 16), filter: true },
+    [t('tab.removed')]: { rows: full(A, 'a', d.removed, 4), widths: [...A.columns, 0].map(() => 16), filter: true }
   };
 }
 

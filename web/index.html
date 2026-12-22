@@ -38,7 +38,7 @@
         <div class="btns"><button class="btn" type="button" data-pick="a" data-i18n="drop.pick">Dosya seç</button><label class="sheet" hidden><span data-i18n="drop.sheet">Sayfa</span> <select data-sheet="a"></select></label></div>
         <input type="file" id="inputA" accept=".xlsx,.xlsm,.csv,.txt,.xls" hidden>
       </div>
-      <div class="arrow" aria-hidden="true">→</div>
+      <button class="btn swap" type="button" id="swap" data-i18n-attr="title:swap,aria-label:swap" title="Eski ve yeni dosyanın yerini değiştir" aria-label="Eski ve yeni dosyanın yerini değiştir"><span aria-hidden="true">⇄</span></button>
       <div class="drop" id="dropB" data-side="b">
         <div class="drop-title"><b data-i18n="side.b">Yeni sürüm</b> <span class="muted" data-i18n="side.bSub">sonra</span></div>
         <div class="drop-file" id="fileB"></div>
@@ -46,7 +46,7 @@
         <input type="file" id="inputB" accept=".xlsx,.xlsm,.csv,.txt,.xls" hidden>
       </div>
     </div>
-    <p class="hint muted" id="hint"><span data-i18n="drop.hint">Excel (xlsx) ya da CSV dosyasını bırak veya seç</span> · <span id="sampleBadge"></span> <button class="link" type="button" id="reset" data-i18n="sample.reset" hidden>Örneğe dön</button></p>
+    <p class="hint muted" id="hint"><span data-i18n="drop.hint">Excel (xlsx) ya da CSV dosyasını bırak veya seç, en çok 200 MB</span> · <span id="sampleBadge"></span> <button class="link" type="button" id="reset" data-i18n="sample.reset" hidden>Örneğe dön</button></p>
   </header>
 
   <section class="result acilis" id="result" aria-live="polite">

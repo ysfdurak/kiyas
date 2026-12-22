@@ -1,5 +1,12 @@
 # Sürüm notları
 
+## 0.3.0 · 22 Aralık 2026
+
+- **Satır numarası her yerde.** Değişen, eklenen, kalkan ve aynı kalan her satırın dosyadaki numarası anahtarın altında yazar ("satır 8 → 9"); Excel'de o satıra doğrudan gidilir. İndirilen Excel'de numaralar en sağdaki sütunlardadır, öbür sütunların yeri değişmez.
+- **Yer değiştirme düğmesi.** Eski ve yeni dosya ters seçildiyse yeniden seçmek gerekmez; elle yapılan sütun eşleştirmesi ve anahtar da birlikte döner.
+- **Dosya sınırı baştan yazılı** (200 MB); önceden yalnız aşılınca görünüyordu.
+- **English.** Every row now shows its row number in both files (also in the downloaded workbook), a swap button exchanges the old and new file together with your column matching, and the 200 MB limit is stated up front.
+
 ## 0.2.2 · 22 Aralık 2026 (kurum paketi)
 
 - **Kurum paketi: nginx örneği düzeldi.** Örnek ayarla kurulunca tarayıcı uygulamayı açmak yerine dosyayı indiriyordu. Önceki paketi nginx'e kuranlar `types {` satırının üstüne `include /etc/nginx/mime.types;` ekleyerek de düzeltebilir.

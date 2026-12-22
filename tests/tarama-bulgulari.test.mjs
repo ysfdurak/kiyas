@@ -174,7 +174,7 @@ test('K63 Excel veri sayfalarında otomatik filtre var, Özet\'te yok', async ()
   const x = async i => z.file(`xl/worksheets/sheet${i}.xml`).async('string');
   assert.doesNotMatch(await x(1), /autoFilter/);
   assert.match(await x(2), /<\/sheetData><autoFilter ref="A1:[A-Z]+2"\/>/);
-  assert.match(await x(3), /<autoFilter ref="A1:B2"\/>/);
+  assert.match(await x(3), /<autoFilter ref="A1:C2"\/>/);
 });
 
 test('K15 bu dosyalarda olmayan sütunlu ayar reddedilir', () => {
@@ -363,7 +363,7 @@ test('K58 yüzde sütununda fark puan olarak: ekranda, MCP listesinde ve Excel\'
   assert.equal(cellText('tr', 0.15, r.A.columns[1], true), '%15'); assert.equal(fmtPct('en', -0.025), '−2.5%'); assert.equal(fmtPts(tr, 'tr', 0.03), '+3 puan');
   // Excel: değer oran (Excel'de %15 görünür), fark puan cinsinden 3 ve "+3 puan" biçimli
   const sh = diffSheets(tr, 'tr', r, { fileA: 'a', fileB: 'b', date: '2026-12-14' }), rows = sh['Değişenler'].rows;
-  assert.deepEqual(rows[0].map(c => c.v), ['Kod', 'Oran (eski)', 'Oran (yeni)', 'Oran (fark)']);
+  assert.deepEqual(rows[0].map(c => c.v), ['Kod', 'Oran (eski)', 'Oran (yeni)', 'Oran (fark)', 'Satır (eski)', 'Satır (yeni)']);
   const a = rows[1];
   assert.equal(a[1].v, 0.12); assert.equal(a[2].v, 0.15); assert.ok(a[1].pct && a[2].pct); assert.equal(a[3].v, 3); assert.ok(a[3].pts);
   const z = await JSZip.loadAsync(await buildXlsx(JSZip, sh, { pts: tr('ex.pts') }));
