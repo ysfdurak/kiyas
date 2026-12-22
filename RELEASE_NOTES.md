@@ -8,7 +8,10 @@
 - **Eski `.xls` dosyaları açılır.**
 - **Öteki sayfalar:** aynı kitapta karşılaştırmadığın bir sayfa da değiştiyse adı yazılır.
 - **Dosya sınırı baştan yazılı** (200 MB); önceden yalnız aşılınca görünüyordu.
-- **English.** Every row now shows its row number in both files (also in the downloaded workbook), a swap button exchanges the old and new file together with your column matching, and the 200 MB limit is stated up front. Tested on 11 pairs of real published files: headers after a contents page, page-break headers, row numbers used as keys, dotted codes, English decimals and compact dates are now read correctly, and old `.xls` files open.
+- **Araya giren satır listeyi bozmaz.** Anahtarı olmayan ya da yinelenen dosyalarda satırlar içeriğine göre hizalanır; tek satır eklenince altındakiler "değişti" görünmez.
+- **Toplam iki kez sayılmaz.** "Totals" satırı ve altındaki illerin toplamı olan bölge satırları kıyasa girmez, notta yazılır.
+- **Yıl başlıkları** ("Kalem | 2022 | 2023") başlık olarak tanınır.
+- **English.** Every row now shows its row number in both files (also in the downloaded workbook), a swap button exchanges the old and new file together with your column matching, and the 200 MB limit is stated up front. Tested on 11 pairs of real published files: headers after a contents page, page-break headers, row numbers used as keys, dotted codes, English decimals and compact dates are now read correctly, and old `.xls` files open. Rows without a unique key are aligned by content; "Totals" and region rows that sum the rows below them are left out; year headings are recognised.
 
 ## 0.2.2 · 22 Aralık 2026 (kurum paketi)
 

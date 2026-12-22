@@ -84,3 +84,8 @@ test('anahtarı olmayan ya da yinelenen tabloda silinen satır altındakileri "d
   const h = [['Depo', 'Adet'], ['Gebze', 1], ['Gebze', 2], ['Gebze', 3], ['Tuzla', 4], ['Tuzla', 5]], g = h.filter((r, i) => i !== 1); assert.deepEqual(sayim(compare(h, g)), [0, 0, 1]);
   const t = [['Miktar', 'Not'], [5, 1], [null, 40], [6, 2]], u = t.map(r => [...r]); u[2][1] = 41; assert.deepEqual(sayim(compare(t, u)), [1, 0, 0]);
 });
+test('anahtarsız listede yeri değişen ama içeriği aynı kalan satır kalktı/eklendi görünmez', () => {
+  const a = [['Ad', 'Adet'], ...[3, 7, 7, 9, 12, 5, 5, 8].map((x, i) => ['D' + (i % 3), x])], b = [a[0], a[8], ...a.slice(1, 8)];
+  a.push([...a[1]]); b.push([...a[1]]);
+  assert.deepEqual(sayim(compare(a, b)), [0, 0, 0]);
+});

@@ -62,10 +62,11 @@ bir satırı silinmiş ve bir hücresi değişmiş hâliyle karşılaştırıld�
 |---|---|---|
 | Benzersiz anahtarı olan 96 dosya | hepsinde | hepsinde |
 | Benzersiz anahtarı olmayan 191 dosya, düzeltmeden önce | 133 | 108 (sayısal hücresi olan 109 dosyada) |
-| Aynı 191 dosya, düzeltmeden sonra | 190 | 109 (109 dosyada) |
+| Aynı 191 dosya, düzeltmeden sonra | hepsinde | hepsinde (sayısal hücresi olan 112 dosyada) |
 
-Düzeltme: aynı anahtarlı ya da anahtarsız satırlarda önce birebir aynı olanlar eşlenir, sırayla eşleme yalnız kalanlara uygulanır.
-Kalan tek dosyada satır silinince başlık başka bir satırda bulunuyor; ekranda iki başlık satırı yazdığı için görülür, ayrıca düzeltilmedi.
+Düzeltme: benzersiz anahtar yoksa satırlar içeriğe göre hizalanır (`alignRows`); yeri değişmiş ama içeriği aynı kalan satır da eşlenir.
+Hizalama aynı gün ayrıca 606 `.xlsx` dosyasıyla (1.086 sayfa) sınandı (#35); "Totals" satırı ve bölge toplamı düzeltmeleri oradan geldi.
+Açık kalan: satırların sırası karıştırılınca, serbest biçimli 2 dosyada başlık başka satırda bulunuyor. Rapor tablosu olmayan sayfalardır, düzeltilmedi.
 Aynı e-postaya eklenmiş 70 çiftten yapısı tutan 36'sı gerçek sürüm çifti olarak karşılaştırıldı; çökme olmadı, ilk 16'sının özeti elle okundu.
 Denemede kişisel ad geçen dosyalar vardır; hiçbiri depoya konmadı.
 
