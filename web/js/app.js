@@ -4,6 +4,8 @@ import { readWorkbook, otherChangedSheets } from './read.js';
 import { compare, settingsOf, swapSettings, missingNames, parseNumber, norm, unlikePair, UNIT_BINS, rowFilter, cleanFilter, sheetPairs, sheetRow } from './core.js';
 import { makeT, LANGS, summaryText, keyText, noteText, fmt, fmtFixed, measureDigits, pairName, fmtDate, resultNotes, cellChange, cellText, pctCol, unitChange, kindText, filterText, filterRule, pvText } from './i18n.js';
 import { sampleRows, sampleNames } from './sample.js';
+import { katla } from './ortak-metin.js';
+import { yerelGun } from './ortak-zaman.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -269,7 +271,7 @@ function settingsHtml(R) {
     <div class="btns"><button class="btn" type="button" id="saveSettings">${esc(t('set.save'))}</button><button class="btn" type="button" id="loadSettings">${esc(t('set.load'))}</button>${state.settings.pairs ? `<button class="btn" type="button" id="resetSettings">${esc(t('set.reset'))}</button>` : ''}<span class="copied" id="setMsg" role="status">${esc(state.setMsg)}</span></div>`;
 }
 /** Arama için Türkçe harfleri katlar: "hadimkoy" "Hadımköy"ü bulur. */
-const fold = x => String(x ?? '').toLocaleLowerCase('tr').replace(/[ıİ]/g, 'i').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+const fold = katla;
 /* Bütün sayfalar: her sayfa eşi kendi anahtarıyla Worker'da sırayla karşılaştırılır; satıra basınca o sayfa açılır */
 const MAX_SHEETS = 40;
 async function compareAll() {
@@ -402,7 +404,7 @@ async function exportXlsx() {
   const R = state.res; if (!R || R.blocked) return;
   const sh = side => (state.wb[side] && state.wb[side].kind === 'xlsx' ? state.wb[side].sheets[state.sheet[side]].name : '');
   const { diffSheets, buildXlsx } = await import('./export.js');   // yalnız indirmede gerekir; açılışta yüklenmez
-  const sheets = diffSheets(t, lang, R, { fileA: state.name.a, fileB: state.name.b, sheetA: sh('a'), sheetB: sh('b'), filter: state.settings.filter, date: new Date().toISOString().slice(0, 10) });
+  const sheets = diffSheets(t, lang, R, { fileA: state.name.a, fileB: state.name.b, sheetA: sh('a'), sheetB: sh('b'), filter: state.settings.filter, date: yerelGun() });
   const bytes = await buildXlsx(await zip(), sheets, { pts: t('ex.pts') }), name = (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + (lang === 'tr' ? '-farklar.xlsx' : '-differences.xlsx');
   await download(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name);
   $('#exMsg').textContent = t('ex.done', { name });

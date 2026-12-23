@@ -1,6 +1,6 @@
 # Sürüm notları
 
-## 0.6.0 · 22 Aralık 2026
+## 0.6.0 · 23 Aralık 2026
 
 - **Aylar: ne sıçradı?** Aynı raporun 4 ve daha çok ayını ekle; Kıyas her kalemi kendi geçmişiyle karşılaştırır ve seyrinden kopanları gösterir. Her ay %3 artan kalem listeye girmez, birden %25 artan girer; her ay zaten %20 oynayan kalem de girmez.
   - Son ayda sıçrayan, sıçrayıp orada kalan ve geri dönen ayrı yazılır. 10 ya da 100 katlık fark virgül hatası olabilir diye uyarılır.

@@ -16,6 +16,7 @@ import { makeT, summaryText, keyText, noteText, fmt, resultNotes, pairName, cell
 import { seriesOf, findJumps, sortPeriods, periodSheets } from '../web/js/sicrama.js';
 import { jumpText, periodLabel } from '../web/js/aylar-metin.js';
 import { diffSheets, buildXlsx } from '../web/js/export.js';
+import { yerelGun } from '../web/js/ortak-zaman.js';
 
 const ROOTS = (process.argv.slice(2).filter(a => !a.startsWith('--')).length ? process.argv.slice(2).filter(a => !a.startsWith('--')) : []).map(r => path.resolve(r));
 const KLASORSUZ = 'Dosya erişimi kapalı: sunucu izinli klasör verilmeden başlatıldı. MCP ayarında komutun sonuna klasörü ekleyin (node mcp/server.mjs <klasör>). / File access is off: start the server with an allowed folder.';
@@ -172,7 +173,7 @@ server.registerTool('farklari_kaydet', {
   if (!/\.xlsx$/i.test(args.hedef)) return text('Yalnız .xlsx dosyasına yazılır / only .xlsx files.');
   const lang = args.dil || 'tr', t = makeT(lang), target = await checkTarget(args.hedef), { res, fa, fb, sa, sb } = await run(args);
   if (res.blocked) return text(summaryText(t, lang, res));
-  const bytes = await buildXlsx(JSZip, diffSheets(t, lang, res, { fileA: fa.name, fileB: fb.name, sheetA: fa.kind === 'xlsx' ? sa.name : '', sheetB: fb.kind === 'xlsx' ? sb.name : '', filter: filterOf(args), date: new Date().toISOString().slice(0, 10) }), { pts: t('ex.pts') });
+  const bytes = await buildXlsx(JSZip, diffSheets(t, lang, res, { fileA: fa.name, fileB: fb.name, sheetA: fa.kind === 'xlsx' ? sa.name : '', sheetB: fb.kind === 'xlsx' ? sb.name : '', filter: filterOf(args), date: yerelGun() }), { pts: t('ex.pts') });
   // 'wx': hedef bu arada oluştuysa ya da izinli klasör dışını gösteren sarkan bir sembolik bağsa yazmaz (MCP turu 4c)
   try { await fs.writeFile(target, bytes, { flag: 'wx' }); } catch (e) { if (e.code === 'EEXIST') throw new Error(`Hedef zaten var, üzerine yazılmaz / target exists: ${target}`); throw e; }
   return text(`Kaydedildi / saved: ${target}\n\n${summaryText(t, lang, res)}`);

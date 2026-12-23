@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import JSZip from 'jszip';
 import { readWorkbook, LIMITS } from '../web/js/read.js';
+import { adAnahtari } from '../web/js/ortak-metin.js';
 
 /** Eski .xls için web ile aynı SheetJS dosyası; yalnız gerektiğinde yüklenir */
 export const loadXls = async () => createRequire(import.meta.url)('../web/vendor/xlsx.full.min.js');
@@ -16,7 +17,7 @@ export async function readFile(p) {
 }
 /** Sayfa seçimi: ad verilirse o, yoksa gizli olmayan ve en çok dolu satırı olan sayfa. */
 export function pickSheet(wb, sheet) {
-  if (sheet) { const s = wb.sheets.find(x => x.name.toLocaleLowerCase('tr') === String(sheet).toLocaleLowerCase('tr')); if (s) return s; }
+  if (sheet) { const s = wb.sheets.find(x => adAnahtari(x.name) === adAnahtari(sheet)); if (s) return s; }
   const vis = wb.sheets.filter(s => !s.hidden), list = vis.length ? vis : wb.sheets;
   return list.reduce((b, s) => (s.rows.filter(r => r.some(v => v != null)).length > b.rows.filter(r => r.some(v => v != null)).length ? s : b), list[0]);
 }
