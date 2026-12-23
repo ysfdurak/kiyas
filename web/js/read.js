@@ -21,6 +21,36 @@ export function readCsv(bytes, name = 'csv') {
   return { sheets: [{ name, rows: t.satirlar.map(r => r.map(v => (v === '' ? null : v))) }], delimiter: t.ayrac };
 }
 
+/* ---------------------------------------------------------------- HTML (ERP'lerin .xls adıyla verdiği web sayfası) */
+
+const HTML_ENT = { nbsp: ' ', uuml: 'ü', Uuml: 'Ü', ouml: 'ö', Ouml: 'Ö', ccedil: 'ç', Ccedil: 'Ç', scedil: 'ş', Scedil: 'Ş', inodot: 'ı', imath: 'ı', Idot: 'İ', gbreve: 'ğ', Gbreve: 'Ğ', acirc: 'â', icirc: 'î', ucirc: 'û', euro: '€', pound: '£', ndash: '–', mdash: '—' };
+const cellText = h => unesc(h.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, '').replace(/&(\w+);/g, (m, e) => HTML_ENT[e] || m)).replace(/[\s\u00a0]+/g, ' ').trim();
+/** Dosya aslında bir web sayfası mı? (ilk işaretler; "<" ile başlayan CSV hücresi sayılmaz) */
+export const isHtml = text => /^\s*(<\?xml[^>]*\?>\s*)?(<!--[\s\S]*?-->\s*)*(<!doctype html|<html\b|<head\b|<body\b|<table\b|<meta\b|<style\b|<div\b)/i.test(text.slice(0, 5000));
+/** HTML tablolarını sayfalara çevirir; en dolu tablo önce gelir. DOM'suz ortamda (Worker, MCP) da çalışır. rowspan aşağı doldurulur, colspan yer tutar. */
+export function readHtml(text) {
+  const src = text.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ''), sheets = []; let cells = 0;
+  // İç içe tabloda (düzen tablosu) yalnız en içteki okunur
+  for (const part of src.split(/<table\b/i).slice(1)) {
+    const rows = [], span = []; let n = 0;
+    for (const tr of part.split(/<\/table\s*>/i)[0].split(/<tr\b/i).slice(1)) {
+      const out = []; let c = 0; const take = () => { while (span[c] && span[c].left > 0) { out[c] = span[c].v; span[c].left--; c++; } };
+      for (const m of tr.matchAll(/<t[dh]\b([^>]*)>([\s\S]*?)(?=<\/t[dh]\s*>|<t[dh]\b|<\/tr\s*>|$)/gi)) {
+        take();
+        const a = m[1], num = /\bx:num="([^"]+)"/i.exec(a), txt = cellText(m[2]), v = num && Number.isFinite(Number(num[1])) ? Number(num[1]) : txt === '' ? null : txt;
+        const w = Math.min(500, +(/\bcolspan\s*=\s*["']?(\d+)/i.exec(a) || [])[1] || 1), h = Math.min(100000, +(/\browspan\s*=\s*["']?(\d+)/i.exec(a) || [])[1] || 1);
+        for (let k = 0; k < w; k++) { out[c] = k ? null : v; if (h > 1) span[c] = { v: k || typeof v !== 'string' ? null : v, left: h - 1 }; c++; }
+        if (v != null) { n++; if (++cells > LIMITS.cells) throw Object.assign(new Error('tooManyCells'), { code: 'tooManyCells' }); }
+      }
+      take(); for (let k = 0; k < out.length; k++) if (out[k] === undefined) out[k] = null;
+      rows.push(out);
+    }
+    if (n > 1) sheets.push({ rows, n });
+  }
+  if (!sheets.length) throw Object.assign(new Error('webPage'), { code: 'webPage' });
+  return { sheets: sheets.sort((x, y) => y.n - x.n).map((s, i) => ({ name: `Tablo ${i + 1}`, rows: s.rows })) };
+}
+
 /* ---------------------------------------------------------------- XLSX */
 
 const unesc = s => s.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);/gi, (m, e) => {
@@ -114,7 +144,7 @@ function sheetRows(xml, shared, dateStyle, date1904, info = {}, pctStyle = []) {
       else if (t === 'inlineStr') v = textOf(body);
       else if (t === 'str') v = vm ? unesc(vm[1]) : null;
       else if (t === 'b') v = vm ? (vm[1] === '1' ? 'TRUE' : 'FALSE') : null;
-      else if (t === 'e') v = null;
+      else if (t === 'e') v = vm ? unesc(vm[1]) : null;   // #N/A, #REF!: boş sayılmaz, çekirdek ayrı sayar
       else if (vm && vm[1].trim() !== '') { const num = Number(vm[1]); v = dateStyle[s] ? serialToDate(num, date1904) ?? num : num;   // tarih biçimli ama tarih olamayacak kadar büyük değer kaybolmaz
         if (pctStyle[s] && typeof v === 'number') info.pct[ci] = (info.pct[ci] || 0) + 1; }
       if (v === '') v = null;
@@ -124,6 +154,10 @@ function sheetRows(xml, shared, dateStyle, date1904, info = {}, pctStyle = []) {
     rows[ri] = out;
   }
   for (let k = 0; k < rows.length; k++) if (!rows[k]) rows[k] = [];
+  // Yalnız dikey birleşme: { r1, r2, c } (0 tabanlı); çekirdek yazıyı alttaki hücrelere yayar
+  const mm = /<mergeCells\b[\s\S]*?<\/mergeCells>/.exec(xml), merges = [];
+  if (mm) for (const g of mm[0].matchAll(/ref="([A-Z]+)(\d+):[A-Z]+(\d+)"/g)) if (+g[3] > +g[2]) merges.push({ r1: +g[2] - 1, r2: +g[3] - 1, c: colIndex(g[1]) });
+  if (merges.length) rows.merges = merges;
   return rows;
 }
 
@@ -165,6 +199,7 @@ export function otherChangedSheets(wa, wb, chosenA, chosenB) {
   return wa.sheets.filter(s => !s.hidden && s !== chosenA).map(s => [s, wb.sheets.find(x => x.name === s.name && !x.hidden && x !== chosenB)]).filter(([s, x]) => x && !same(s, x)).map(([s]) => s.name);
 }
 
+const XLS_ERR = { 0: '#NULL!', 7: '#DIV/0!', 15: '#VALUE!', 23: '#REF!', 29: '#NAME?', 36: '#NUM!', 42: '#N/A' };
 /** Eski .xls: SheetJS'in hücreleri xlsx okuyucusuyla aynı kurala çevrilir (tarih "YYYY-AA-GG", yüzde sayısı, formülün yalnız değeri). */
 export function readXls(bytes, XLSX) {
   let wb;
@@ -177,12 +212,13 @@ export function readXls(bytes, XLSX) {
       if (ref[0] === '!') continue;
       const c = ws[ref], a = XLSX.utils.decode_cell(ref); let v = null;
       if (c.t === 'n') { v = c.z && isDateFormat(c.z) && c.z !== 'General' ? serialToDate(c.v, d1904) : c.v; if (typeof v === 'number' && c.z && isPctFormat(c.z)) pct[a.c] = (pct[a.c] || 0) + 1; }
-      else if (c.t === 's') v = c.v; else if (c.t === 'b') v = c.v ? 'TRUE' : 'FALSE';
+      else if (c.t === 's') v = c.v; else if (c.t === 'b') v = c.v ? 'TRUE' : 'FALSE'; else if (c.t === 'e') v = XLS_ERR[c.v] || c.w || null;
       if (v == null || v === '') continue;
       if (++cells > LIMITS.cells) throw Object.assign(new Error('tooManyCells'), { code: 'tooManyCells' });
       (rows[a.r] || (rows[a.r] = []))[a.c] = v;
     }
     for (let i = 0; i < rows.length; i++) { if (!rows[i]) rows[i] = []; for (let k = 0; k < rows[i].length; k++) if (rows[i][k] === undefined) rows[i][k] = null; }
+    const merges = (ws['!merges'] || []).filter(m => m.e.r > m.s.r).map(m => ({ r1: m.s.r, r2: m.e.r, c: m.s.c })); if (merges.length) rows.merges = merges;
     return { name, hidden: !!(meta[si] && meta[si].Hidden), rows, noValue: 0, pct };
   });
   return { sheets, date1904: d1904 };
@@ -214,7 +250,8 @@ export async function readWorkbook(bytes, name, JSZip, loadXls = null) {
     // .xlsx/.xlsm uzantılı ama zip olmayan dosya Excel çalışma kitabı değildir (adı değiştirilmiş metin ya da bozuk dosya).
     // .xls uzantılı metin ise bırakılır: ERP'lerin çoğu sekmeyle ayrılmış metni .xls adıyla verir.
     if (/\.xls[xm]$/i.test(name) || looksBinary(bytes)) throw Object.assign(new Error('notTable'), { code: 'notTable' });
-    wb = { ...readCsv(bytes, name.replace(/\.[^.]+$/, '')), kind: 'csv' };
+    let html = null; try { const m = metinCoz(bytes).metin; if (isHtml(m)) html = m; else if (/^\s*<\?xml\b/.test(m)) throw Object.assign(new Error('webPage'), { code: 'webPage' }); } catch (e) { if (e.code === 'webPage') throw e; }
+    wb = html != null ? { ...readHtml(html), kind: 'csv' } : { ...readCsv(bytes, name.replace(/\.[^.]+$/, '')), kind: 'csv' };
   }
   if (!wb.sheets.length || !filled(wb.sheets)) throw Object.assign(new Error('empty'), { code: 'empty' });
   return wb;

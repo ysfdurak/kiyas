@@ -1,5 +1,14 @@
 # Sürüm notları
 
+## 0.6.1 · 23 Aralık 2026
+
+- **Başlıksız liste.** İlk satır başlık sanılıp kıyas dışı kalıyordu; tek fark oradaysa "iki sürüm aynı" yazıyordu. Artık ilk satır da kıyasa girer ve başlık olmadığı söylenir.
+- **#YOK ve #BAŞV! hücreleri.** Boş sayılıp "Tutar azaldı" deniyordu. Artık özet "Kesin değil" diye başlar ve hangi satırlarda hata olduğu yazar.
+- **Depo-gün tablosu.** Gün, ay, yıl, hafta ve vardiya sütunu satırı tanımak için kullanılır; anahtar satırları ayıramıyorsa özet bunu baştan söyler.
+- **.xls adlı web sayfası.** ERP programlarının verdiği bu dosyalar artık tablo olarak okunur. Tablo yoksa ne yapılacağı yazılır.
+- **Birleştirilmiş hücre.** Depo adı yalnız ilk satırda duran raporda ad alttaki satırlara da yazılır; depoya göre dağılım çalışır.
+- **English.** Lists without a header keep their first row, error cells are reported instead of read as blank, day and month columns can identify rows, HTML files named .xls are read, and vertically merged cells are filled down.
+
 ## 0.6.0 · 23 Aralık 2026
 
 - **Aylar: ne sıçradı?** Aynı raporun 4 ve daha çok ayını ekle; Kıyas her kalemi kendi geçmişiyle karşılaştırır ve seyrinden kopanları gösterir. Her ay %3 artan kalem listeye girmez, birden %25 artan girer; her ay zaten %20 oynayan kalem de girmez.

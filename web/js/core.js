@@ -114,6 +114,59 @@ export function findHeader(rows) {
 }
 
 /**
+ * Başlık sanılan satır aslında veri mi? Her sütunda satırın hücresi altındakilerle karşılaştırılır:
+ * sayı sütununda sayı ya da kod sütununda aynı kalıpta kod ("K001" üstünde "K002") veri olduğunu, sayı ya da tarih
+ * sütununda yazı ise başlık olduğunu gösterir. Yıl ve gün başlıkları (2022 | 2023, 1 | 2 | 3) başlık sayılır.
+ * Dönüş: verinin başladığı satır ya da null (başlık var). Neden: başlıksız listede ilk satır kıyasa girmiyordu (23 Aralık 2026).
+ */
+function headless(rows, h) {
+  const head = rows[h] || [], body = rows.slice(h + 1, h + 201).filter(r => r && r.some(v => !isBlank(v))); if (body.length < 2) return null;
+  const num = v => (typeof v === 'number' ? v : parseNumber(v, 'tr') ?? parseNumber(v, 'en')), shape = v => String(v).trim().replace(/\p{L}+/gu, 'A').replace(/\d+/g, '9');
+  const isDate = v => typeof v === 'string' && parseDate(v) != null;
+  const nums = head.map(v => (isBlank(v) ? null : num(v))).filter(v => v != null), run = nums.length >= 3 && nums.every((v, k) => Number.isInteger(v) && (!k || v === nums[k - 1] + 1));
+  let data = 0;
+  for (let c = 0; c < head.length; c++) {
+    const v = head[c]; if (isBlank(v) || isErr(v)) continue;
+    const col = body.map(r => r[c]).filter(x => !isBlank(x) && !isErr(x)); if (col.length < 2) continue;
+    const share = f => col.filter(f).length / col.length, x = num(v);
+    if (share(y => num(y) != null) >= 0.9) {
+      if (x == null) return null;
+      const year = Number.isInteger(x) && x >= 1900 && x <= 2100 && share(y => num(y) >= 1900 && num(y) <= 2100) < 0.5;
+      if (year || run) return null;
+      data++;
+    } else if (share(isDate) >= 0.9) { if (!isDate(v)) return null; data++; }
+    else if (/\d/.test(String(v)) && !isDate(v) && share(y => shape(y) === shape(v)) >= 0.8) data++;
+  }
+  if (!data) return null;
+  // Başlık sanılan satırın üstünde aynı genişlikte satırlar varsa onlar da veridir
+  const full = r => (r || []).filter(v => !isBlank(v)).length, need = Math.max(2, Math.ceil(full(head) * 0.6)); let s = h;
+  while (s > 0 && full(rows[s - 1]) >= need) s--;
+  return s;
+}
+
+// Excel hata hücresi: dosyada İngilizce kodla durur, CSV'de Türkçe de yazılabilir. Boş sayılmaz: toplamın eksik olduğu söylenir.
+const ERR_TR = { '#YOK': '#N/A', '#BAŞV!': '#REF!', '#DEĞER!': '#VALUE!', '#AD?': '#NAME?', '#SAYI/0!': '#DIV/0!', '#SAYI!': '#NUM!', '#BOŞ!': '#NULL!' }, ERR_EN = new Set(Object.values(ERR_TR));
+export const isErr = v => typeof v === 'string' && v.charCodeAt(0) === 35 && ERR_EN.has(v);
+export const errName = (code, lang) => (lang === 'en' ? code : Object.keys(ERR_TR).find(k => ERR_TR[k] === code) || code);
+const errCells = r => (r.some(v => typeof v === 'string' && v.charCodeAt(0) === 35 && ERR_TR[v.trim()]) ? r.map(v => (typeof v === 'string' && ERR_TR[v.trim()]) || v) : r);
+
+/** Dikey birleştirilmiş hücrenin yazısını altındaki boş hücrelere de yazar (rows.merges okuyucudan gelir). Kaynak satırlar değişmez. */
+function fillMerged(rows, start) {
+  const list = (rows.merges || []).filter(m => m.r1 >= start && m.r2 > m.r1); if (!list.length) return { rows, n: 0 };
+  const out = rows.slice(), own = new Set(); let n = 0;
+  for (const m of list) {
+    const v = (rows[m.r1] || [])[m.c]; if (typeof v !== 'string' || isBlank(v)) continue;
+    for (let r = m.r1 + 1; r <= m.r2 && r < out.length; r++) {
+      if (!out[r] || !out[r].some(x => !isBlank(x)) || !isBlank(out[r][m.c])) continue;
+      if (!own.has(r)) { out[r] = out[r].slice(); own.add(r); }
+      while (out[r].length < m.c) out[r].push(null);
+      out[r][m.c] = v; n++;
+    }
+  }
+  return { rows: out, n };
+}
+
+/**
  * İki satırlı başlık (birleştirilmiş üst hücre + alt başlık: "Tutar" üstünde "Plan | Gerçek"):
  * başlıkta boş olup altındaki satırda metin bulunan sütun varsa ve alt satırdaki o metinlerin altında sayı geliyorsa
  * iki satır tek başlıkta birleşir ("Tutar Plan", "Tutar Gerçek"). Alt satır veri sayılmaz.
@@ -150,11 +203,14 @@ export const TOTAL_RE = /^((genel|ara|alt)\s+)?toplam\b|^((grand|sub)[\s-]*)?tot
  * opts.pct: ham sütun indisine göre Excel'de yüzde biçimli sayı hücresi sayısı (read.js, sayfanın pct alanı).
  */
 export function toTable(rawRows, opts = {}) {
-  const h = opts.headerRow != null ? opts.headerRow : findHeader(rawRows);
-  const merged = opts.headerRow != null ? null : subHeader(rawRows, h);
-  const head = merged || rawRows[h] || [], start = h + (merged ? 2 : 1);
+  let h = opts.headerRow != null ? opts.headerRow : findHeader(rawRows);
+  const first = opts.headerRow != null ? null : headless(rawRows, h), noHeader = first != null;   // başlıksız liste: ilk satır da veridir
+  if (noHeader) h = first - 1;
+  const merged = opts.headerRow != null || noHeader ? null : subHeader(rawRows, h);
+  const head = noHeader ? [] : merged || rawRows[h] || [], start = h + (merged ? 2 : 1);
+  const fill = fillMerged(rawRows, start); rawRows = fill.rows;
   const body = [];
-  rawRows.slice(start).forEach((r, i) => { if (r && r.some(v => !isBlank(v))) body.push({ r, no: start + i + 1 }); });
+  rawRows.slice(start).forEach((r, i) => { if (r && r.some(v => !isBlank(v))) body.push({ r: errCells(r), no: start + i + 1 }); });
   const width = Math.max(head.length, ...body.slice(0, 1000).map(x => x.r.length));
   const seen = new Map(), columns = [];
   for (let c = 0; c < width; c++) {
@@ -189,7 +245,8 @@ export function toTable(rawRows, opts = {}) {
     if (col.type === 'number' && !col.integer && !col.percent && KEY_NAME.test(col.name) && rows.some(r => typeof r[i] === 'string')) Object.assign(col, { type: 'text', style: 'tr', evidence: false, ambiguous: null, integer: false, decimals: 0, distinct: new Set(rows.map(r => (r[i] == null ? null : String(r[i]).trim())).filter(v => v != null)).size }, {});
     if (col.type === 'text' && KEY_NAME.test(col.name)) col.unique = col.distinct / Math.max(1, rows.filter(r => r[i] != null).length);
   });
-  return { headerRow: h, headerRows: merged ? 2 : 1, columns, rows, rowNo, skippedTotals: totals.length, totals, pageHeads };
+  const errs = []; rows.forEach((r, i) => r.forEach((v, c) => { if (isErr(v)) errs.push({ row: rowNo[i], c, code: v }); }));
+  return { headerRow: h, headerRows: noHeader ? 0 : merged ? 2 : 1, noHeader, merged: fill.n, errs, columns, rows, rowNo, skippedTotals: totals.length, totals, pageHeads };
 }
 
 /**
@@ -231,7 +288,7 @@ function dropRows(T, set) {
 /** Sütun profili: tür (number/date/text), sayı biçimi, boşluk oranı, benzersizlik, yüzde sütunu mu. pctCells: Excel yüzde biçimli hücre sayısı.
  *  forced: 'tr' | 'en' verilirse yazım buna göre (öbür dosyadan ya da kullanıcıdan gelen karar). */
 function profile(vals, pctCells = 0, forced = null) {
-  const nonEmpty = vals.filter(v => v != null), n = nonEmpty.length || 1;
+  const nonEmpty = vals.filter(v => v != null && !isErr(v)), n = nonEmpty.length || 1;   // #YOK sütunun türünü değiştirmez
   const strs = nonEmpty.filter(v => typeof v === 'string');
   const ok = (style, strict) => nonEmpty.filter(v => parseNumber(v, style, strict) != null).length;
   let style = 'tr', evidence = false;
@@ -335,6 +392,9 @@ const KEY_WORD = /(^|[\s_-])(kod|kodu|no|numara|numarası|id|key|sku|barkod|code
 const KEY_NAME = { test: s => KEY_WORD.test(s) || /[A-Za-zÇĞİÖŞÜçğıöşü](ID|Id|No|Kod|Kodu|Code|Key)$/.test(String(s).trim()) };
 // Toplamı anlamsız sütunlar: yıl, ay, sıra, enlem, posta kodu, telefon… (adın bir kelimesi olarak)
 const NOT_ADDITIVE = new Set(['yıl', 'yil', 'year', 'ay', 'month', 'hafta', 'week', 'gün', 'day', 'sıra', 'sira', 'enlem', 'boylam', 'lat', 'latitude', 'lon', 'long', 'lng', 'longitude', 'fips', 'cwe', 'zip', 'zipcode', 'postcode', 'posta', 'telefon', 'phone', 'tel', 'sürüm', 'version']);
+// Gün, ay, yıl, hafta, vardiya: tam sayı olsa da değer değil, satırı tanıtan sütundur ("Depo + Gün")
+const PERIOD_NAME = new Set(['yıl', 'yil', 'year', 'ay', 'month', 'hafta', 'week', 'gün', 'gun', 'day', 'vardiya', 'shift']);
+const isPeriodName = name => { const w = norm(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean); return w.length <= 2 && w.some(x => PERIOD_NAME.has(x)) && !w.some(x => /^(sayısı|sayisi|adedi|count|days|toplam|total)$/.test(x)); };
 const notAdditive = name => KEY_NAME.test(name) || norm(name).split(/[^\p{L}\p{N}]+/u).some(w => NOT_ADDITIVE.has(w));
 /**
  * Her iki dosyada da satırı benzersiz kılan en kısa sütun kombinasyonu (en çok 3).
@@ -354,6 +414,7 @@ export function guessKey(A, B, map) {
 const sequencePairs = (A, B, map) => map.pairs.map((p, k) => k).filter(k => isSequence(A, map.pairs[k].a) && isSequence(B, map.pairs[k].b));
 /** Değerleri 1'den başlayıp birer artan sütun mu? (boşlar ve en çok %5 sapma sayılmaz) */
 function isSequence(T, i) {
+  if (isPeriodName(T.columns[i].name)) return false;   // depo-gün tablosunda "Gün" 1'den 31'e gider ama satırı tanır
   const c = T.columns[i], filled = T.rows.map(r => r[i]).filter(x => x != null);   // sütuna karışan tek tük yazı (dipnot, bölüm adı) sütunu metin yapar; sıra olduğu yine tanınır
   const v = filled.map(x => parseNumber(x, c.style)).filter(x => Number.isInteger(x)); if (v.length < 0.9 * filled.length) return false;
   if (v.length < 3 || v[0] !== 1) return false;
@@ -363,7 +424,7 @@ function isSequence(T, i) {
 function pickKey(A, B, map, skip) {
   const pairs = map.pairs;
   // Sayısal sütun yalnız adı anahtar belirtiyorsa aday: tutar gibi bir değer sütunu anahtara girerse değişen satır "silindi + eklendi" görünür
-  const ok = p => { const ca = A.columns[p.a], cb = B.columns[p.b]; return !skip.has(pairs.indexOf(p)) && ca.blank < 0.02 && cb.blank < 0.02 && ca.distinct > 1 && (ca.type !== 'number' || (ca.integer && KEY_NAME.test(ca.name))); };
+  const ok = p => { const ca = A.columns[p.a], cb = B.columns[p.b]; return !skip.has(pairs.indexOf(p)) && ca.blank < 0.02 && cb.blank < 0.02 && ca.distinct > 1 && (ca.type !== 'number' || (ca.integer && (KEY_NAME.test(ca.name) || isPeriodName(ca.name)))); };
   const cands = pairs.map((p, k) => ({ k, p })).filter(x => ok(x.p))
     .map(x => ({ ...x, u: Math.min(A.columns[x.p.a].unique, B.columns[x.p.b].unique), named: KEY_NAME.test(A.columns[x.p.a].name) ? 1 : 0 }))
     .sort((x, y) => y.u - x.u || y.named - x.named || x.k - y.k);
@@ -377,7 +438,7 @@ function pickKey(A, B, map, skip) {
   // K72: kısmen boş sütun (ör. bazı satırlarda boş "Alt Kod") tek başına anahtar olamaz, ama dolu bir sütunla birlikte
   // satırları benzersiz kılıyorsa bileşik anahtara girer: "Grup" yinelenirken "Grup + Kod" benzersizse o seçilir.
   if (!found) {
-    const part = pairs.map((p, k) => ({ k, p })).filter(x => { const ca = A.columns[x.p.a], cb = B.columns[x.p.b]; return !ok(x.p) && !skip.has(x.k) && ca.blank < 0.5 && cb.blank < 0.5 && ca.distinct > 1 && (ca.type !== 'number' || (ca.integer && KEY_NAME.test(ca.name))); }).map(x => x.k);
+    const part = pairs.map((p, k) => ({ k, p })).filter(x => { const ca = A.columns[x.p.a], cb = B.columns[x.p.b]; return !ok(x.p) && !skip.has(x.k) && ca.blank < 0.5 && cb.blank < 0.5 && ca.distinct > 1 && (ca.type !== 'number' || (ca.integer && (KEY_NAME.test(ca.name) || isPeriodName(ca.name)))); }).map(x => x.k);
     const l = []; top.forEach(f => part.forEach(k => l.push([f, k].sort((x, y) => x - y)))); found = choose(l);
   }
   // Adı kod/no/id olan ama bazı satırlarda boş sütun (bölüm başlığı satırları olan fiyat cetveli): boş satırlar içerikleriyle eşlenir

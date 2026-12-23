@@ -128,7 +128,7 @@ test('xlsx okuyucu: paylaşılan ve satır içi metin, tarih biçimi, boş hücr
   const rows = wb.sheets[1].rows;
   assert.deepEqual(rows[0], ['Kod', null, 'Tarih']);
   assert.deepEqual(rows[1], [], 'boş satır korunur (satır numarası kaymaz)');
-  assert.deepEqual(rows[2], ['A & B ', 'satır içi', '2026-03-05', 1234.5, 'TRUE']);
+  assert.deepEqual(rows[2], ['A & B ', 'satır içi', '2026-03-05', 1234.5, 'TRUE', '#N/A'], 'hata hücresi boş sayılmaz (KIY-02)');
   assert.equal(isDateFormat('#,##0.00 "TL"'), false); assert.equal(isDateFormat('[$-41F]dd mmmm yyyy'), true);
   assert.equal(serialToDate(0, true), '1904-01-01');
   await assert.rejects(readWorkbook(new Uint8Array([0xD0, 0xCF, 0x11, 0xE0, 0, 0, 0, 0]), 'eski.xls', JSZip), e => e.code === 'xls');
