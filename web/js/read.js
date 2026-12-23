@@ -24,12 +24,17 @@ export function readCsv(bytes, name = 'csv') {
 /* ---------------------------------------------------------------- HTML (ERP'lerin .xls adıyla verdiği web sayfası) */
 
 const HTML_ENT = { nbsp: ' ', uuml: 'ü', Uuml: 'Ü', ouml: 'ö', Ouml: 'Ö', ccedil: 'ç', Ccedil: 'Ç', scedil: 'ş', Scedil: 'Ş', inodot: 'ı', imath: 'ı', Idot: 'İ', gbreve: 'ğ', Gbreve: 'Ğ', acirc: 'â', icirc: 'î', ucirc: 'û', euro: '€', pound: '£', ndash: '–', mdash: '—' };
-const cellText = h => unesc(h.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, '').replace(/&(\w+);/g, (m, e) => HTML_ENT[e] || m)).replace(/[\s\u00a0]+/g, ' ').trim();
+/** a ile b arasını (ikisi dahil) atar; kapanmamışsa sona kadar atar. Düzenli ifade değil: iç içe ve bozuk dosyada da tek geçişte biter. */
+function cut(s, a, b) {
+  const low = s.toLowerCase(); let out = '', i = 0;
+  for (;;) { const j = low.indexOf(a, i); if (j < 0) return out + s.slice(i); out += s.slice(i, j); const k = low.indexOf(b, j + a.length); if (k < 0) return out; i = k + b.length; }
+}
+const cellText = h => unesc(cut(h.replace(/<br\b/gi, ' <br'), '<', '>').replace(/&(\w+);/g, (m, e) => HTML_ENT[e] || m)).replace(/[\s\u00a0]+/g, ' ').trim();
 /** Dosya aslında bir web sayfası mı? (ilk işaretler; "<" ile başlayan CSV hücresi sayılmaz) */
-export const isHtml = text => /^\s*(<\?xml[^>]*\?>\s*)?(<!--[\s\S]*?-->\s*)*(<!doctype html|<html\b|<head\b|<body\b|<table\b|<meta\b|<style\b|<div\b)/i.test(text.slice(0, 5000));
+export const isHtml = text => /^(<!doctype html|<html\b|<head\b|<body\b|<table\b|<meta\b|<style\b|<div\b)/i.test(cut(cut(text.slice(0, 20000), '<?xml', '?>'), '<!--', '-->').trimStart());
 /** HTML tablolarını sayfalara çevirir; en dolu tablo önce gelir. DOM'suz ortamda (Worker, MCP) da çalışır. rowspan aşağı doldurulur, colspan yer tutar. */
 export function readHtml(text) {
-  const src = text.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ''), sheets = []; let cells = 0;
+  const src = cut(cut(cut(text, '<!--', '-->'), '<script', '</script'), '<style', '</style'), sheets = []; let cells = 0;
   // İç içe tabloda (düzen tablosu) yalnız en içteki okunur
   for (const part of src.split(/<table\b/i).slice(1)) {
     const rows = [], span = []; let n = 0;
