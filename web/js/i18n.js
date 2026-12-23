@@ -1,5 +1,5 @@
 // Kıyas · arayüz ve sonuç metinleri (TR/EN). Web ve MCP aynı cümleleri kullanır.
-import { parseNumber, isPctPair } from './core.js';
+import { parseNumber, isPctPair, errName } from './core.js';
 
 export const LANGS = ['tr', 'en'];
 const D = {
@@ -62,6 +62,11 @@ const D = {
     'n.cols': 'Sütun farkı|{text}', 'n.noKey': 'Anahtar yok|Satırlar içeriğine ve dosyadaki sırasına göre eşlendi. Satırların sırası değiştiyse sonuç yanlış olabilir; ayardan bir anahtar seç.',
     'n.sheets': 'Farklı sayfalar|Eski sürümde "{a}", yeni sürümde "{b}" sayfası karşılaştırılıyor. Doğru sayfaları seçtiğinden emin ol.',
     'n.zeroKeys': 'Baştaki sıfır|{n} eklenen satırın anahtarı, kalkan bir satırınkinden yalnız baştaki sıfırlarla ayrılıyor ({ex}). Aynı kalemse dosyalardan birinde kod biçimi değişmiş olabilir.', 'n.zerosBtn': 'Bu ayarı aç: baştaki sıfırları yok say', 'n.zerosOn': 'Baştaki sıfır yok sayıldı|Anahtarda yalnız rakamdan oluşan değerlerin baştaki sıfırları atıldı ("00123" ile 123 aynı satır). "001" ile "1" iki ayrı kayıtsa ayarı "Karşılaştırma ayarları"ndan kapat.',
+    'n.webPage': 'Dosya tablo olarak okunamadı|{name} Excel dosyası değil, web sayfası ya da XML. Excel\'de açıp "Farklı kaydet" ile .xlsx yap, sonra yeniden seç.',
+    'n.noHeader': 'Başlık satırı yok|{file}: ilk satır da veriye benziyor, kıyasa girdi. Sütunlar #1, #2 diye adlandırıldı.',
+    'n.errCells': 'Hata veren hücreler var|{file}: {n} hücrede sayı yerine hata var ({list}). Bu hücreler toplama girmedi; toplam farkı bu yüzden yanlış olabilir.',
+    'n.merged': 'Birleştirilmiş hücreler|Yazı, altındaki {n} hücreye de yazıldı; yoksa o satırların grubu boş kalırdı.', 'err.cell': '{r}. satır {c}: {code}',
+    'sum.unsure': 'Kesin değil: {why}.', 'sum.unsureErr': '{n} hücre hata veriyor', 'sum.unsureKey': 'satırlar tek tek tanınamadı',
     'n.noValue': 'Formülün değeri yok|{name}: {n} formül hücresinin hesaplanmış değeri dosyada yok; bu hücreler boş sayıldı. Dosyayı Excel\'de açıp kaydedersen değerler yazılır.',
     'n.waitB': 'Yeni sürümü seç|{name} okundu ({n} dolu satır). Karşılaştırma için yeni sürümü de seç.', 'n.waitA': 'Eski sürümü seç|{name} okundu ({n} dolu satır). Karşılaştırma için eski sürümü de seç.', 'n.numStyleOther': 'Sayı yazımı öbür dosyadan|{file}, "{col}" sütunu iki anlamlıydı; öbür dosyadaki aynı sütun gibi {style} okundu: "{ex}" = {as}.', 'n.numStyleUser': 'Sayı yazımı senin seçiminle|{file}, "{col}" sütunu {style} okundu: "{ex}" = {as}. Seçim ayar dosyasına da yazılır.', 'n.numStyleAsk': 'Sayı yazımını seç|"{col}" sütunu iki dosyada da iki anlamlı: "{ex}" Türkçe yazımla {tr}, İngilizce yazımla {en}. Seçene kadar Türkçe okundu; toplamlar ve farklar yanlış olabilir.', 'n.numStyleTr': 'Türkçe (1.250,50)', 'n.numStyleEn': 'İngilizce (1,250.50)', 'style.tr': 'Türkçe yazımla (1.250,50)', 'style.en': 'İngilizce yazımla (1,250.50)', 'n.header': 'Başlık satırı|Eski sürümde {a}. satır, yeni sürümde {b}. satır başlık olarak alındı.',
     'n.dupKeys': 'Yinelenen anahtar|Aynı anahtarlı satırlar içeriğine ve sırasına göre eşlendi: {list}. Değişenler tablosunda bu satırların kaynak satır numarası yazar. Sıra değiştiyse sonuç yanlış olur; ayardan ikinci bir anahtar sütunu ekle.', 'n.dupItem': '{k} (eski {a}, yeni {b} satır)',
@@ -129,6 +134,12 @@ const D = {
     'n.sheets': 'Different sheets|The old version uses sheet "{a}" and the new version sheet "{b}". Make sure these are the right sheets.',
     'n.zeroKeys': 'Leading zeros|{n} added rows have a key that differs from a removed row\'s key only by leading zeros ({ex}). If it is the same item, the code format changed in one of the files.',
     'n.zeroKeys.one': 'Leading zeros|1 added row has a key that differs from a removed row\'s key only by leading zeros ({ex}). If it is the same item, the code format changed in one of the files.', 'n.zerosBtn': 'Turn on: ignore leading zeros', 'n.zerosOn': 'Leading zeros ignored|Leading zeros were dropped from all-digit key values ("00123" and 123 are the same row). If "001" and "1" are two different records, turn this off in "Comparison settings".',
+    'n.webPage': 'The file could not be read as a table|{name} is a web page or XML, not an Excel file. Open it in Excel, save it as .xlsx and choose it again.',
+    'n.noHeader': 'No header row|{file}: the first row looks like data, so it was compared too. Columns are named #1, #2.',
+    'n.errCells': 'Cells with errors|{file}: {n} cells hold an error instead of a number ({list}). They were left out of the total, so the difference may be wrong.',
+    'n.errCells.one': 'Cell with an error|{file}: 1 cell holds an error instead of a number ({list}). It was left out of the total, so the difference may be wrong.',
+    'n.merged': 'Merged cells|The text was also written to the {n} cells below; otherwise those rows would have no group.', 'n.merged.one': 'Merged cell|The text was also written to the cell below; otherwise that row would have no group.', 'err.cell': 'row {r} {c}: {code}',
+    'sum.unsure': 'Not certain: {why}.', 'sum.unsureErr': '{n} cells have errors', 'sum.unsureErr.one': '1 cell has an error', 'sum.unsureKey': 'rows could not be told apart',
     'n.noValue': 'Formula without a value|{name}: {n} formula cells have no calculated value in the file; they were read as blank. Open and save the file in Excel to store the values.',
     'n.waitB': 'Choose the new version|{name} was read ({n} filled rows). Choose the new version as well to compare.', 'n.waitA': 'Choose the old version|{name} was read ({n} filled rows). Choose the old version as well to compare.', 'n.numStyleOther': 'Number format from the other file|{file}, column "{col}" was ambiguous; it was read {style}, like the same column in the other file: "{ex}" = {as}.', 'n.numStyleUser': 'Number format you chose|{file}, column "{col}" was read {style}: "{ex}" = {as}. Your choice is also saved in the settings file.', 'n.numStyleAsk': 'Choose the number format|Column "{col}" is ambiguous in both files: "{ex}" is {tr} in Turkish format and {en} in English format. Until you choose, it is read in Turkish format; totals and differences may be wrong.', 'n.numStyleTr': 'Turkish (1.250,50)', 'n.numStyleEn': 'English (1,250.50)', 'style.tr': 'in Turkish format (1.250,50)', 'style.en': 'in English format (1,250.50)', 'n.header': 'Header row|Row {a} of the old version and row {b} of the new version were used as headers.',
     'n.dupKeys': 'Duplicate keys|Rows with the same key were matched by content and order: {list}. The Changed table shows the source row numbers of these rows. If the order changed, the result is wrong; add a second key column in the settings.', 'n.dupItem': '{k} (old {a}, new {b} rows)',
@@ -228,7 +239,15 @@ export function colsText(t, res) {
 }
 
 /** Sonucun tek cümlelik özeti (web başlığı, Excel Özet sayfası ve MCP aynı cümleyi kullanır). */
-export function summaryText(t, lang, res) {
+/** Sonucun kesin olmadığı durumda özetin başına konur: hata hücresi izlenen sütunda ya da satırlar tek tek tanınamadıysa. */
+function unsureText(t, res) {
+  if (res.blocked) return '';
+  const p = res.bridge ? res.map.pairs[res.bridge.measure] : null, e = p ? res.A.errs.filter(x => x.c === p.a).length + res.B.errs.filter(x => x.c === p.b).length : 0;
+  const why = [e ? t('sum.unsureErr', { n: e }) : '', res.diff.dupKeys && (res.diff.changed.length || res.diff.added.length || res.diff.removed.length) ? t('sum.unsureKey') : ''].filter(Boolean);
+  return why.length ? t('sum.unsure', { why: why.join(', ') }) + ' ' : '';
+}
+export const summaryText = (t, lang, res) => unsureText(t, res) + plainSummary(t, lang, res);
+function plainSummary(t, lang, res) {
   const { diff: d, bridge: b } = res;
   if (res.blocked === 'noCommon') return t('sum.noCommon');
   if (!d.changed.length && !d.added.length && !d.removed.length) {
@@ -282,8 +301,11 @@ export function noteText(t, code, args = {}) { const [title, text] = t('n.' + co
  */
 export function resultNotes(t, res) {
   const { A, B, diff: d } = res, out = [];
+  [[A, 'a'], [B, 'b']].forEach(([T, f]) => { if (T.noHeader) out.push({ code: 'noHeader', args: { file: t('side.' + f) } }); });
   if (res.blocked) return out;
-  if (A.headerRow || B.headerRow) out.push({ code: 'header', level: 'info', args: { a: A.headerRow + 1, b: B.headerRow + 1 } });
+  [[A, 'a'], [B, 'b']].forEach(([T, f]) => { if (T.errs.length) out.push({ code: 'errCells', level: 'err', args: { file: t('side.' + f), n: T.errs.length, list: T.errs.slice(0, 3).map(e => t('err.cell', { r: e.row, c: T.columns[e.c].name, code: errName(e.code, t.lang) })).join(', ') + (T.errs.length > 3 ? ', …' : '') } }); });
+  if (A.merged + B.merged) out.push({ code: 'merged', level: 'info', args: { n: A.merged + B.merged } });
+  if (A.headerRow > 0 || B.headerRow > 0) out.push({ code: 'header', level: 'info', args: { a: A.headerRow + 1, b: B.headerRow + 1 } });
   if (res.askKind != null) out.push({ code: 'askKind', action: 'askKind', args: { col: pairName(res, res.askKind), name: A.columns[res.map.pairs[res.askKind].a].name } });
   if (res.fxLoss) { const x = res.fxLoss; out.push(x.all ? { code: 'fxAll', level: 'info', args: { n: x.n } } : { code: 'fxLost', args: { n: x.n, list: x.cells.slice(0, 5).map(c => t('fx.cell', { r: c.row, c: pairName(res, c.k) })).join(', ') + (x.n > 5 ? ', …' : '') } }); }
   if (d.skipped && d.skipped.length) out.push({ code: 'seq', level: 'info', args: { names: d.skipped.map(k => `"${pairName(res, k)}"`).join(', ') } });
