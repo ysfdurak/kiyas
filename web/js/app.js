@@ -432,6 +432,7 @@ document.addEventListener('click', e => {
     lang = lang === 'tr' ? 'en' : 'tr'; t = makeT(lang); store.set('kiyas.lang', lang);
     try { const u = new URL(location.href); if (lang === 'en') u.searchParams.set('lang', 'en'); else u.searchParams.delete('lang'); history.replaceState(null, '', u); } catch (x) { /* çerçeve */ }
     applyStatic(); if (state.sample) loadSample(); else { renderFiles(); render(); }
+    if (aylar && document.body.classList.contains('months-on')) aylar.render();
   }
 });
 document.addEventListener('change', e => {
@@ -499,18 +500,33 @@ document.addEventListener('keydown', e => {
 $('#search').addEventListener('input', e => { state.q = e.target.value; state.limit = PAGE; renderTable(); });
 $('#sort').addEventListener('change', e => { state.sort = e.target.value; state.limit = PAGE; renderTable(); });
 // Kullanıcı dosyası yüklüyken sayfa yenilenir ya da kapanırsa tarayıcı sorar (K52): dosyalar hiçbir yere kaydedilmez, yenileyince kaybolur
-addEventListener('beforeunload', e => { if (!state.sample && (state.wb.a || state.wb.b)) { e.preventDefault(); e.returnValue = ''; } });
+addEventListener('beforeunload', e => { if ((!state.sample && (state.wb.a || state.wb.b)) || (aylar && aylar.dirty())) { e.preventDefault(); e.returnValue = ''; } });
 // Sürükle bırak: bir kutuya bırakılan dosya o tarafa; sayfaya iki dosya birden bırakılırsa eskisi (değiştirilme tarihi) sola
 ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); const d = e.target.closest && e.target.closest('.drop'); document.querySelectorAll('.drop').forEach(x => x.classList.toggle('over', x === d)); }));
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.querySelectorAll('.drop').forEach(x => x.classList.remove('over')); });
 document.addEventListener('drop', e => {
   e.preventDefault(); document.querySelectorAll('.drop').forEach(x => x.classList.remove('over'));
   const files = [...(e.dataTransfer.files || [])]; if (!files.length) return;
+  if (aylar && document.body.classList.contains('months-on')) { aylar.add(files); return; }
   const box = e.target.closest && e.target.closest('.drop');
   if (files.length >= 2) { const [x, y] = files.slice(0, 2).sort((p, q) => p.lastModified - q.lastModified); load('a', x).then(() => load('b', y)); return; }
   load(box ? box.dataset.side : (!state.sample && state.wb.a && !state.wb.b ? 'b' : 'a'), files[0]);
 });
 
+/* Aylar kipi: kodu ilk açılışta değil, seçilince yüklenir */
+let aylar = null;
+async function setMode(mode) {
+  const on = mode === 'months'; document.body.classList.toggle('months-on', on); $('#months').hidden = !on;
+  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+  if (!on) { if (location.hash === '#aylar') history.replaceState(null, '', location.pathname + location.search); render(); return; }
+  if (location.hash !== '#aylar') history.replaceState(null, '', '#aylar');
+  aylar ||= (await import('./aylar.js')).start({ box: $('#months'), lang: () => lang, read: async f => readWorkbook(new Uint8Array(await f.arrayBuffer()), f.name, await zip().catch(() => undefined), xls), zip, download,
+    compute: (months, settings) => (worker ? new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); worker.postMessage({ id, months, settings }); }) : import('./sicrama.js').then(m => { const S = m.seriesOf(months, settings); return { S, F: S.ok ? m.findJumps(S) : null }; })) });
+  aylar.render();
+}
+document.querySelector('.modes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); });
+
 applyStatic();
 loadSample();
+if (location.hash === '#aylar') setMode('months');
 window.__kiyas = { state };

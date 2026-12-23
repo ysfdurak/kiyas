@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DICT } from '../web/js/i18n.js';
+import '../web/js/aylar-metin.js';   // aylar kipinin metinleri ortak sözlüğe eklenir, aynı kurallarla denetlenir
 
 const base = k => k.replace(/\.one$/, '');
 const holders = s => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort().join(',');

@@ -101,6 +101,21 @@ Cevabı bilinen ağır değişimler (üreten betik Kıyas'ın kodunu kullanmaz):
 
 ÇEM 2025 → 2026 birim fiyatında 786 artış ve %38,36 ortanca, pandas hesabıyla aynı çıktı.
 
+## Aylar: sıçrayan kalemler (0.6.0)
+
+**Gerçek veri:** Dünya Bankası aylık emtia fiyatları (1960–2025). Ekim 2021 – Mart 2022 dosyalarında son ayda ayçiçek yağı (+%58), kömür (+%50), nikel (+%41) ve buğday (+%32) sıçrayan çıktı; Ukrayna savaşının başladığı dönemdir.
+İlk denemede kendi olağan aralığı içindeki kalemler de listeye giriyordu ("olağanı −%26, bu ay −%25"); değişimin daha önce görülen aralığın dışında olması şartı bu denemeden sonra eklendi.
+
+**Cevabı bilinen deneme:** ÇEM cetvelindeki 795 kalemin gerçek fiyatına aylık seyir ve bir zam ayı verildi, %25–75'lik sıçramalar yerleştirildi (4 tekrar, 4/6/12 ay).
+
+| Ay | Aylık oynama | Bulunan sıçrama | Yanlış alarm |
+|---|---|---|---|
+| 4 | %0,5 / %3 | 141/141 · 138/139 | %0 · %0,66 |
+| 6 | %0,5 / %3 | 147/147 · 138/138 | %0 · %0,25 |
+| 12 | %0,5 / %3 | 121/121 · 140/140 | %0 · %0,41 |
+
+Toplam 826 sıçramanın 825'i bulundu, 10 katlık hataların 96'sı da işaretlendi. Bu tablo büyük sıçramalar içindir. Oynaması yüksek kalemde %10–20'lik sıçrama bilerek listeye girmez.
+
 ## Bilinen sınırlar
 
 - 70 MB'lık, 225 sütunlu iki dosya yaklaşık 2 dakika sürer (önceki sürümde de böyleydi). Birkaç bin satırlık raporlar bir saniyenin altındadır.

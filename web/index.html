@@ -32,6 +32,7 @@
       <h1>Kıyas</h1>
       <p data-i18n="brand.lead">Aynı raporun iki sürümünü satırları anahtara göre eşleştirerek karşılaştırır ve "toplam neden tutmuyor?" sorusunu tek cümleyle cevaplar. Dosyaların bu sayfadan çıkmaz; karşılaştırma tarayıcında yapılır.</p>
     </div>
+    <div class="modes" role="group" data-i18n-attr="aria-label:mode.label" aria-label="Ne karşılaştırılsın"><button class="chip" type="button" data-mode="two" aria-pressed="true" data-i18n="mode.two">İki sürüm</button><button class="chip" type="button" data-mode="months" aria-pressed="false" data-i18n="mode.months">Aylar: ne sıçradı?</button></div>
     <div class="sides">
       <div class="drop" id="dropA" data-side="a">
         <div class="drop-title"><b data-i18n="side.a">Eski sürüm</b> <span class="muted" data-i18n="side.aSub">önce</span></div>
@@ -49,6 +50,8 @@
     </div>
     <p class="hint muted" id="hint"><span data-i18n="drop.hint">Excel (xlsx, xls) ya da CSV dosyasını bırak veya seç, en çok 200 MB</span> · <span id="sampleBadge">Örnek: Depo maliyet Şubat 2026.xlsx ve Depo maliyet Mart 2026.xlsx (sentetik veri)</span> <button class="link" type="button" id="reset" data-i18n="sample.reset" hidden>Örneğe dön</button></p>
   </header>
+
+  <section class="result months" id="months" aria-live="polite" hidden></section>
 
   <section class="result acilis" id="result" aria-live="polite">
     <h2 id="summary">Tutar (TL) toplamı 6.183.810 → 6.793.120 (+609.310, +%9,9). Farkın kaynakları: 3 yeni satır +652.480 · 8 satırda Tutar (TL) arttı +120.900 · 4 satırda azaldı −25.990 · 2 satır kalktı −138.080.</h2>

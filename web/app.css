@@ -297,6 +297,24 @@ svg.bridge .cut { stroke: var(--line); stroke-dasharray: 6 4 }
 svg.bridge .zero { stroke: var(--ink); stroke-width: 1 }
 svg.bridge .brk { fill: none; stroke: var(--surface); stroke-width: 4 }
 .axisnote { margin: 4px 0 0 }
+/* Aylar: kendi seyrinden kopan kalemler */
+.modes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px }
+body.months-on .sides, body.months-on #hint, body.months-on #result, body.months-on .rows { display: none }
+.months { display: grid; gap: 12px }
+.months > * { min-width: 0 }
+.months ol.periods { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none }
+.months ol.periods li { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; font-size: 13.5px; max-width: 100%; overflow-wrap: anywhere }
+.months ol.periods button { min-width: 32px; min-height: 32px; border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit }
+.jumps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.jumps li { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 4px 14px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px }
+.jumps b { overflow-wrap: anywhere }
+.jumps p { margin: 2px 0 0; font-size: 14px }
+.jumps svg { width: 150px; height: 44px; display: block; overflow: visible }
+.jumps polyline { fill: none; stroke: var(--muted); stroke-width: 1.5 }
+.jumps .up circle { fill: var(--inc) }
+.jumps .down circle { fill: var(--dec) }
+.jumps .err { color: var(--cand); font-weight: 600 }
+@media (max-width: 480px) { .jumps li { grid-template-columns: minmax(0, 1fr) } }
 .pv { margin: 8px 0 0; font-weight: 500 }
 .pv:empty { display: none }
 #allBox { min-width: 0 }

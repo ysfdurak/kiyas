@@ -124,6 +124,17 @@
      "bekle": 300
     }
    ]
+  },
+  {
+   "ad": "Aylar",
+   "adimlar": [
+    {
+     "tikla": "[data-mode=months]"
+    },
+    {
+     "bekle": 900
+    }
+   ]
   }
  ],
  "dosya": [
@@ -181,5 +192,7 @@
   "taslak": "Kaydedilen yazı alanı yok: arama kutusu süzgeçtir, tolerans ayarı değişince hemen uygulanır ve ayar dosyasıyla kaydedilir.",
   "bos": "Kayıt formu yok; dosya seçilmeden sonuç üretilmez ve 'ikinci dosyayı seç' notu çıkar (tests/arayuz_test.py)."
  },
- "kayma": {"bekle": "#summary:not(:empty)"}
+ "kayma": {
+  "bekle": "#summary:not(:empty)"
+ }
 }
