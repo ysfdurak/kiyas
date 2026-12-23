@@ -6,7 +6,7 @@ const D = {
   tr: {
     'doc.title': 'Kıyas · Aynı raporun iki sürümünü karşılaştırın', 'doc.desc': 'İki Excel ya da CSV dosyasını satırları anahtara göre eşleştirerek karşılaştırın; toplam farkının hangi satırlardan geldiğini görün. Ücretsiz, kurulumsuz; dosyanız tarayıcınızdan çıkmaz.',
     'brand.lead': 'Aynı raporun iki sürümünü satırları anahtara göre eşleştirerek karşılaştırır ve "toplam neden tutmuyor?" sorusunu tek cümleyle cevaplar. Dosyaların bu sayfadan çıkmaz; karşılaştırma tarayıcında yapılır.',
-    'lang.switch': 'English', 'lang.title': 'Switch to English', 'foot.source': 'Kaynak kod', 'foot.mcp': 'Claude ile kullan (MCP)',
+    'lang.switch': 'English', 'lang.title': 'Switch to English', 'foot.source': 'Kaynak kod', 'foot.mcp': 'Claude ile kullan (MCP)', 'foot.links': 'Bağlantılar',
     'side.a': 'Eski sürüm', 'side.b': 'Yeni sürüm', 'side.aSub': 'ör. geçen ay', 'side.bSub': 'ör. bu ay', 'sample.tag': 'örnek',
     'drop.hint': 'Excel (xlsx, xls) ya da CSV dosyasını bırak veya seç, en çok 200 MB', 'drop.pick': 'Dosya seç', 'drop.busy': 'Okunuyor…', 'drop.sheet': 'Sayfa',
     'sample.badge': 'Örnek: {a} ve {b} (sentetik veri)', 'sample.reset': 'Örneğe dön',
@@ -71,7 +71,7 @@ const D = {
   en: {
     'doc.title': 'Kıyas · Compare two versions of the same report', 'doc.desc': 'Compare two Excel or CSV files by matching rows on a key, and see which rows the change in the total comes from. Free, no install; your files never leave your browser.',
     'brand.lead': 'Compares two versions of the same report by matching rows on a key, and answers "why doesn\'t the total match?" in one sentence. Your files stay on this page; the comparison runs in your browser.',
-    'lang.switch': 'Türkçe', 'lang.title': 'Türkçeye geç', 'foot.source': 'Source code', 'foot.mcp': 'Use with Claude (MCP)',
+    'lang.switch': 'Türkçe', 'lang.title': 'Türkçeye geç', 'foot.source': 'Source code', 'foot.mcp': 'Use with Claude (MCP)', 'foot.links': 'Links',
     'side.a': 'Old version', 'side.b': 'New version', 'side.aSub': 'e.g. last month', 'side.bSub': 'e.g. this month', 'sample.tag': 'sample',
     'drop.hint': 'Drop or pick an Excel (xlsx, xls) or CSV file, up to 200 MB', 'drop.pick': 'Choose file', 'drop.busy': 'Reading…', 'drop.sheet': 'Sheet',
     'sample.badge': 'Sample: {a} and {b} (synthetic data)', 'sample.reset': 'Back to sample',
