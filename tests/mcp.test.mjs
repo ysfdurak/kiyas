@@ -110,3 +110,15 @@ test('MCP turu 4c: izinli klasördeki sarkan sembolik bağ üzerinden dışarıy
     await assert.rejects(access(kacak), 'izinli klasör dışında dosya oluşmaz');
   } finally { await client.close(); }
 });
+
+// Yanlış yazılan alan sessizce yok sayılırsa araç başka bir işi yapıp başarılı görünür (MCP turu, 24 Aralık 2026).
+test('MCP: her araç tanınmayan alanı reddeder ve geçerli alanları söyler', async () => {
+  const client = new Client({ name: 'test', version: '1.0.0' });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '../mcp/server.mjs'), os.tmpdir()] }));
+  try {
+    for (const { name } of (await client.listTools()).tools) {
+      const r = await client.callTool({ name, arguments: { boyle_bir_alan_yok: 1 } });
+      assert.ok(r.isError && /boyle_bir_alan_yok/.test(r.content[0].text) && /Geçerli alanlar/.test(r.content[0].text), name + ': ' + r.content[0].text.slice(0, 200));
+    }
+  } finally { await client.close(); }
+});
