@@ -120,4 +120,4 @@ Toplam 826 sıçramanın 825'i bulundu, 10 katlık hataların 96'sı da işaretl
 
 - 70 MB'lık, 225 sütunlu iki dosya yaklaşık 2 dakika sürer (önceki sürümde de böyleydi). Birkaç bin satırlık raporlar bir saniyenin altındadır.
 - İki sürümde kod yazımı değişmişse ("1.1.1" → "V1.1.1") satırlar kendiliğinden eşleşmez; anahtar elle seçilir.
-- Ay/gün/yıl biçimli ABD tarihleri (`3/22/20`) metin olarak karşılaştırılır.
+- Ay/gün/yıl biçimli ABD tarihleri (`3/22/20`) 22 Aralık 2026'dan beri tarih olarak okunur (`dateOrder`, `tests/abd-tarih.test.mjs`); gün ile ay ayırt edilemiyorsa gün önce sayılır.

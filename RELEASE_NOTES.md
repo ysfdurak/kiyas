@@ -1,5 +1,12 @@
 # Sürüm notları
 
+## 0.6.2 · 24 Aralık 2026
+
+- **Büyük dosyada bekleme belli.** Yeni dosya karşılaştırılırken önceki dosyaların sonucu ekranda durmaz; yerine "599.942 satır karşılaştırılıyor…" yazısı ve **Vazgeç** düğmesi gelir. Ayar değişikliğinden vazgeçersen önceki sonuç ve ayar geri gelir; yeni dosyadan vazgeçersen "Karşılaştır" ile yeniden başlatırsın.
+- **Yarıda kalan hesap ortaya çıkmaz.** Hesap sürerken seçilen dosya okunamazsa eski hesabın sonucu sonradan ekrana gelmez.
+- **Daha hızlı.** 300.000 satırlık iki dosyada harcanan işlemci süresi yaklaşık %40 azaldı: sütunlar bir kez gezilir, aynı değer yeniden okunmaz.
+- **English.** While large files are being compared, the previous result is hidden and Kıyas shows how many rows it is comparing, with a Cancel button. Comparing two 300,000-row files takes about 40% less processor time.
+
 ## 0.6.1 · 23 Aralık 2026
 
 - **Başlıksız liste.** İlk satır başlık sanılıp kıyas dışı kalıyordu; tek fark oradaysa "iki sürüm aynı" yazıyordu. Artık ilk satır da kıyasa girer ve başlık olmadığı söylenir.

@@ -32,10 +32,20 @@ const state = { sample: true, wb: { a: null, b: null }, sheet: { a: 0, b: 0 }, n
 
 /* ---------- Karşılaştırma (Worker) ---------- */
 let worker = null;
-try { worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); } catch (e) { worker = null; }
 const pending = new Map(); let seq = 0;
-if (worker) worker.onmessage = e => { const p = pending.get(e.data.id); if (p) { pending.delete(e.data.id); e.data.ok ? p.res(e.data.res) : p.rej(new Error(e.data.error)); } };
-const runCompare = (a, b, settings, meta) => (worker ? new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); worker.postMessage({ id, a, b, settings, meta }); }) : Promise.resolve(compare(a, b, settings, meta)));
+function startWorker() {
+  try { worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); } catch (e) { worker = null; return; }
+  worker.onmessage = e => { const p = pending.get(e.data.id); if (p) { pending.delete(e.data.id); e.data.ok ? p.res(e.data.res) : p.rej(new Error(e.data.error)); } };
+}
+startWorker();
+const ask = (msg, main) => new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej, msg: { id, ...msg }, main }); worker.postMessage({ id, ...msg }); });
+const runCompare = (a, b, settings, meta, main = false) => (worker ? ask({ a, b, settings, meta }, main) : Promise.resolve(compare(a, b, settings, meta)));
+/** Süren ana karşılaştırmayı bırakır: Worker hesabın ortasında dinlemez, kapatılıp yeniden açılır. Sıradaki öbür işler (sayfalar, aylar) yeniden gönderilir. */
+function dropRun() {
+  if (!worker || ![...pending.values()].some(p => p.main)) return;
+  worker.terminate(); [...pending].forEach(([id, p]) => { if (p.main) pending.delete(id); });
+  startWorker(); if (worker) pending.forEach(p => worker.postMessage(p.msg));
+}
 
 const rowsOf = side => { const wb = state.wb[side]; return wb ? wb.sheets[state.sheet[side]].rows : null; };
 // Excel'de yüzde biçimli hücre sayısı (K58): "15%" metniyle %15 biçimli 0,15 aynı yüzde sütunu sayılır
@@ -43,13 +53,13 @@ const pctOf = side => { const wb = state.wb[side]; return wb ? wb.sheets[state.s
 const fxOf = side => { const wb = state.wb[side]; return wb ? wb.sheets[state.sheet[side]].fx || null : null; };
 async function run() {
   const a = rowsOf('a'), b = rowsOf('b'); if (!a || !b) { render(); return; }
-  const my = ++state.run; setBusy(true);
+  const my = ++state.run; dropRun(); state.notes = state.notes.filter(n => n.side); setBusy(true, a.length + b.length);
   try {
     // Örnek küçük: ana iş parçacığında hesaplanır, açılıştaki sonuç Worker'ın inip açılmasını beklemez (LCP)
     const meta = { pctA: pctOf('a'), pctB: pctOf('b'), fxA: fxOf('a'), fxB: fxOf('b') };
-    const res = await (state.sample ? Promise.resolve(compare(a, b, state.settings, meta)) : runCompare(a, b, state.settings, meta)); if (my !== state.run) return;
+    const res = await (state.sample ? Promise.resolve(compare(a, b, state.settings, meta)) : runCompare(a, b, state.settings, meta, true)); if (my !== state.run) return;
     const fresh = !state.res || state.res.A.rows.length !== res.A.rows.length || state.res.B.rows.length !== res.B.rows.length;
-    state.res = res; state.limit = PAGE;
+    state.res = res; state.limit = PAGE; state.done = { a, b, settings: state.settings };
     // Yeni sonuç boş "Değişenler" sekmesinde açılmaz: satırı olan ilk sekme seçilir
     if (fresh && !(state.tab === 'same' ? res.diff.unchanged : res.diff[state.tab]).length) state.tab = ['changed', 'added', 'removed'].find(k => res.diff[k].length) || 'changed';
   }
@@ -79,11 +89,26 @@ function xls() {
   });
   return xlsYukleniyor;
 }
-function setBusy(b) { state.busy = b; document.body.classList.toggle('busy', b); }
+/* Hesap sürerken önceki sonuç yeni dosyalarınmış gibi durmaz (KIY-06): büyük dosyada hemen, küçükte 0,4 sn geçerse
+   sonuç gizlenir, yerine kaç satırın karşılaştırıldığı ve Vazgeç düğmesi gelir. Küçük dosyada ekran boşuna yanıp sönmez. */
+const BIG_ROWS = 20000; let busyTimer = 0;
+function setBusy(b, rows = 0) {
+  state.busy = b; document.body.classList.toggle('busy', b); clearTimeout(busyTimer);
+  const show = on => { document.body.classList.toggle('calc', on); $('#calc').hidden = !on; $('#calcText').textContent = on ? t('calc.text', { n: fmt(lang, rows) }) : ''; };
+  if (!b) show(false); else if (rows > BIG_ROWS) show(true); else busyTimer = setTimeout(() => show(true), 400);
+}
+/** Vazgeç: aynı dosyalarda ayar değiştiyse önceki sonuca ve ayara dönülür; dosya yeniyse sonuç yoktur, yeniden başlatma düğmesi çıkar. */
+function cancelRun() {
+  state.run++; dropRun(); setBusy(false); const d = state.done;
+  if (d && state.res && d.a === rowsOf('a') && d.b === rowsOf('b')) { state.settings = d.settings; state.setMsg = t('calc.back'); }
+  else { state.res = null; state.notes.push({ code: 'stopped', args: {} }); }
+  render(); const el = $('#runAgain') || $('#settings summary'); if (el) el.focus();
+}
 
 /* ---------- Dosya okuma ---------- */
 async function load(side, file) {
   state.notes = state.notes.filter(n => n.side !== side); state.setMsg = '';
+  $('#file' + side.toUpperCase()).textContent = t('drop.busy');
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const wb = await readWorkbook(bytes, file.name, await zip().catch(() => undefined), xls);   // CSV JSZip istemez
@@ -102,7 +127,7 @@ async function load(side, file) {
     state.notes.push({ side, code: e && e.code ? e.code : 'notTable', args: { name: file.name } });
   }
   state.all = null; renderFiles();
-  if (state.wb.a && state.wb.b) run(); else { state.res = null; render(); }
+  if (state.wb.a && state.wb.b) run(); else { state.run++; dropRun(); setBusy(false); state.res = null; render(); }   // süren hesabın sonucu artık başka dosyaya aittir
 }
 function loadSample() {
   const S = sampleRows(lang), N = sampleNames(lang);
@@ -157,6 +182,7 @@ function notesHtml() {
   // Bazı notlar tek tıkla çözülebilir (ör. baştaki sıfır → "Bu ayarı aç"); düğme yalnız web arayüzünde
   const act = n => (n.action === 'zerosOn' ? `<span><button class="btn" type="button" id="zerosOn">${esc(t('n.zerosBtn'))}</button></span>`
     : n.action === 'numStyle' ? `<span class="btns">${['tr', 'en'].map(st => `<button class="btn" type="button" data-numstyle="${st}" data-col="${esc(n.args.col)}">${esc(t(st === 'tr' ? 'n.numStyleTr' : 'n.numStyleEn'))}</button>`).join('')}</span>`
+    : n.code === 'stopped' ? `<span><button class="btn" type="button" id="runAgain">${esc(t('calc.again'))}</button></span>`
     : n.code === 'otherSheets' ? `<span><button class="btn" type="button" id="allSheets">${esc(t('sh.btn'))}</button></span>`
     : n.action === 'askKind' ? `<span class="btns">${['sum', 'unit'].map(x => `<button class="btn" type="button" data-kind="${x}" data-col="${esc(n.args.name)}">${esc(t('kind.' + x))}</button>`).join('')}</span>` : '');
   return list.map(n => { const x = noteText(t, n.code, n.args); return `<div class="notice${n.level ? ' ' + n.level : ''}"><b>${esc(x.title)}</b><span>${esc(x.text)}</span>${act(n)}</div>`; }).join('');
@@ -412,8 +438,10 @@ async function exportXlsx() {
 
 /* ---------- Olaylar ---------- */
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#swap,#langSwitch,#zerosOn,#flClear,#allSheets,[data-sheet-open],[data-numstyle],[data-kind]'); if (!el) return;
+  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#swap,#langSwitch,#zerosOn,#flClear,#allSheets,#cancelRun,#runAgain,[data-sheet-open],[data-numstyle],[data-kind]'); if (!el) return;
   if (el.id === 'allSheets') { compareAll().catch(() => { /* satırlar tek tek yakalanır */ }); return; }
+  if (el.id === 'cancelRun') { cancelRun(); return; }
+  if (el.id === 'runAgain') { run(); return; }
   if (el.dataset.sheetOpen) { const [ia, ib] = el.dataset.sheetOpen.split(',').map(Number); state.sheet = { a: ia, b: ib }; state.settings = {}; state.setMsg = ''; renderFiles(); run(); $('#summary').scrollIntoView({ block: 'center' }); return; }
   if (el.id === 'flClear') { delete state.settings.filter; state.limit = PAGE; renderFilter(); renderTable(); $('#flClear').focus(); return; }
   if (el.dataset.kind) { onSettingsChange(s => { s.measure = el.dataset.col; s.measureKind = el.dataset.kind; }); return; }
@@ -521,7 +549,7 @@ async function setMode(mode) {
   if (!on) { if (location.hash === '#aylar') history.replaceState(null, '', location.pathname + location.search); render(); return; }
   if (location.hash !== '#aylar') history.replaceState(null, '', '#aylar');
   aylar ||= (await import('./aylar.js')).start({ box: $('#months'), lang: () => lang, read: async f => readWorkbook(new Uint8Array(await f.arrayBuffer()), f.name, await zip().catch(() => undefined), xls), zip, download,
-    compute: (months, settings) => (worker ? new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); worker.postMessage({ id, months, settings }); }) : import('./sicrama.js').then(m => { const S = m.seriesOf(months, settings); return { S, F: S.ok ? m.findJumps(S) : null }; })) });
+    compute: (months, settings) => (worker ? ask({ months, settings }) : import('./sicrama.js').then(m => { const S = m.seriesOf(months, settings); return { S, F: S.ok ? m.findJumps(S) : null }; })) });
   aylar.render();
 }
 document.querySelector('.modes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); });

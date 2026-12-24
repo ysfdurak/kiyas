@@ -65,7 +65,7 @@ web/              Tarayıcı sürümü (Cloudflare'de kiyas.ysfdurak.com)
   js/app.js       Arayüz
 mcp/              MCP sunucusu (Node, stdio)
 tests/            Otomatik testler
-docs/             Proje rehberi, MCP kurulumu
+docs/             Proje dokümanı (PROJE.md), gerçek dosya testleri, MCP kurulumu
 ```
 
 ## Geliştirme
