@@ -32,7 +32,9 @@ export const isPctText = v => typeof v === 'string' && /^[-+(]?\s*%|%\s*\)?$/.te
 export function parseNumber(v, style, strict = false) {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   if (typeof v !== 'string') return null;
-  let s = strip(v.trim()); if (!s) return null;
+  // Hızlı yol: yalın sayıda para simgesi, boşluk ve yüzde aranmaz; rakamsız metin hiç denenmez (300 bin satırda sürenin yarısıydı)
+  const plain = /^[-+]?\d[\d.,]*$/.test(v); if (!plain && !/\d/.test(v)) return null;
+  let s = plain ? v : strip(v.trim()); if (!s) return null;
   let neg = false; if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
   let pct = false;
   const lead = /^([-+]?)%(.+)$/.exec(s);
@@ -290,21 +292,23 @@ function dropRows(T, set) {
 function profile(vals, pctCells = 0, forced = null) {
   const nonEmpty = vals.filter(v => v != null && !isErr(v)), n = nonEmpty.length || 1;   // #YOK sütunun türünü değiştirmez
   const strs = nonEmpty.filter(v => typeof v === 'string');
-  const ok = (style, strict) => nonEmpty.filter(v => parseNumber(v, style, strict) != null).length;
+  // Sütun bir kez gezilir, sonraki sorular yalnız farklı değerlere sorulur: depo adı ya da tarih 300 bin kez yeniden okunmaz
+  const seen = new Map(); for (const v of nonEmpty) seen.set(v, (seen.get(v) || 0) + 1);
+  const kinds = [...seen.keys()], ok = (style, strict) => { let k = 0; for (const [v, c] of seen) if (parseNumber(v, style, strict) != null) k += c; return k; };
   let style = 'tr', evidence = false;
   if (strs.length) { const tr = ok('tr', true), en = ok('en', true); style = en > tr ? 'en' : 'tr'; evidence = tr !== en; }
   if (forced) style = forced;
-  const numeric = ok(style) / n, ord = strs.length ? dateOrder(strs) : null, dates = strs.filter(v => parseDate(v, ord.order)).length / n;
+  const numeric = ok(style) / n, ord = strs.length ? dateOrder(strs) : null, dates = strs.length ? kinds.reduce((k, v) => (typeof v === 'string' && parseDate(v, ord.order) ? k + seen.get(v) : k), 0) / n : 0;
   // Baştaki sıfırlı metin ("001", "0042") kod/sicil demektir: sayıya çevrilirse "001" ile "1" aynı anahtar olur (GH-019).
   const leadingZero = strs.some(v => /^\s*0\d+\s*$/.test(v));
   const type = numeric >= 0.9 && !leadingZero ? 'number' : dates >= 0.9 ? 'date' : 'text';
   let dateSure = true;
   if (type === 'date') { style = forced === 'mdy' || forced === 'dmy' ? forced : ord.order; dateSure = ord.sure || style === forced; }
-  const uniq = new Set(nonEmpty.map(v => normValue(v, type, style))).size;
-  const integer = type === 'number' && nonEmpty.every(v => Number.isInteger(parseNumber(v, style)));
+  const uniq = new Set(kinds.map(v => normValue(v, type, style))).size;
+  const integer = type === 'number' && kinds.every(v => Number.isInteger(parseNumber(v, style)));
   // Gösterim ondalığı (K30): sütundaki en çok ondalık (en çok 2). Toplamlar hep bu kadar ondalıkla yazılır:
   // "1.131.547,65 → 1.100.559,7" gibi aynı cümlede iki ayrı ondalık görünmez.
-  const decimals = type !== 'number' || integer ? 0 : Math.min(2, nonEmpty.reduce((mx, v) => { if (mx >= 2) return mx; const x = parseNumber(v, style); if (x == null) return mx; const m = /\.(\d+)/.exec(String(+x.toPrecision(15))); return Math.max(mx, m ? m[1].length : 0); }, 0)); // reduce: yayma (...) 200.000 satırda yığını taşırıyordu
+  const decimals = type !== 'number' || integer ? 0 : Math.min(2, kinds.reduce((mx, v) => { if (mx >= 2) return mx; const x = parseNumber(v, style); if (x == null) return mx; const m = /\.(\d+)/.exec(String(+x.toPrecision(15))); return Math.max(mx, m ? m[1].length : 0); }, 0)); // reduce: yayma (...) 200.000 satırda yığını taşırıyordu
   // Yüzde sütunu (K58): dolu hücrelerin yarıdan çoğu yüzde metni ("15%", "%15") ya da Excel'de yüzde biçimli sayı.
   // Değerler oran olarak (0,15) karşılaştırılır; ekranda, Excel'de ve MCP'de yüzde, fark "puan" olarak yazılır.
   const percent = type === 'number' && nonEmpty.length > 0 && (strs.filter(v => isPctText(v) && parseNumber(v, style) != null).length + pctCells) / nonEmpty.length > 0.5;
@@ -316,7 +320,7 @@ function profile(vals, pctCells = 0, forced = null) {
     const diff = both.find(v => parseNumber(v, 'tr') !== parseNumber(v, 'en'));
     if (diff && both.length === strs.length) { ambiguous = { ex: diff.trim(), as: parseNumber(diff, style) }; evidence = false; }
   }
-  const flag = integer && nonEmpty.length > 10 && uniq === 2 && nonEmpty.every(v => { const x = parseNumber(v, style); return x === 0 || x === 1; });
+  const flag = integer && nonEmpty.length > 10 && uniq === 2 && kinds.every(v => { const x = parseNumber(v, style); return x === 0 || x === 1; });
   return { type, style, evidence, flag, blank: 1 - nonEmpty.length / (vals.length || 1), unique: uniq / n, distinct: uniq, integer, decimals, percent, ambiguous, dateSure };
 }
 

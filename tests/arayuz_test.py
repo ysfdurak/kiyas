@@ -366,6 +366,29 @@ def main():
         kapat_sor(page)
         kontrol('K52 örnekte çıkış sorulmaz', not sorular2, sorular2)
 
+        print('Büyük dosya: hesap sürerken (KIY-06)')
+        page = yeni(); page.goto(url); bekle(page)
+        yukle(page, p('tr_a.csv'), p('tr_b.csv')); eski = metin(page, '#summary')
+        for ad, ek in (('buyuk_a.csv', 0), ('buyuk_b.csv', 1)):
+            with open(p(ad), 'w', encoding='utf-8') as f:
+                f.write('Kod;Depo;Tutar\n' + ''.join(f'K{i:06d};D{i % 9};{i % 700 + (ek if i % 500 == 0 else 0)},25\n' for i in range(60000)))
+        page.set_input_files('#inputA', p('buyuk_a.csv')); page.wait_for_selector('#calc:not([hidden])')
+        kontrol('Hesap sürerken eski sonuç görünmez', not page.is_visible('#summary') and not page.is_visible('.rows'), eski)
+        kontrol('Kaç satırın karşılaştırıldığı yazar', '60.00' in metin(page, '#calcText') and 'karşılaştırılıyor' in metin(page, '#calcText'), metin(page, '#calcText'))
+        page.click('#cancelRun')
+        kontrol('Vazgeçince eski sonuç yeni dosyanınmış gibi dönmez', not page.is_visible('#summary') and 'durduruldu' in metin(page, '#notices'), metin(page, '#notices'))
+        page.wait_for_timeout(1500); kontrol('Vazgeçilen hesabın sonucu sonradan gelmez', not page.is_visible('#summary'))
+        page.click('#runAgain'); bekle(page); kontrol('Yeniden başlatılır', page.is_visible('#summary'), metin(page, '#notices'))
+        page.set_input_files('#inputB', p('buyuk_b.csv'))
+        with contextlib.suppress(Exception):   # okuma sürerken 'busy' henüz yoktur: beklenen cümle beklenir
+            page.wait_for_function("!document.body.classList.contains('busy') && /120 satırda/.test(document.querySelector('#summary').textContent)", timeout=60000)
+        once = metin(page, '#summary')
+        kontrol('Büyük çiftte sonuç doğru', '120 satırda' in once and '+120' in once, once)
+        ayar_ac(page); page.check('#setCi'); page.wait_for_selector('#calc:not([hidden])'); page.click('#cancelRun')
+        kontrol('Ayar değişikliğinden vazgeçince önceki sonuç ve ayar durur', metin(page, '#summary') == once and not page.is_checked('#setCi'), metin(page, '#summary'))
+        page.set_input_files('#inputA', p('buyuk_b.csv')); page.wait_for_selector('#calc:not([hidden])'); page.set_input_files('#inputB', p('sahte.xlsx')); page.wait_for_timeout(2500)
+        kontrol('Hesap sürerken dosya okunamazsa eski hesabın sonucu gelmez', not page.is_visible('#summary') and not page.is_visible('#calc'), metin(page, '#notices'))
+
         print('Telefon (390 px)')
         page = br.new_context(locale='tr-TR', viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True).new_page(); page.goto(url); bekle(page)
         kontrol('K24 telefonda köprü yana kayıyorsa ipucu görünür', page.is_visible('#bridgeScroll') and page.query_selector('.bridgewrap.scrolls') is not None, metin(page, '#bridge'))

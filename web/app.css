@@ -383,6 +383,10 @@ body.months-on .sides, body.months-on #hint, body.months-on #result, body.months
 .rows .listhead { margin-bottom: 10px }
 .exportrow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px }
 body.busy .result, body.busy .rows { opacity: .55; transition: opacity .2s }
+body.calc .result, body.calc .rows { display: none }
+.calc { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 22px 0 }
+body.months-on .calc { display: none }
+.calc p { margin: 0; font-weight: 600 }
 
 @media (max-width: 880px) {
   .sides { grid-template-columns: minmax(0, 1fr) }
