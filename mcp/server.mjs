@@ -18,6 +18,10 @@ import { jumpText, periodLabel } from '../web/js/aylar-metin.js';
 import { diffSheets, buildXlsx } from '../web/js/export.js';
 import { yerelGun } from '../web/js/ortak-zaman.js';
 
+// Katı girdi: tanınmayan alan sessizce atılmaz, geçerli alanlarla birlikte söylenir. Yanlış yazılan ayar yok sayılınca
+// araç başka bir işi yapıp başarılı görünüyordu (MCP turu, 24 Aralık 2026; ilk kez Teşvik'te görüldü, TSV-01).
+const kati = (sekil) => z.strictObject(sekil, { error: (i) => (i.code === 'unrecognized_keys' ? `Tanınmayan alan / unknown field: ${i.keys.join(', ')}. Geçerli alanlar / valid fields: ${Object.keys(sekil).join(', ') || '-'}` : undefined) });
+
 const ROOTS = (process.argv.slice(2).filter(a => !a.startsWith('--')).length ? process.argv.slice(2).filter(a => !a.startsWith('--')) : []).map(r => path.resolve(r));
 const KLASORSUZ = 'Dosya erişimi kapalı: sunucu izinli klasör verilmeden başlatıldı. MCP ayarında komutun sonuna klasörü ekleyin (node mcp/server.mjs <klasör>). / File access is off: start the server with an allowed folder.';
 if (!ROOTS.length) console.error(KLASORSUZ);
@@ -77,7 +81,7 @@ const server = new McpServer({ name: 'kiyas', version: '0.6.1' }, {
 server.registerTool('kiyasla', {
   title: 'Compare two versions',
   description: 'Start here. Compares two versions of the same table (Excel .xlsx, .xls or CSV): one-sentence summary of the total difference and where it comes from, the key used to match rows and why it was chosen, counts of added/removed/changed rows, column matching (renamed columns included) and an optional breakdown by a dimension. Row order does not matter. Read only. Then use farklari_listele for row details or farklari_kaydet to write an Excel report, with the same key.',
-  inputSchema: z.object({ eski: P.eski, yeni: P.yeni, sayfa_eski: P.sayfa_eski, sayfa_yeni: P.sayfa_yeni, anahtar: P.anahtar, olcu: P.olcu, olcu_turu: P.olcu_turu, boyut: P.boyut, tolerans: P.tolerans, buyuk_kucuk_harf_yok: P.buyuk_kucuk_harf_yok, sayi_yazimi: P.sayi_yazimi, bastaki_sifir_yok: P.bastaki_sifir_yok, dil: P.dil }),
+  inputSchema: kati({ eski: P.eski, yeni: P.yeni, sayfa_eski: P.sayfa_eski, sayfa_yeni: P.sayfa_yeni, anahtar: P.anahtar, olcu: P.olcu, olcu_turu: P.olcu_turu, boyut: P.boyut, tolerans: P.tolerans, buyuk_kucuk_harf_yok: P.buyuk_kucuk_harf_yok, sayi_yazimi: P.sayi_yazimi, bastaki_sifir_yok: P.bastaki_sifir_yok, dil: P.dil }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async args => {
   const lang = args.dil || 'tr', t = makeT(lang), { res, fa, fb, sa, sb } = await run(args), { A, B, map, diff: d, bridge: b } = res;
@@ -107,7 +111,7 @@ server.registerTool('kiyasla', {
 server.registerTool('sayfalari_karsilastir', {
   title: 'Compare all sheets',
   description: 'Compares every visible sheet of two workbooks at once and returns one line per sheet: changed, added and removed rows and the total change. Sheets are matched by name, or by name without year/month ("Feb 2026" and "Mar 2026"). Read only. Use it when a workbook has several sheets and it is unclear where the change is; then call kiyasla with sayfa_eski and sayfa_yeni for the sheet of interest. For a single table call kiyasla directly.',
-  inputSchema: z.object({ eski: P.eski, yeni: P.yeni, dil: P.dil }),
+  inputSchema: kati({ eski: P.eski, yeni: P.yeni, dil: P.dil }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async args => {
   const lang = args.dil || 'tr', t = makeT(lang), fa = await readFile(await checkPath(args.eski)), fb = await readFile(await checkPath(args.yeni)), S = sheetPairs(fa, fb), out = [`## ${fa.name} → ${fb.name}`, ''];
@@ -123,7 +127,7 @@ server.registerTool('sayfalari_karsilastir', {
 server.registerTool('sicramalari_bul', {
   title: 'Find items that jumped',
   description: 'For three or more monthly (or yearly) versions of the same table: finds items whose value broke away from their own usual course, instead of comparing two files. Each item is measured against its own history, and a rise shared by most items (a general price increase) is set aside. Returns the items that jumped in the last period first, then those that stayed at the new level and those that came back; 10x/100x changes are flagged as possible decimal errors. Needs at least 4 periods. Pass one file per period, or one workbook whose sheets are named by month. Read only. For two versions use kiyasla.',
-  inputSchema: z.object({ dosyalar: z.array(z.string()).min(1).max(36).describe('Paths of the period files (.xlsx, .xls, .csv) inside the allowed folder, any order: they are sorted by the month/year in the file name; if that cannot be read, the given order is used. One workbook with month sheets also works'), olcu: P.olcu, dil: P.dil }),
+  inputSchema: kati({ dosyalar: z.array(z.string()).min(1).max(36).describe('Paths of the period files (.xlsx, .xls, .csv) inside the allowed folder, any order: they are sorted by the month/year in the file name; if that cannot be read, the given order is used. One workbook with month sheets also works'), olcu: P.olcu, dil: P.dil }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async args => {
   const lang = args.dil || 'tr', t = makeT(lang), W = []; for (const f of args.dosyalar) W.push(await readFile(await checkPath(f)));
@@ -139,7 +143,7 @@ server.registerTool('sicramalari_bul', {
 server.registerTool('farklari_listele', {
   title: 'List differences',
   description: 'Lists the rows behind a comparison, one kind at a time: added, removed or changed (at most 200, the rest counted). For changed rows each cell is shown as old → new with the numeric difference. Read only. Call kiyasla first and pass the same files and key; use farklari_kaydet instead when the user wants all rows in a file.',
-  inputSchema: z.object({ eski: P.eski, yeni: P.yeni, tur: z.enum(['degisen', 'eklenen', 'kalkan']).describe('Which rows: degisen (changed), eklenen (added in the new version) or kalkan (removed from the old version)'), sayfa_eski: P.sayfa_eski, sayfa_yeni: P.sayfa_yeni, anahtar: P.anahtar, olcu: P.olcu, olcu_turu: P.olcu_turu, en_az: P.en_az, en_cok: P.en_cok, en_az_yuzde: P.en_az_yuzde, yon: P.yon, suzgec_alani: P.suzgec_alani, tolerans: P.tolerans, buyuk_kucuk_harf_yok: P.buyuk_kucuk_harf_yok, sayi_yazimi: P.sayi_yazimi, bastaki_sifir_yok: P.bastaki_sifir_yok, dil: P.dil }),
+  inputSchema: kati({ eski: P.eski, yeni: P.yeni, tur: z.enum(['degisen', 'eklenen', 'kalkan']).describe('Which rows: degisen (changed), eklenen (added in the new version) or kalkan (removed from the old version)'), sayfa_eski: P.sayfa_eski, sayfa_yeni: P.sayfa_yeni, anahtar: P.anahtar, olcu: P.olcu, olcu_turu: P.olcu_turu, en_az: P.en_az, en_cok: P.en_cok, en_az_yuzde: P.en_az_yuzde, yon: P.yon, suzgec_alani: P.suzgec_alani, tolerans: P.tolerans, buyuk_kucuk_harf_yok: P.buyuk_kucuk_harf_yok, sayi_yazimi: P.sayi_yazimi, bastaki_sifir_yok: P.bastaki_sifir_yok, dil: P.dil }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async args => {
   const lang = args.dil || 'tr', t = makeT(lang), { res } = await run(args), { A, B, map, diff: d } = res, P = map.pairs, kc = res.key.cols;
@@ -167,7 +171,7 @@ server.registerTool('farklari_listele', {
 server.registerTool('farklari_kaydet', {
   title: 'Save differences to Excel',
   description: 'Runs the same comparison as kiyasla and writes all differences to a new .xlsx report (Summary, Changed, Added, Removed sheets; changed cells highlighted), then returns the summary. Never overwrites an existing file and writes only inside the allowed folder; returns an error if the target exists. Use it when the user asks for a file; pass the same key as in kiyasla.',
-  inputSchema: z.object({ eski: P.eski, yeni: P.yeni, hedef: z.string().describe('Path of the new .xlsx report to create inside the allowed folder (must not exist yet)'), sayfa_eski: P.sayfa_eski, sayfa_yeni: P.sayfa_yeni, anahtar: P.anahtar, olcu: P.olcu, olcu_turu: P.olcu_turu, en_az: P.en_az, en_cok: P.en_cok, en_az_yuzde: P.en_az_yuzde, yon: P.yon, suzgec_alani: P.suzgec_alani, boyut: P.boyut, tolerans: P.tolerans, buyuk_kucuk_harf_yok: P.buyuk_kucuk_harf_yok, sayi_yazimi: P.sayi_yazimi, bastaki_sifir_yok: P.bastaki_sifir_yok, dil: P.dil }),
+  inputSchema: kati({ eski: P.eski, yeni: P.yeni, hedef: z.string().describe('Path of the new .xlsx report to create inside the allowed folder (must not exist yet)'), sayfa_eski: P.sayfa_eski, sayfa_yeni: P.sayfa_yeni, anahtar: P.anahtar, olcu: P.olcu, olcu_turu: P.olcu_turu, en_az: P.en_az, en_cok: P.en_cok, en_az_yuzde: P.en_az_yuzde, yon: P.yon, suzgec_alani: P.suzgec_alani, boyut: P.boyut, tolerans: P.tolerans, buyuk_kucuk_harf_yok: P.buyuk_kucuk_harf_yok, sayi_yazimi: P.sayi_yazimi, bastaki_sifir_yok: P.bastaki_sifir_yok, dil: P.dil }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 }, async args => {
   if (!/\.xlsx$/i.test(args.hedef)) return text('Yalnız .xlsx dosyasına yazılır / only .xlsx files.');
