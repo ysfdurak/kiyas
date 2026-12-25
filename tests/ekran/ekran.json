@@ -194,5 +194,6 @@
  },
  "kayma": {
   "bekle": "#summary:not(:empty)"
- }
+ },
+ "zaman": {"_aciklama": "Zaman matrisi: Aylar ekranındaki kırmızı satır (p.err) veride bulunan 10 kat sıçramadır, hata kutusu değil.", "hata_haric": "ul.jumps p.err"}
 }
