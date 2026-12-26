@@ -10,7 +10,7 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 | **Test** | `npm test` (sınır durumlar, tarama bulguları, i18n kataloğu) · `python3 tests/arayuz_test.py` (Playwright, CI'da) · `tests/ekran/ekran_testleri.py --ayar tests/ekran/ekran.json` (ortak ekran testi, CI'da) |
 | **Demo** | https://kiyas.ysfdurak.com/ |
 | **Yayın** | Cloudflare Workers (statik varlık, `cf-derleme.yml`) |
-| **Bilinen sınır** | Tarayıcıda çalışır; çok büyük dosyalarda bellek sınırı. |
+| **Bilinen sınır** | Tarayıcıda çalışır; çok büyük dosyalarda bellek sınırı. Tarih yazımları README'deki listeyle sınırlıdır; listede olmayan yazım metin olarak karşılaştırılır ve notla söylenir. Excel seri numarası yalnız 1950-2099 arası ve 1900 tarih sistemiyle çevrilir. |
 | **Sonraki adım** | Kullanıcı kararı bekleyen madde yok. |
 
 Commit bilgisi bilerek bu tabloda yok: belge kendi commit'ini yazamaz; doğrulanan commit, CI çalıştırmasının özetinde görünür.

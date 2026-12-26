@@ -1,5 +1,13 @@
 # Sürüm notları
 
+## Sıradaki sürüm (yayımlanmadı)
+
+- **Kod sütununda "1E3" artık 1000 sayılmıyor.** Çoğu rakam olan anahtar sütununda "1E3" ile "1000" (ya da "5E2" ile "500") aynı satır sanılıyor, iki ayrı ürün tek satıra iniyordu. Anahtar ve adı kod/no/id olan sütunlar metin olarak karşılaştırılır; üslü yazım ve işaret hiçbir zaman eşlenmez.
+- **Anahtarda aynı sayılan yazım farkı gösterilir.** Baştaki ve sondaki boşluk, 123 ile 123,0 gibi farklarla eşlenen satırların sayısı ve örnekleri notta yazar. Anahtar kendiliğinden birden çok sütuna genişlediyse hangi sütunun neden yetmediği söylenir.
+- **Daha çok tarih yazımı.** `01.01.26`, `11-01-2026`, `2026/01/11`, `1 Ocak 2026`, `11 Oca 2026`, `11-Jan-26` ve Excel seri numarası artık tarih olarak okunur; eskiden bütün satırlar "değişti" çıkıyordu. Tam liste ve iki haneli yıl kuralı (00-69 → 20xx, 70-99 → 19xx) README'de.
+- **Tanınmayan tarih sessiz kalmaz.** Bir dosyada tarih olup öbüründe tanınmayan sütun "tarih olarak tanınmadı, metin olarak karşılaştırıldı" diye bildirilir; aynı sütunda gün-ay ve ay-gün sırası karışıksa (13.01.2026 ile 01.13.2026) tahmin edilmez, söylenir.
+- **English.** Key and code columns are compared as text, so "1E3" no longer equals "1000"; key spellings that are treated as equal and automatically widened keys are shown in a note. More date formats are read (two-digit years with dots, dashes, month names, Excel serial numbers), and a column that is a date in one file but not recognised in the other is reported instead of silently showing every row as changed.
+
 ## 0.6.2 · 24 Aralık 2026
 
 - **Büyük dosyada bekleme belli.** Yeni dosya karşılaştırılırken önceki dosyaların sonucu ekranda durmaz; yerine "599.942 satır karşılaştırılıyor…" yazısı ve **Vazgeç** düğmesi gelir. Ayar değişikliğinden vazgeçersen önceki sonuç ve ayar geri gelir; yeni dosyadan vazgeçersen "Karşılaştır" ile yeniden başlatırsın.

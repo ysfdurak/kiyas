@@ -30,6 +30,8 @@ Bu belge projeyi kendi cümlelerinle anlatabilmen için yazıldı. Kod bilmeden 
 | Köprüde artış ve azalış ayrı yazılır (kullanıcı kararı, K61, 14 Aralık 2026) | Bir depoda +50.000, ötekinde −50.000 olunca net 0 görünür, hareket gizlenir | Yalnız net tutar |
 | "001" ile "1" ayrı kayıttır; tek tıkla eşlenir (kullanıcı kararı, 14 Aralık 2026) | Sicil ve ürün kodunda sıfır anlam taşır; ERP dökümü ise sıfırı kaybedebilir | Hep eşlemek siciller karışır |
 | "1,250" iki anlamlıysa öbür dosyadaki sütuna bakılır, o da belirsizse sorulur (kullanıcı kararı, 19 Aralık 2026) | 1,25 mi 1.250 mi olduğunu tahmin etmek sessiz bir bin kat hatası demektir | Türkçe varsaymak |
+| Anahtar ve kod sütunu metindir; "1E3" ile "1000" ayrı koddur (ortak kural K3, 27 Aralık 2026) | Çoğu rakam olan kod sütunu sayı sanılınca iki ayrı ürün tek satıra iniyordu. Aynı sayılan yazım farkları (boşluk, 123 ile 123,0) notla gösterilir | Sayıya çevirip karşılaştırmak |
+| Tarih yazımı listeyle sınırlıdır, tanınmayan söylenir (K3, 27 Aralık 2026) | Bir dosyada tarih, öbüründe metin kalan sütun bütün satırları "değişti" gösteriyordu. Liste README'de; iki haneli yıl 00-69 → 20xx, 70-99 → 19xx; karışık gün-ay sırası tahmin edilmez | Her yazımı tahmin etmeye çalışmak |
 | Filtre yalnız listeyi daraltır | Süzülmüş toplam gerçek toplam sanılmasın | Özeti de süzmek |
 | Büyük dosyada eski sonuç gizlenir (0.6.2) | Yeni dosya adının altında yarım dakika eski sayı duruyordu | Yalnız soluklaştırmak |
 
@@ -156,7 +158,7 @@ Dosyada miktar × birim fiyat = tutar ise fark ikiye bölünür. Miktar etkisi =
 
 | Kontrol | Neyi yakalar | Komut |
 |---|---|---|
-| 155 birim testi (18 dosya) | Yanlış eşleme, kapanmayan köprü (1.000 rastgele çift), sayı ve tarih okuma, MCP | `cd mcp && npm test` |
+| 179 birim testi (19 dosya) | Yanlış eşleme, kapanmayan köprü (1.000 rastgele çift), sayı ve tarih okuma, MCP | `cd mcp && npm test` |
 | Arayüz testi | Gerçek tarayıcıda ayar, telefon görünümü, İngilizce, hesap sürerken bekleme ve vazgeçme | `python3 tests/arayuz_test.py` |
 | Ortak ekran testi | Çip, liste ve köprü aynı sayıyı söylüyor mu; rastgele kullanım | CI'da, `tests/ekran/` |
 | Hoyrat testi | Saçma yazı, bozuk ve dev dosya, art arda basma | haftada bir, `hoyrat.yml` |
