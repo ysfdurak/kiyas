@@ -64,6 +64,10 @@ test('K5: okunamayan satırın başka sütunundaki sayı, gerçekten kalkan sat�
   g[4] = '33;"Ad; 4";12'; const b = g.slice(); b[4] = '33;Ad; 4;12'; b.splice(1, 1);   // sicil 33 bozuk (son alanı 12), sicil 12 gerçekten kalktı
   const r = compare(await oku(L(g)), await oku(L(b))); assert.deepEqual(say(r), [0, 0, 1]); assert.equal(r.A.rows[r.diff.removed[0]][0], '12');
 });
+test('K4: tek bir aşırı uzun satır başlık sanılmaz, yalnız o satır alınmaz', async () => {
+  for (const yer of [0, 1, 7]) { const b = on.slice(); b.splice(yer, 0, 'S99;' + Array(11).fill('x').join(';'));
+    const r = compare(await oku(csv(on)), await oku(csv(b))); assert.deepEqual(say(r), [0, 0, 0], 'yer ' + yer); assert.equal(r.okuma.b.atlananlar.length, 1); assert.equal(r.okuma.b.atlananlar[0].satir, yer + 2); }
+});
 test('K4: sondaki alanı yazılmamış satır boş hücreyle alınır ve söylenir; toplam satırı ve dip not denetlenmez', async () => {
   const b = on.slice(); b[5] = 'SP105;Ak Ltd;5'; const r = compare(await oku(csv(on)), await oku(csv(b))); assert.deepEqual(say(r), [1, 0, 0]); assert.match(metin(tr, r, 'alanKisa'), /1 satırda/);
   const c = csv([...on, 'Genel Toplam;1900', '', 'Hazırlayan: planlama']), s = compare(await oku(c), await oku(c)); assert.deepEqual(say(s), [0, 0, 0]); assert.deepEqual(kod(s), ['totals']);

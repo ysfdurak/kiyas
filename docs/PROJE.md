@@ -158,7 +158,7 @@ Dosyada miktar × birim fiyat = tutar ise fark ikiye bölünür. Miktar etkisi =
 
 | Kontrol | Neyi yakalar | Komut |
 |---|---|---|
-| 200 birim testi (20 dosya) | Yanlış eşleme, kapanmayan köprü (1.000 rastgele çift), sayı ve tarih okuma, MCP | `cd mcp && npm test` |
+| 201 birim testi (20 dosya) | Yanlış eşleme, kapanmayan köprü (1.000 rastgele çift), sayı ve tarih okuma, MCP | `cd mcp && npm test` |
 | Arayüz testi | Gerçek tarayıcıda ayar, telefon görünümü, İngilizce, hesap sürerken bekleme ve vazgeçme | `python3 tests/arayuz_test.py` |
 | Ortak ekran testi | Çip, liste ve köprü aynı sayıyı söylüyor mu; rastgele kullanım | CI'da, `tests/ekran/` |
 | Hoyrat testi | Saçma yazı, bozuk ve dev dosya, art arda basma | haftada bir, `hoyrat.yml` |
