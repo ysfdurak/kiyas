@@ -545,10 +545,12 @@ function isSequence(T, i) {
 }
 /** Sütunun kararlılığı: eski dosyadaki farklı değerlerin yenide de bulunan payı. Satır başına değişen sütun (yeniden verilen belge no) düşük çıkar. */
 function columnKeep(A, B, p) {
-  const ca = A.columns[p.a], cb = B.columns[p.b], a = new Set(), b = new Set(); let n = 0;
-  for (const r of B.rows) if (r[p.b] != null) b.add(normValue(r[p.b], cb.type, cb.style, KEY_OPT));
-  for (const r of A.rows) if (r[p.a] != null) a.add(normValue(r[p.a], ca.type, ca.style, KEY_OPT));
-  a.forEach(v => { if (b.has(v)) n++; }); return a.size ? n / a.size : 0;
+  const ca = A.columns[p.a], cb = B.columns[p.b], a = new Set(), b = new Set();
+  // İki dosyada yazım aynıysa kırpılmış ham değer yeter (100.000 satırda sütun başına iki tam çevirme yerine); eski dosyadan en çok 5.000 satır örneklenir
+  const raw = ca.type === cb.type && ca.style === cb.style, f = (v, c) => (raw ? (typeof v === 'string' ? v.trim() : v) : normValue(v, c.type, c.style, KEY_OPT)), step = Math.max(1, Math.floor(A.rows.length / 5000));
+  for (let i = 0; i < A.rows.length; i += step) { const v = A.rows[i][p.a]; if (v != null) a.add(f(v, ca)); }
+  for (const r of B.rows) { const v = r[p.b]; if (v == null) continue; const x = f(v, cb); if (a.has(x)) b.add(x); }
+  return a.size ? b.size / a.size : 0;
 }
 /** Belgenin satırını sayan sütun: adı Kalem, Klm., Item, Pos, Satır, Sıra (No'lu da) ve değerleri küçük tam sayı (10, 20 ya da 00010). */
 const lineColumn = (T, i) => LINE_NAME.test(T.columns[i].name) && T.rows.every(r => r[i] == null || /^\s*0*\d{1,5}(\.0+)?\s*$/.test(String(r[i])));
@@ -575,7 +577,9 @@ function contest(A, B, pairs, found, { cands, lines, docs, skip, isNamed, isId, 
   const line = pairs.map((p, k) => k).filter(k => !skip.has(k) && lineColumn(A, pairs[k].a) && lineColumn(B, pairs[k].b));
   const head = pairs.map((p, k) => k).filter(k => !line.includes(k) && cands.includes(k) && (isWord(DOC_WORD, lastWord(name(k))) || /(^|[^\p{L}])(no|nr|nosu|numarası|number)$/u.test(norm(name(k)).replace(/[^\p{L}\p{N}]+$/u, ''))) && isNamed(k));
   const withLine = head.flatMap(d => line.map(l => [d, l])).filter(ks => single(ks)); withLine.forEach(ks => { if (!list.some(x => eq(x, ks))) list.push(ks); });
-  for (const ks of sets) { if (list.length >= cap + withLine.length) break; if (list.some(x => !withLine.includes(x) && x.every(k => ks.includes(k)))) continue; if (!list.some(x => eq(x, ks)) && single(ks)) list.push(ks); }
+  // Neredeyse benzersiz birleşimler sona kadar gezilir; büyük dosyada en kararlı adaylardan sonra durulur (100.000 satırda 4 saniye sürüyordu)
+  const budget = big ? visited + 2 * (A.rows.length + B.rows.length) : Infinity;
+  for (const ks of sets) { if (list.length >= cap + withLine.length || visited > budget) break; if (list.some(x => !withLine.includes(x) && x.every(k => ks.includes(k)))) continue; if (!list.some(x => eq(x, ks)) && single(ks)) list.push(ks); }
   const rank = list.map((ks, i) => ({ ks, i, ...score(ks) })).sort((x, y) => (Math.abs(y.s - x.s) > 1e-6 ? y.s - x.s : isId(y.ks) - isId(x.ks) || x.ks.length - y.ks.length || x.i - y.i));
   // Dayanak: belge + kalem varsa onların en iyisi, yoksa adı kod/no olan tek sütun
   const lined = rank.find(x => withLine.some(ks => eq(ks, x.ks))), held = lined || (found.ks.length === 1 && isNamed(found.ks[0]) ? rank.find(x => x.ks === found.ks) : null);
@@ -682,7 +686,8 @@ function matchedOnce(A, B, ps, allA = null, allB = null) {
   const a = cnt(A, ps.map(p => p.a), allA), b = cnt(B, ps.map(p => p.b), allB); let n = 0; a.forEach((c, k) => { if (c === 1 && b.get(k) === 1) n++; }); return n;
 }
 /** Anahtar bütün satırları ayırıyor mu? İlk yinelenen satırda durur (dupCount sonuna kadar sayar). */
-function isUniqueKey(T, idx, all) { const s = new Set(); for (const r of T.rows) { if (blankKey(r, idx)) continue; const k = keyOf(T, r, idx, {}, all); if (s.has(k)) return false; s.add(k); } return true; }
+let visited = 0;   // gezilen satır; büyük dosyada aday aramasının bütçesi (contest)
+function isUniqueKey(T, idx, all) { const s = new Set(); for (const r of T.rows) { visited++; if (blankKey(r, idx)) continue; const k = keyOf(T, r, idx, {}, all); if (s.has(k)) return false; s.add(k); } return true; }
 /** Anahtarın iki sürümdeki kararlılığı (en çok 5.000 satır örneklenir). s: eşlenen satırlarda aynı kalan hücre paylarının toplamı, m: eşlenen, n: örneklenen satır. */
 function keepScore(A, B, ps, all) {
   const step = Math.max(1, Math.floor(A.rows.length / 5000)), want = new Map(), ia = ps.map(p => p.a), ib = ps.map(p => p.b); let s = 0, m = 0;
