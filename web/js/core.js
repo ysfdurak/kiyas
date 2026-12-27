@@ -97,12 +97,35 @@ export function parseDate(v, order = 'dmy') {
     const m = re.exec(s); if (!m) continue;
     const l = f(m, order === 'mdy'); if (!l) return null;
     const [y, mo, d, h, mi, sn] = l.map(x => (x == null ? null : +x));
-    if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    // Takvimde olmayan gün ("30-02-06") tarih değildir; sayılırsa sütundaki yazım değişikliği gizlenir
+    if (mo < 1 || mo > 12 || d < 1 || d > new Date(Date.UTC(y % 400 + 2000, mo, 0)).getUTCDate()) return null;
     const p = n => String(n).padStart(2, '0');
     return `${y}-${p(mo)}-${p(d)}` + (h != null && (h || mi || sn) ? ` ${p(h)}:${p(mi)}` + (sn ? ':' + p(sn) : '') : '');
   }
   return null;
 }
+/**
+ * Kod gibi de okunabilen tarih yazımları: "05-03-02", "05.03.02", "10-04-2010", "2026.04.11", "2026/11/27". Raf adresi, sürüm, lot, belge no
+ * ve teknik resim no aynı kalıptadır; 26 kod türünün 19'u tarih sanılıyordu (27 Aralık 2026, ikinci tur). Böyle yazılmış sütun ancak adı
+ * tarih diyorsa ya da öbür dosyadaki karşılığı kesin tarihse tarihtir; kuşkuda metin kalır ve değişiklik gösterilir (K3).
+ */
+const WEAK_DATE = /^\s*(\d{1,2}([.-])\d{2}\2\d{2}|\d{1,2}[./-]\d{1,2}-\d{4}|\d{1,2}-\d{1,2}[./]\d{4}|\d{4}([./])\d{1,2}\3\d{1,2})\s*$/;
+const DATE_NAME = /tarih|date|(^|[^\p{L}])(gün|gun|day|vade|termin|dt)($|[^\p{L}])/iu;
+// Adı adres, kod, sürüm diyen sütunda "05/03/02" ve "2026-3-17" de kuşkuludur (adında tarih geçmiyorsa)
+const CODE_NAME = /(^|[^\p{L}])(raf|adres\p{L}*|lokasyon\p{L}*|konum\p{L}*|location|address|bin|göz\p{L}*|koridor|sürüm\p{L}*|versiyon\p{L}*|version|lot|parti|batch|belge|dosya|çizim|parça|part|hesap|madde|gtip|dahili|ebat|ebad\p{L}*|ölçü\p{L}*|boyut|size)($|[^\p{L}])/iu;
+const CODE_FORM = /^\s*(\d{1,2}\/\d{1,2}\/\d{2}|\d{4}-(\d-\d{1,2}|\d{2}-\d))\s*$/;
+/** İki haneli yılda yıl başta mı ("26-01-13")? İlk hane hep aynı birkaç yıl, son hane ayın bütün günleriyse sütun gün-ay-yıl okunamaz. */
+function yearFirst(strs) {
+  const a = [], b = new Set(), c = [];
+  for (const s of strs) { const m = /^\s*(\d{2})([./-])(\d{1,2})\2(\d{2})\s*$/.exec(s); if (m) { a.push(+m[1]); b.add(m[3]); c.push(+m[4]); } }
+  if (a.length < 5 || a.length < 0.9 * strs.length) return false;
+  const lo = l => l.reduce((m, v) => Math.min(m, v)), hi = l => l.reduce((m, v) => Math.max(m, v));
+  // Ay hiç değişmiyorsa ("31.12.05", "31.12.06" …: yıl sonu listesi) ilk hane ayın sonu olabilir, karar verilmez
+  return (b.size > 1 || hi(a) < 28) && lo(a) >= 13 && hi(a) - lo(a) <= 5 && hi(c) >= 28 && hi(c) <= 31 && hi(c) - lo(c) >= 20;
+}
+/** Hücre, kuşkulu yazımlar sayılmadan tarih mi? */
+const sureDate = (v, order, name = '') => !WEAK_DATE.test(v) && !(CODE_FORM.test(v) && CODE_NAME.test(name) && !DATE_NAME.test(name)) && parseDate(v, order) != null;
+
 /** Excel seri numarası (1950-2099 arası gün: 18264-73050) → ISO tarih; aralık dışıysa null. 1900 tarih sistemi varsayılır. */
 export function serialIso(v) {
   if (typeof v !== 'number' || !(v >= 18264 && v < 73051)) return null;
@@ -155,7 +178,7 @@ export function findHeader(rows) {
 function headless(rows, h) {
   const head = rows[h] || [], body = rows.slice(h + 1, h + 201).filter(r => r && r.some(v => !isBlank(v))); if (body.length < 2) return null;
   const num = v => (typeof v === 'number' ? v : parseNumber(v, 'tr') ?? parseNumber(v, 'en')), shape = v => String(v).trim().replace(/\p{L}+/gu, 'A').replace(/\d+/g, '9');
-  const isDate = v => typeof v === 'string' && parseDate(v) != null;
+  const isDate = v => typeof v === 'string' && sureDate(v);
   const nums = head.map(v => (isBlank(v) ? null : num(v))).filter(v => v != null), run = nums.length >= 3 && nums.every((v, k) => Number.isInteger(v) && (!k || v === nums[k - 1] + 1));
   let data = 0;
   for (let c = 0; c < head.length; c++) {
@@ -182,6 +205,9 @@ const ERR_TR = { '#YOK': '#N/A', '#BAŞV!': '#REF!', '#DEĞER!': '#VALUE!', '#AD
 export const isErr = v => typeof v === 'string' && v.charCodeAt(0) === 35 && ERR_EN.has(v);
 export const errName = (code, lang) => (lang === 'en' ? code : Object.keys(ERR_TR).find(k => ERR_TR[k] === code) || code);
 const errCells = r => (r.some(v => typeof v === 'string' && v.charCodeAt(0) === 35 && ERR_TR[v.trim()]) ? r.map(v => (typeof v === 'string' && ERR_TR[v.trim()]) || v) : r);
+
+/** CSV'de alan sayısı denetimi için: başlığın satır indisi ve başlıksız listede verinin başladığı satır (toTable ile aynı karar). */
+export function headerAt(rows) { const h = findHeader(rows), first = headless(rows, h); return first != null ? { head: -1, start: first } : { head: h, start: h + 1 }; }
 
 /** Dikey birleştirilmiş hücrenin yazısını altındaki boş hücrelere de yazar (rows.merges okuyucudan gelir). Kaynak satırlar değişmez. */
 function fillMerged(rows, start) {
@@ -273,7 +299,7 @@ export function toTable(rawRows, opts = {}) {
     if (!n || (iso.size < 5 && !/tarih|date|dat\b|gün/i.test(col.name))) return;
     rows.forEach(r => { if (r[i] != null) r[i] = iso.get(typeof r[i] === 'number' ? String(r[i]) : r[i].trim()); });
   });
-  columns.forEach((col, i) => { col.pctCells = (opts.pct && opts.pct[col.src]) || 0; Object.assign(col, profile(rows.map(r => r[i]), col.pctCells));
+  columns.forEach((col, i) => { col.pctCells = (opts.pct && opts.pct[col.src]) || 0; Object.assign(col, profile(rows.map(r => r[i]), col.pctCells, null, col.name));
     // Noktalı kod ("101.1" ile "101.10" iki ayrı poz, "1.2.10" bir hesap kodu) sayı değildir: adı kod/no olan ve metin olarak ondalık taşıyan sütun metin kalır
     if (col.type === 'number' && !col.integer && !col.percent && KEY_NAME.test(col.name) && rows.some(r => typeof r[i] === 'string')) Object.assign(col, { type: 'text', style: 'tr', evidence: false, ambiguous: null, integer: false, decimals: 0, distinct: new Set(rows.map(r => (r[i] == null ? null : String(r[i]).trim())).filter(v => v != null)).size }, {});
     // Kod sütununda "01.02.10" hesap kodudur: iki haneli yıllı noktalı/tireli yazım tarih sayılırsa "1.02.10" ile "01.02.10" tek koda iner (K3)
@@ -322,7 +348,7 @@ function dropRows(T, set) {
 
 /** Sütun profili: tür (number/date/text), sayı biçimi, boşluk oranı, benzersizlik, yüzde sütunu mu. pctCells: Excel yüzde biçimli hücre sayısı.
  *  forced: 'tr' | 'en' verilirse yazım buna göre (öbür dosyadan ya da kullanıcıdan gelen karar). */
-function profile(vals, pctCells = 0, forced = null) {
+function profile(vals, pctCells = 0, forced = null, name = '', anyDate = false) {
   const nonEmpty = vals.filter(v => v != null && !isErr(v)), n = nonEmpty.length || 1;   // #YOK sütunun türünü değiştirmez
   const strs = nonEmpty.filter(v => typeof v === 'string');
   // Sütun bir kez gezilir, sonraki sorular yalnız farklı değerlere sorulur: depo adı ya da tarih 300 bin kez yeniden okunmaz
@@ -331,7 +357,10 @@ function profile(vals, pctCells = 0, forced = null) {
   let style = 'tr', evidence = false;
   if (strs.length) { const tr = ok('tr', true), en = ok('en', true); style = en > tr ? 'en' : 'tr'; evidence = tr !== en; }
   if (forced) style = forced;
-  const numeric = ok(style) / n, ord = strs.length ? dateOrder(strs) : null, dates = strs.length ? kinds.reduce((k, v) => (typeof v === 'string' && parseDate(v, ord.order) ? k + seen.get(v) : k), 0) / n : 0;
+  const numeric = ok(style) / n, ord = strs.length ? dateOrder(strs) : null, share = f => (strs.length ? kinds.reduce((k, v) => (typeof v === 'string' && f(v) ? k + seen.get(v) : k), 0) / n : 0);
+  // Kesin yazımlar yetmiyorsa kuşkulu yazımlar da sayılır, ama yalnız sütunun adı (ya da öbür dosya: anyDate) tarih diyorsa
+  let dates = share(v => sureDate(v, ord.order, name)); if (dates < 0.9 && (anyDate || DATE_NAME.test(name))) dates = share(v => parseDate(v, ord.order));
+  if (dates >= 0.9 && yearFirst(strs)) dates = 0;
   // Baştaki sıfırlı metin ("001", "0042") kod/sicil demektir: sayıya çevrilirse "001" ile "1" aynı anahtar olur (GH-019).
   const leadingZero = strs.some(v => /^\s*0\d+\s*$/.test(v));
   const type = numeric >= 0.9 && !leadingZero ? 'number' : dates >= 0.9 ? 'date' : 'text';
@@ -361,12 +390,12 @@ function profile(vals, pctCells = 0, forced = null) {
   return { type, style, evidence, flag, blank: 1 - nonEmpty.length / (vals.length || 1), unique: uniq / n, distinct: uniq, integer, decimals, percent, ambiguous, dateSure, dateBad, dateMixed: type === 'date' && !!(ord && ord.mixed) };
 }
 
-const KEY_PLAIN = /^-?\d[\d.,]*$/, KEY_OPT = { code: true };
+const KEY_PLAIN = /^-?(\d[\d.,]*|\d{1,3}([ \u00a0\u202f]\d{3})+([.,]\d+)?)$/, KEY_OPT = { code: true };
 /** Karşılaştırma için tek biçim: sayı → number, tarih → ISO, metin → kırpılmış dize. o.code: anahtar/kod sütunu (sayıya yalnız yalın yazım çevrilir). */
 export function normValue(v, type, style, o = {}) {
   if (v == null) return null;
   if (type === 'number') {
-    // Anahtar ve kod sütunu metindir (K3): yalın sayı yazımı (123, 123.0, 1.000) dışındaki her şey ("1E3", "+123", "(5)") yazıldığı gibi kalır.
+    // Anahtar ve kod sütunu metindir (K3): yalın sayı yazımı (123, 123.0, 1.000, 1 000) dışındaki her şey ("1E3", "+123", "(5)") yazıldığı gibi kalır.
     // Üs ve işaret eşleştirme nedeni olmaz: "1E3" ile "1000" iki ayrı koddur.
     if (o.code && typeof v === 'string' && !KEY_PLAIN.test(v.trim())) return o.ci ? norm(v) : v.trim();
     const x = parseNumber(v, style);
@@ -787,6 +816,41 @@ export function zeroKeyPairs(A, B, map, d, key) {
   return out;
 }
 
+// Kod okumasının atacağı yazım süsleri: üs, artı, para simgesi, binlik ayraç, tırnak, kesme, sonda nokta, tam genişlikli rakam
+const looseKey = v => {
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : null; if (typeof v !== 'string') return null;
+  const s = strip(v.trim().replace(/[\uff10-\uff19]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xff10 + 48))).replace(/^['"]+|['"]+$/g, '').replace(/^\((\d+)\)$/, '$1').replace(/\.$/, '').replace(/^\+/, '');
+  if (/^\d{1,3}([.,'’]\d{3})+$/.test(s)) return s.replace(/\D/g, '');
+  return /^-?\d+([.,]\d+)?(e[+-]?\d+)?$/i.test(s) && s.length < 16 ? String(Number(s.replace(',', '.'))) : null;
+};
+/** Eklenen ve kalkan satırlarda yalnız sayı yazımıyla ayrılan anahtarlar ("1.013E3" ↔ "1013", "1013 TL" ↔ 1013). Eşlenmez, söylenir (K3). */
+export function spellKeyPairs(A, B, map, d, key) {
+  if (key.length !== 1 || !d.added.length || !d.removed.length) return [];
+  const p = map.pairs[key[0]], rem = new Map(), out = [];
+  d.removed.forEach(i => { const v = A.rows[i][p.a], z = looseKey(v); if (z != null && !rem.has(z)) rem.set(z, v); });
+  d.added.forEach(i => { const v = B.rows[i][p.b], z = looseKey(v); if (z == null || !rem.has(z)) return; const o = rem.get(z); if (String(o).trim() !== String(v).trim() && (zeroless(o) == null || zeroless(o) !== zeroless(v))) out.push([o, v]); });
+  return out;
+}
+
+/**
+ * Bir dosyada okunamayan satırın (alan sayısı başlıkla tutmuyor) öbür dosyadaki karşılığı "kalkan" ya da "eklenen" değildir (K5): iki yandan da
+ * kıyasa girmez, sayısı söylenir. Karşılık: okunamayan satır, fazla ayraç bir yerde hücre içi sayılarak (ya da eksik alan bir yere boş konarak)
+ * onarılınca anahtarı aynen veriyor; başka sütundaki rastlantı sayılmaz. Onarım yalnız eşi bulmak içindir, değerleri hesaba girmez. Bir okunamayan
+ * satır en çok bir satırın karşılığıdır. Dönüş: T'nin satır indisleri.
+ */
+function unreadTwins(T, side, O, map, key, list, okuma) {
+  if (!list.length || !key.length || !okuma || !okuma.atlananlar.length) return [];
+  const o = side === 'a' ? 'b' : 'a', cols = key.map(k => [map.pairs[k][side], O.columns[map.pairs[k][o]].src]), pool = new Map();
+  okuma.atlananlar.forEach(x => { const h = x.hucreler, kay = h.length - x.beklenen;
+    for (let b = 0; b <= Math.min(x.beklenen, 60); b++) {
+      const r = kay > 0 ? [...h.slice(0, b), h.slice(b, b + kay + 1).join(okuma.ayrac), ...h.slice(b + kay + 1)] : [...h.slice(0, b), ...Array(-kay).fill(''), ...h.slice(b)];
+      const v = cols.map(([, s]) => String(r[s] ?? '').trim()), k = v.join('\u0001'); if (v.every(Boolean) && !pool.has(k)) pool.set(k, x);
+    } });
+  const used = new Set();
+  return list.filter(i => { const x = pool.get(cols.map(([c]) => String(T.rows[i][c] ?? '').trim()).join('\u0001')); if (!x || used.has(x)) return false; used.add(x); return true; });
+}
+const cutRows = (T, l) => { const x = new Set(l), keep = T.rows.map((r, i) => i).filter(i => !x.has(i)); T.rows = keep.map(i => T.rows[i]); T.rowNo = keep.map(i => T.rowNo[i]); };
+
 /**
  * Tek çağrıda tüm akış; ayar (settings) verilirse anahtar ve eşleştirme ondan alınır.
  * settings.keyAuto: eşleştirme ayardan gelse de anahtar yeniden önerilir (kullanıcı anahtara dokunmadıysa).
@@ -802,14 +866,19 @@ export function zeroKeyPairs(A, B, map, d, key) {
 const median = l => { if (!l.length) return 0; const s = l.map(Math.abs).sort((x, y) => x - y); return s[s.length >> 1]; };
 function resolveStyles(A, B, map, styles) {
   const ask = [], user = new Map(Object.entries(styles && typeof styles === 'object' ? styles : {}).filter(([, v]) => v === 'tr' || v === 'en').map(([k, v]) => [norm(k), v]));
-  const redo = (T, i, style, by) => { const c = T.columns[i], amb = c.ambiguous; Object.assign(c, profile(T.rows.map(r => r[i]), c.pctCells, style)); c.ambiguous = { ex: amb.ex, as: parseNumber(amb.ex, style), by }; };
+  const redo = (T, i, style, by) => { const c = T.columns[i], amb = c.ambiguous; Object.assign(c, profile(T.rows.map(r => r[i]), c.pctCells, style, c.name)); c.ambiguous = { ex: amb.ex, as: parseNumber(amb.ex, style), by }; };
   map.pairs.forEach((p, k) => {
     const ca = A.columns[p.a], cb = B.columns[p.b];
+    // Adı tarih demeyen sütunda "14-03-2025": öbür dosyada aynı sütun kesin tarihse (gerçek tarih hücresi, 14.03.2025) bu da tarihtir
+    [[A, p.a, cb], [B, p.b, ca]].forEach(([T, i, o]) => {
+      const c = T.columns[i]; if (c.type !== 'text' || o.type !== 'date' || CODE_NAME.test(c.name) || KEY_NAME.test(c.name)) return;
+      const x = profile(T.rows.map(r => r[i]), c.pctCells, null, c.name, true); if (x.type === 'date') Object.assign(c, x);
+    });
     // Gün-ay sırası değerden anlaşılmıyorsa öbür dosyadaki aynı sütun söyler: kesin sıra ya da hangi okumada daha çok gün tutuyor
     if (ca.type === 'date' && cb.type === 'date' && !(ca.dateSure && cb.dateSure)) {
       const days = (T, i, o) => new Set(T.rows.map(r => (typeof r[i] === 'string' ? parseDate(r[i], o) : r[i])).filter(v => v != null).map(v => String(v).slice(0, 10)));
       const fix = (T, i, O, j) => { const other = days(O, j, O.columns[j].style), hit = o => { let n = 0; days(T, i, o).forEach(v => { if (other.has(v)) n++; }); return n; }, us = hit('mdy'), tr = hit('dmy');
-        if (us !== tr) Object.assign(T.columns[i], profile(T.rows.map(r => r[i]), 0, us > tr ? 'mdy' : 'dmy')); };
+        if (us !== tr) Object.assign(T.columns[i], profile(T.rows.map(r => r[i]), 0, us > tr ? 'mdy' : 'dmy', T.columns[i].name, true)); };
       if (!ca.dateSure && cb.dateSure) fix(A, p.a, B, p.b); else if (!cb.dateSure && ca.dateSure) fix(B, p.b, A, p.a);
       return;
     }
@@ -870,7 +939,8 @@ function keyShown(A, B, map, d, key) {
   const each = m => { for (const p of ps) { const x = A.rows[m.a][p.a], y = B.rows[m.b][p.b]; if (x == null || y == null || String(x) === String(y)) continue; n++; if (ex.length < 3 && !ex.some(e => e[0] === String(x) && e[1] === String(y))) ex.push([String(x), String(y)]); return; } };
   d.changed.forEach(each); d.unchanged.forEach(each);
   if (n) out.norm = { n, ex };
-  if (key.reason === 'combo') {
+  // Yalnız kod/no adlı sütun yetmediyse: "Depo + Gün" tablosunda iki sütunlu anahtar olağandır, not gürültü olur (ikinci tur)
+  if (key.reason === 'combo' && ps.some(p => KEY_NAME.test(A.columns[p.a].name))) {
     const k = key.cols.slice().sort((x, y) => Math.min(A.columns[map.pairs[y].a].unique, B.columns[map.pairs[y].b].unique) - Math.min(A.columns[map.pairs[x].a].unique, B.columns[map.pairs[x].b].unique))[0], p = map.pairs[k];
     const dup = (T, i) => { const seen = new Map(), l = []; for (const r of T.rows) { if (r[i] == null) continue; const kk = keyParts(T, r, [i], {}), c = (seen.get(kk) || 0) + 1; seen.set(kk, c); if (c === 2) { l.push(String(r[i]).trim()); if (l.length >= 3) break; } } return l; };
     out.wide = { col: k, ex: [...new Set([...dup(A, p.a), ...dup(B, p.b)])].slice(0, 3) };
@@ -887,7 +957,10 @@ export function compare(rawA, rawB, settings = {}, meta = {}) {
   const dates = dateIssues(A, B, map);
   const key = settings.key && !settings.keyAuto ? namesToKey(A, map, settings.key, settings.source) : guessKey(A, B, map);
   const tol = settings.tol || 0, ci = !!settings.ci, zeros = !!settings.zeros;
-  const d = diffTables(A, B, map, { key: key.cols, tol, ci, zeros, skip: sequencePairs(A, B, map) });
+  const farkla = () => diffTables(A, B, map, { key: key.cols, tol, ci, zeros, skip: sequencePairs(A, B, map) }); let d = farkla();
+  const ok = [rawA.okuma, rawB.okuma], tA = unreadTwins(A, 'a', B, map, key.cols, d.removed, ok[1]), tB = unreadTwins(B, 'b', A, map, key.cols, d.added, ok[0]);
+  if (tA.length || tB.length) { cutRows(A, tA); cutRows(B, tB); d = farkla(); }
+  const okuma = { a: ok[0] || null, b: ok[1] || null, twinA: tA.length, twinB: tB.length };
   const kinds = measureKinds(A, B, map), isNum = k => k >= 0 && A.columns[map.pairs[k].a].type === 'number' && kinds.has(k);   // bir dosyada sayı, ötekinde metin olan sütun izlenmez
   let measure = settings.measure != null ? map.pairs.findIndex(p => norm(A.columns[p.a].name) === norm(settings.measure)) : defaultMeasure(A, map, key.cols, d, kinds);
   // Toplanan sütun yoksa değişen birim fiyat/oran izlenir (toplanmadan); türü anlaşılmayan sütun varsa kullanıcıya sorulur
@@ -902,7 +975,7 @@ export function compare(rawA, rawB, settings = {}, meta = {}) {
   // Yalnız değer benzerliğiyle tahmin edilmiş eşleşme (ör. "Tutar" ↔ "Maaş") iki dosyayı ilişkili kılmaz.
   // Kullanıcı ayara dokunduysa (eşleştirmeyi elle onayladıysa) durdurulmaz.
   const blocked = !settings.pairs && !map.pairs.some(p => p.how !== 'similar') ? 'noCommon' : null;
-  return { A, B, map, key, diff: d, bridge: br, track, unit, pv: br && track ? priceVolume(A, B, map, d, kinds, measure) : null, fxLoss: formulaLoss(A, B, map, d, meta.fxA, meta.fxB), askKind: ask ?? null, opts: { tol, ci, zeros }, blocked, styleAsk, zeroKeys: zeros ? [] : zeroKeyPairs(A, B, map, d, key.cols), dates, keyShown: keyShown(A, B, map, d, key) };
+  return { A, B, map, key, diff: d, bridge: br, track, unit, pv: br && track ? priceVolume(A, B, map, d, kinds, measure) : null, fxLoss: formulaLoss(A, B, map, d, meta.fxA, meta.fxB), askKind: ask ?? null, opts: { tol, ci, zeros }, blocked, styleAsk, zeroKeys: zeros ? [] : zeroKeyPairs(A, B, map, d, key.cols), spellKeys: spellKeyPairs(A, B, map, d, key.cols), okuma, dates, keyShown: keyShown(A, B, map, d, key) };
 }
 /** Kaydedilmiş ayar: sütun adlarıyla eşleştirme ve anahtar (bir sonraki ayın dosyalarına uygulanır).
  *  auto verilirse, otomatik eşleştirmeyle aynı olan çiftler kendi nedenini ("aynı ad", "benzer") korur. */

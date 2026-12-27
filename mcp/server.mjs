@@ -63,8 +63,16 @@ const P = {
 };
 
 const filterOf = a => cleanFilter({ field: { eski: 'old', yeni: 'new' }[a.suzgec_alani] || 'diff', min: a.en_az, max: a.en_cok, pct: a.en_az_yuzde, dir: { artan: 'up', azalan: 'down' }[a.yon] || 'all' });
-async function run({ eski, yeni, sayfa_eski, sayfa_yeni, anahtar, olcu, olcu_turu, boyut, tolerans, buyuk_kucuk_harf_yok, bastaki_sifir_yok, sayi_yazimi }) {
-  const fa = await readFile(await checkPath(eski)), fb = await readFile(await checkPath(yeni));
+/** Dosyayı okur; okunamıyorsa nedeni (kapanmayan tırnak ve satırı, başlık uyuşmazlığı) cümleyle söylenir, "tablo değil" denmez */
+async function oku(p, dil) {
+  const yol = await checkPath(p);
+  try { return await readFile(yol); } catch (e) {
+    if (!e || e.code !== 'okuma') throw e;
+    const n = noteText(makeT(dil || 'tr'), 'okuma', { name: path.basename(yol), neden: e.neden, satir: e.satir }); throw new Error(`${n.title}: ${n.text}`);
+  }
+}
+async function run({ eski, yeni, sayfa_eski, sayfa_yeni, anahtar, olcu, olcu_turu, boyut, tolerans, buyuk_kucuk_harf_yok, bastaki_sifir_yok, sayi_yazimi, dil }) {
+  const fa = await oku(eski, dil), fb = await oku(yeni, dil);
   const sa = pickSheet(fa, sayfa_eski), sb = pickSheet(fb, sayfa_yeni || sa.name);
   const settings = { tol: tolerans || 0, ci: !!buyuk_kucuk_harf_yok, zeros: !!bastaki_sifir_yok, measure: olcu || undefined, measureKind: olcu && olcu_turu ? (olcu_turu === 'toplanir' ? 'sum' : 'unit') : undefined, dim: boyut || undefined, styles: sayi_yazimi || undefined };
   // Excel'de yüzde biçimli hücreler (K58): "15%" metniyle %15 biçimli 0,15 aynı değer, aynı yüzde sütunu
@@ -114,7 +122,7 @@ server.registerTool('sayfalari_karsilastir', {
   inputSchema: kati({ eski: P.eski, yeni: P.yeni, dil: P.dil }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async args => {
-  const lang = args.dil || 'tr', t = makeT(lang), fa = await readFile(await checkPath(args.eski)), fb = await readFile(await checkPath(args.yeni)), S = sheetPairs(fa, fb), out = [`## ${fa.name} → ${fb.name}`, ''];
+  const lang = args.dil || 'tr', t = makeT(lang), fa = await oku(args.eski, lang), fb = await oku(args.yeni, lang), S = sheetPairs(fa, fb), out = [`## ${fa.name} → ${fb.name}`, ''];
   S.pairs.slice(0, 40).forEach(([x, y]) => {
     let r; try { r = sheetRow(x.name, y.name, compare(x.rows, y.rows, {}, { pctA: x.pct || [], pctB: y.pct || [] })); } catch (e) { r = { ok: false }; }
     const n = x.name === y.name ? x.name : `${x.name} → ${y.name}`;
@@ -130,10 +138,11 @@ server.registerTool('sicramalari_bul', {
   inputSchema: kati({ dosyalar: z.array(z.string()).min(1).max(36).describe('Paths of the period files (.xlsx, .xls, .csv) inside the allowed folder, any order: they are sorted by the month/year in the file name; if that cannot be read, the given order is used. One workbook with month sheets also works'), olcu: P.olcu, dil: P.dil }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async args => {
-  const lang = args.dil || 'tr', t = makeT(lang), W = []; for (const f of args.dosyalar) W.push(await readFile(await checkPath(f)));
+  const lang = args.dil || 'tr', t = makeT(lang), W = []; for (const f of args.dosyalar) W.push(await oku(f, lang));
   const one = W.length === 1 ? periodSheets(W[0]) : null, O = sortPeriods(one ? one.map(s => ({ name: s.name, rows: s.rows, pct: s.pct })) : W.map(w => { const s = pickSheet(w); return { name: w.name, rows: s.rows, pct: s.pct }; }));
   if (O.list.length < 4) return text(t('mo.few', { n: O.list.length }));
   const S = seriesOf(O.list, { measure: args.olcu }); if (!S.ok) return text(t('mo.bad.' + S.blocked)); const F = findJumps(S), lb = i => periodLabel(lang, S.periods[i]), out = [`## ${S.measure} · ${lb(0)} → ${lb(S.periods.length - 1)}`, ''];
+  O.list.forEach(m => { const k = m.rows.okuma && m.rows.okuma.atlananlar.length; if (k) out.push('! ' + t('mo.skip', { name: m.name, n: k, r: m.rows.okuma.atlananlar[0].satir })); });
   if (!O.sorted) out.push('! ' + t('mo.order')); if (S.missing.length) out.push('! ' + t('mo.missing', { names: S.missing.join(', ') }));
   F.common.forEach(c => out.push(t(c.change > 0 ? 'mo.commonUp' : 'mo.commonDown', { p: lb(c.t), v: fmt(lang, Math.abs(c.change) * 100, false, 1) })));
   ['new', 'stay', 'back'].forEach(k => { const l = F.jumps.filter(j => j.tag === k); if (!l.length) return; out.push('', `### ${t('mo.tag.' + k)} (${l.length})`, ...l.slice(0, 50).map(j => `- ${j.it.label}${j.it.ctx ? ` (${j.it.ctx.replace(/\s+/g, ' ').slice(0, 80)})` : ''}: ${jumpText(t, lang, S, j)}`)); if (l.length > 50) out.push(`… +${l.length - 50}`); });

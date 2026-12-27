@@ -124,7 +124,7 @@ async function load(side, file) {
     // Okunamayan dosya o tarafı boşaltır: eski dosyanın (ya da örneğin) sonucu yeni dosyanınmış gibi görünmesin
     if (state.sample) { state.sample = false; state.wb = { a: null, b: null }; state.name = { a: '', b: '' }; }
     state.wb[side] = null; state.name[side] = '';
-    state.notes.push({ side, code: e && e.code ? e.code : 'notTable', args: { name: file.name } });
+    state.notes.push({ side, code: e && e.code ? e.code : 'notTable', args: { name: file.name, neden: e && e.neden, satir: e && e.satir } });
   }
   state.all = null; renderFiles();
   if (state.wb.a && state.wb.b) run(); else { state.run++; dropRun(); setBusy(false); state.res = null; render(); }   // süren hesabın sonucu artık başka dosyaya aittir

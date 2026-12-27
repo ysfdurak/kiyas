@@ -1,5 +1,6 @@
 // Kıyas · arayüz ve sonuç metinleri (TR/EN). Web ve MCP aynı cümleleri kullanır.
 import { parseNumber, isPctPair, errName } from './core.js';
+import { kodMetni, uyariMetni } from './ice-aktarma.js';
 
 export const LANGS = ['tr', 'en'];
 const D = {
@@ -68,6 +69,11 @@ const D = {
     'n.dateBad': 'Okunamayan tarih|{file}, "{col}" sütununda {n} hücre tarih olarak tanınmadı, metin olarak karşılaştırıldı (örnek: "{ex}").',
     'n.dateMixed': 'Gün-ay sırası karışık|{file}, "{col}" sütununda hem gün-ay hem ay-gün sırasıyla yazılmış tarihler var. Sütun {order} okundu; bu sıraya uymayan {n} hücre tarih olarak tanınmadı, metin olarak karşılaştırıldı (örnek: "{ex}"). 12 ve altındaki günlerde sıra değerden anlaşılmaz: dosyada yazımı tekleştir.', 'date.dmy': 'gün-ay-yıl', 'date.mdy': 'ay-gün-yıl',
     'n.dateSerial': 'Excel seri numarası tarihe çevrildi|{file}, "{col}" sütunu sayı olarak duruyordu ({ex}); öbür dosyada tarih olduğu için Excel tarihi sayıldı: {ex} = {as}.',
+    'n.okuma': 'Dosya okunamadı|{name}: {neden}{satirNot}', 'n.okumaSatir': ' Satır {n}.', 'n.okumaUyari': 'Dosya okunurken|{file}: {metin}',
+    'n.alanAtla': 'Okunamayan satır, toplamlar eksik|{file}: {n} satırın alan sayısı başlıkla tutmuyor (başlıkta {g} alan), sütunlar kaymasın diye alınmadı (satır {satirlar}). Okunan + alınmayan: {okunan} + {n} = {veri}. {ikiz}Çoğunlukla nedeni tırnaksız yazılmış ayraç; dosyayı Excel\'den .xlsx olarak almak çözer.',
+    'n.alanIkiz': 'Öbür dosyada karşılığı bulunan {k} satır da kıyasa alınmadı; "kalkan" ya da "eklenen" sayılmadı. ',
+    'n.alanKisa': 'Sonu eksik satırlar|{file}: {n} satırda sondaki alanlar yazılmamış, boş hücre sayıldı (başlıkta {g} alan; ilk örnek: satır {ilk}). Bu satırlarda boş görünen hücreler dosyada eksik olabilir.',
+    'n.spellKeys': 'Anahtar yalnız yazımda ayrışıyor|{n} eklenen satırın anahtarı, kalkan bir satırınkinden yalnız yazımıyla ayrılıyor ({ex}). Ayrı kod sayıldı. Aynı kalemse dosyalardan birinde kodun yazımı değişmiştir; yazımı düzeltip yeniden seç.',
     'n.zeroKeys': 'Baştaki sıfır|{n} eklenen satırın anahtarı, kalkan bir satırınkinden yalnız baştaki sıfırlarla ayrılıyor ({ex}). Aynı kalemse dosyalardan birinde kod biçimi değişmiş olabilir.', 'n.zerosBtn': 'Bu ayarı aç: baştaki sıfırları yok say', 'n.zerosOn': 'Baştaki sıfır yok sayıldı|Anahtarda yalnız rakamdan oluşan değerlerin baştaki sıfırları atıldı ("00123" ile 123 aynı satır). "001" ile "1" iki ayrı kayıtsa ayarı "Karşılaştırma ayarları"ndan kapat.',
     'n.webPage': 'Dosya tablo olarak okunamadı|{name} Excel dosyası değil, web sayfası ya da XML. Excel\'de açıp "Farklı kaydet" ile .xlsx yap, sonra yeniden seç.',
     'n.noHeader': 'Başlık satırı yok|{file}: ilk satır da veriye benziyor, kıyasa girdi. Sütunlar #1, #2 diye adlandırıldı.',
@@ -148,6 +154,14 @@ const D = {
     'n.dateBad.one': 'Unreadable dates|{file}, column "{col}": 1 cell was not recognised as a date and was compared as text (example: "{ex}").',
     'n.dateMixed': 'Mixed day and month order|{file}, column "{col}" has dates written both day first and month first. The column was read as {order}; {n} cells that do not fit were not recognised as dates and were compared as text (example: "{ex}"). For days up to 12 the order cannot be told from the value: make the spelling consistent in the file.', 'date.dmy': 'day-month-year', 'date.mdy': 'month-day-year',
     'n.dateSerial': 'Excel serial number read as a date|{file}, column "{col}" held plain numbers ({ex}); because the other file has dates there, they were read as Excel dates: {ex} = {as}.',
+    'n.okuma': 'The file could not be read|{name}: {neden}{satirNot}', 'n.okumaSatir': ' Row {n}.', 'n.okumaUyari': 'While reading the file|{file}: {metin}',
+    'n.alanAtla': 'Unreadable rows, totals are incomplete|{file}: {n} rows do not have the same number of fields as the header ({g} fields) and were left out so that columns do not shift (rows {satirlar}). Read + left out: {okunan} + {n} = {veri}. {ikiz}The usual cause is an unquoted delimiter; exporting the file as .xlsx fixes it.',
+    'n.alanAtla.one': 'Unreadable row, totals are incomplete|{file}: 1 row does not have the same number of fields as the header ({g} fields) and was left out so that columns do not shift (row {satirlar}). Read + left out: {okunan} + {n} = {veri}. {ikiz}The usual cause is an unquoted delimiter; exporting the file as .xlsx fixes it.',
+    'n.alanIkiz': 'Their counterparts in the other file ({k}) were left out too and are not counted as "removed" or "added". ',
+    'n.alanKisa': 'Rows with missing last fields|{file}: the last fields are not written in {n} rows and were read as empty cells (the header has {g} fields; first one: row {ilk}). Cells that look empty in these rows may be missing from the file.',
+    'n.alanKisa.one': 'Row with missing last fields|{file}: the last fields are not written in 1 row and were read as empty cells (the header has {g} fields; row {ilk}). Cells that look empty in this row may be missing from the file.',
+    'n.spellKeys': 'Keys differ only in how they are written|{n} added rows have a key that differs from a removed row\'s key only in how it is written ({ex}). They were treated as different codes. If it is the same item, the way the code is written changed in one of the files; correct it and choose the file again.',
+    'n.spellKeys.one': 'Keys differ only in how they are written|1 added row has a key that differs from a removed row\'s key only in how it is written ({ex}). They were treated as different codes. If it is the same item, the way the code is written changed in one of the files; correct it and choose the file again.',
     'n.zeroKeys': 'Leading zeros|{n} added rows have a key that differs from a removed row\'s key only by leading zeros ({ex}). If it is the same item, the code format changed in one of the files.',
     'n.zeroKeys.one': 'Leading zeros|1 added row has a key that differs from a removed row\'s key only by leading zeros ({ex}). If it is the same item, the code format changed in one of the files.', 'n.zerosBtn': 'Turn on: ignore leading zeros', 'n.zerosOn': 'Leading zeros ignored|Leading zeros were dropped from all-digit key values ("00123" and 123 are the same row). If "001" and "1" are two different records, turn this off in "Comparison settings".',
     'n.webPage': 'The file could not be read as a table|{name} is a web page or XML, not an Excel file. Open it in Excel, save it as .xlsx and choose it again.',
@@ -309,7 +323,12 @@ export function keyText(t, res) {
   const s = key.reason === 'none' ? t('key.none') : (key.reason === 'saved' || key.reason === 'manual') ? (key.cols.length ? t('key.' + key.reason) : t('key.noneChosen')) : t('key.' + key.reason, { cols, a: key.dupA, b: key.dupB });
   return key.reason !== 'none' && key.cols.length && key.overlap < 0.3 ? `${s} ${t('key.lowOverlap', { p: Math.round(key.overlap * 100) })}` : s;
 }
-export function noteText(t, code, args = {}) { const [title, text] = t('n.' + code, args).split('|'); return { title, text: text || '' }; }
+export function noteText(t, code, args = {}) {
+  // Okuma hatasının nedeni ortak paketin cümlesidir; dil değişince yeniden kurulur
+  if (args.neden) args = { ...args, neden: kodMetni(args.neden, t.lang), satirNot: args.satir ? t('n.okumaSatir', { n: args.satir }) : '' };
+  if (args.uyari) args = { ...args, metin: uyariMetni(args.uyari, t.lang) };
+  const [title, text] = t('n.' + code, args).split('|'); return { title, text: text || '' };
+}
 
 /**
  * Sonuçtan çıkan notlar (web kartları ve MCP aynı listeyi kullanır). level: 'info' bilgi, 'err' sonuç yanlış olabilir, boş: dikkat.
@@ -318,6 +337,13 @@ export function noteText(t, code, args = {}) { const [title, text] = t('n.' + co
 export function resultNotes(t, res) {
   const { A, B, diff: d } = res, out = [];
   [[A, 'a'], [B, 'b']].forEach(([T, f]) => { if (T.noHeader) out.push({ code: 'noHeader', args: { file: t('side.' + f) } }); });
+  // CSV okuyucusunun söyledikleri (K4): alınmayan satır her zaman sayısıyla yazılır, öbür dosyadaki karşılığı ayrı sayılır (K5)
+  if (res.okuma) [['a', A, res.okuma.twinB], ['b', B, res.okuma.twinA]].forEach(([f, T, ikiz]) => {
+    const o = res.okuma[f]; if (!o) return; const file = t('side.' + f), l = o.atlananlar, dolu = o.uyarilar.find(u => u.kod === 'alan-dolduruldu');
+    if (l.length) { const u = o.uyarilar.find(x => x.kod === 'alan-sayisi'); out.push({ code: 'alanAtla', level: 'err', args: { file, n: l.length, g: u.beklenen, veri: u.veri, okunan: u.veri - l.length, satirlar: l.slice(0, 10).map(x => x.satir).join(', ') + (l.length > 10 ? ', …' : ''), ikiz: ikiz ? t('n.alanIkiz', { k: ikiz }) : '' } }); }
+    if (dolu) out.push({ code: 'alanKisa', args: { file, n: dolu.sayi, g: dolu.beklenen, ilk: dolu.ilk } });
+    o.uyarilar.filter(u => !/^(alan-|onay-)/.test(u.kod)).forEach(u => out.push({ code: 'okumaUyari', level: u.kod === 'ters-bolu-kacis' ? 'info' : 'err', args: { file, uyari: u } }));
+  });
   if (res.blocked) return out;
   [[A, 'a'], [B, 'b']].forEach(([T, f]) => { if (T.errs.length) out.push({ code: 'errCells', level: 'err', args: { file: t('side.' + f), n: T.errs.length, list: T.errs.slice(0, 3).map(e => t('err.cell', { r: e.row, c: T.columns[e.c].name, code: errName(e.code, t.lang) })).join(', ') + (T.errs.length > 3 ? ', …' : '') } }); });
   if (A.merged + B.merged) out.push({ code: 'merged', level: 'info', args: { n: A.merged + B.merged } });
@@ -353,6 +379,7 @@ export function resultNotes(t, res) {
   if (ks.norm) out.push({ code: 'keyNorm', level: 'info', args: { n: ks.norm.n, ex: ks.norm.ex.map(([a, b]) => `${q(a)} ↔ ${q(b)}`).join(', ') } });
   if (ks.wide) out.push({ code: ks.wide.ex.length ? 'keyWide' : 'keyWideNoEx', level: 'info', args: { col: pairName(res, ks.wide.col), cols: res.key.cols.map(k => pairName(res, k)).join(' + '), ex: ks.wide.ex.map(q).join(', ') } });
   if (res.opts && res.opts.zeros) out.push({ code: 'zerosOn', level: 'info' });
+  if (res.spellKeys && res.spellKeys.length) out.push({ code: 'spellKeys', level: 'err', args: { n: res.spellKeys.length, ex: res.spellKeys.slice(0, 3).map(([a, b]) => `${q(a)} ↔ ${q(b)}`).join(', ') } });
   if (res.zeroKeys && res.zeroKeys.length) out.push({ code: 'zeroKeys', action: 'zerosOn', args: { n: res.zeroKeys.length, ex: res.zeroKeys.slice(0, 3).map(([a, b]) => `${a} ↔ ${b}`).join(', ') } });
   return out;
 }
