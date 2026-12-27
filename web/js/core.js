@@ -489,7 +489,7 @@ const PLACE_WORD = /^(depo|deposu|warehouse|wh|ambar|lokasyon|lokasyonu|location
 // Tesis ve şube: kod bir iki haneli sayı da olabilir (Şube 3)
 const SITE_WORD = /^(şube|şubesi|sube|işyeri|isyeri|tesis|tesisi|fabrika|mağaza|mağazası|plant|site|branch|store|werk|werks|lagerort|lgort|lgnum|lgtyp|lgpla|lagerplatz)$/, SITE_NAME = /(^|\s)(iş|üretim|is|uretim)\syeri$/;
 const siteName = name => isWord(SITE_WORD, lastWord(name)) || SITE_NAME.test(words(name).join(' '));
-const SPOT_WORD = /^(depo|deposu|dp|warehouse|wh|ambar|lokasyon|lokasyonu|location|loc|adres|adresi|hücre|göz|raf|lot|lotu|parti|partisi|batch|charg|charge)$/;
+const SPOT_WORD = /^(depo|deposu|dp|warehouse|wh|ambar|lokasyon|lokasyonu|location|loc|adres|adresi|hücre|göz|raf|lot|lotu|parti|partisi|batch|charg|charge|seri|serial)$/;
 // Bitişik kısaltma büyük harften bölünür: "SipKlm" → sip, klm. "Delivery Note" gibi adlarda "note" belgenin kendisidir, sözcük sayılmaz
 const words = name => { const w = norm(String(name == null ? '' : name).replace(/(\p{Ll})(?=\p{Lu})/gu, '$1 ')).split(/[^\p{L}\p{N}]+/u).filter(Boolean); if (w.length > 1 && w[w.length - 1] === 'note' && /^(delivery|delıvery|dispatch|dıspatch|shipping|shıppıng|goods|credit|credıt|debit|debıt)$/.test(w[w.length - 2])) w.pop(); return w; };
 const lastWord = name => words(name).pop() || '';
@@ -609,10 +609,10 @@ function contest(A, B, pairs, found, { cands, lines, docs, skip, isNamed, isId, 
   // rastlantıyla satırları ayırabilir; hiçbir satır kazandırmayan aday kanıt değildir)
   const firm = win === lined || (win.ks.length === 1 && keyName(name(win.ks[0]))), near = ks => isId(ks) || ks.every(k => win.ks.includes(k)) || win.ks.every(k => ks.includes(k));
   // Söylenen fark yalnız kimlik üzerine olur: rakibin eklediği her sütun belge/kod no, kalem ya da depo, lokasyon, lot olmalıdır. Tarih, açıklama ve
-  // raf ekleyen aday hiç, malzeme ekleyen aday yeni eşleşme bulmuyorsa söylenmez: böyle aday doğru anahtarı yalnız gereksiz yere böler
+  // raf ekleyen aday hiç, malzeme ekleyen aday yeni eşleşme bulmuyorsa ve seçilen anahtar zaten kimlik sütunlarındansa söylenmez: böyle aday doğru anahtarı yalnız gereksiz yere böler
   const stock = k => /^(malzeme|material|ürün|stok|sku|item|article|artikel|matnr)$/.test(words(name(k)).find(w => /^(malzeme|material|materıal|ürün|stok|sku|item|ıtem|article|artıcle|artikel|matnr)$/.test(w))?.replace(/ı/g, 'i') || '');
   const code = k => lastWord(name(k)) !== 'raf' && A.columns[pairs[k].a].type !== 'date' && (line.includes(k) || isNamed(k) || spot(k));
-  rivals.forEach(ks => { const more = ks.filter(k => !win.ks.includes(k)); ks.mute = !more.every(code); ks.weak = (firm && !near(ks)) || more.some(stock); });
+  rivals.forEach(ks => { const more = ks.filter(k => !win.ks.includes(k)); ks.mute = !more.every(code); ks.weak = (firm && !near(ks)) || (more.some(stock) && win.ks.every(k => ks.includes(k) || code(k))); });
   return { found: { ks: win.ks.slice().sort((x, y) => x - y), r: { a: 0, b: 0, unique: true } }, rivals };
 }
 /** wide ile eşlenip narrow'da ayrı düşen satırların geri kalanı (narrow sütunları dışında) çoğunlukla aynı mı? Öyleyse fark, o sütundaki bilgi değişikliğidir. */
