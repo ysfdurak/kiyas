@@ -22,6 +22,9 @@ export function similarity(a, b) {
 const TR_NUM = /^[-+]?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?$/;      // 1.234,56 · 1234,5 · 1.234
 const EN_NUM = /^[-+]?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/;      // 1,234.56 · 1234.5 · 1,234
 const strip = s => s.replace(/[\s  ]/g, '').replace(/^(₺|TL|TRY|\$|€|USD|EUR)|(₺|TL|TRY|\$|€|USD|EUR)$/gi, '');
+// Eksi yazımları (ortak kural K3 eki): −250 (U+2212) ve sayıya bitişik –250 düz eksi olur; tire yalnız başta ya da sondaysa eksidir ("10-20" değil)
+const EKSI_VAR = /[\u2010-\u2013\u2212\ufe63\uff0d]/;
+const EKSI_BAS = /^(\(?\s*(?:₺|TL|TRY|\$|€|USD|EUR)?\s*)(?:[\u2010\u2011\u2212\ufe63\uff0d]|[\u2012\u2013](?=\S))/i, EKSI_SON = /(\S)(\s*)(?:[\u2010\u2011\u2212\ufe63\uff0d]|(?<!\s)[\u2012\u2013])$/;
 /** Yüzde işaretli metin mi? "15%", "%15" (Türkçe yazım), "-%2,5", "(15%)". */
 export const isPctText = v => typeof v === 'string' && /^[-+(]?\s*%|%\s*\)?$/.test(v.trim()) && (v.match(/%/g) || []).length === 1;
 /**
@@ -34,10 +37,10 @@ export function parseNumber(v, style, strict = false) {
   if (typeof v !== 'string') return null;
   // Hızlı yol: yalın sayıda para simgesi, boşluk ve yüzde aranmaz; rakamsız metin hiç denenmez (300 bin satırda sürenin yarısıydı)
   const plain = /^[-+]?\d[\d.,]*$/.test(v); if (!plain && !/\d/.test(v)) return null;
-  let s = plain ? v : strip(v.trim()); if (!s) return null;
-  let neg = false; if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
-  else if (s.charCodeAt(s.length - 1) === 45 && /^[\d.,]+-$/.test(s)) { neg = true; s = s.slice(0, -1); }   // SAP: 1.234,56-
-  else if (s.charCodeAt(0) === 0x2212) s = '-' + s.slice(1);           // Unicode eksi: −1.234,56
+  let s = plain ? v : strip(EKSI_VAR.test(v) ? v.trim().replace(EKSI_BAS, '$1-').replace(EKSI_SON, '$1$2-') : v.trim()); if (!s) return null;
+  let neg = false; if (/^\(.*\)$/.test(s)) { neg = true; s = strip(s.slice(1, -1).replace(/^-/, '')); if (s.charCodeAt(0) === 45) return null; }   // (250), (-250), (250 TL): hep eksi
+  else if (s.charCodeAt(s.length - 1) === 45) { s = strip(s.slice(0, -1)); if (!/^[\d.,%]+$/.test(s)) return null; neg = true; }   // SAP: 1.234,56- · 250 TL-
+  else if (/^-[^\d.,%]/.test(s)) s = '-' + strip(s.slice(1));           // −₺250
   let pct = false;
   const lead = /^([-+]?)%(.+)$/.exec(s);
   if (lead) { s = lead[1] + lead[2]; pct = true; } else if (/.%$/.test(s)) { s = s.slice(0, -1); pct = true; }
@@ -376,6 +379,9 @@ function profile(vals, pctCells = 0, forced = null, name = '', anyDate = false) 
   if (type === 'date') { style = forced === 'mdy' || forced === 'dmy' ? forced : ord.order; dateSure = ord.sure || style === forced; }
   // Benzersizlik anahtar kuralıyla sayılır: "1E3" ile "1000" iki ayrı değerdir (K3); yoksa kod sütunu benzersiz görünmez ve anahtar genişler
   const uniq = new Set(kinds.map(v => normValue(v, type, style, KEY_OPT))).size;
+  // Sayı sütununda okunamayan hücre toplama girmez; sayısı ve bir örneği notla söylenir (K3 eki, K5)
+  let numBad = null;
+  if (type === 'number') { let k = 0, ex = null; for (const [v, c] of seen) if (parseNumber(v, style) == null) { k += c; if (ex == null) ex = String(v).trim(); } if (k) numBad = { n: k, ex }; }
   // Tarih sütununda tarih olarak okunamayan hücreler metin olarak karşılaştırılır; sayısı ve bir örneği notla söylenir (K3)
   let dateBad = null;
   if (type === 'date') { let k = 0, ex = null; for (const [v, c] of seen) if (dateOf(v, style) == null) { k += c; if (ex == null) ex = String(v).trim(); } if (k) dateBad = { n: k, ex }; }
@@ -395,7 +401,7 @@ function profile(vals, pctCells = 0, forced = null, name = '', anyDate = false) 
     if (diff && both.length === strs.length) { ambiguous = { ex: diff.trim(), as: parseNumber(diff, style) }; evidence = false; }
   }
   const flag = integer && nonEmpty.length > 10 && uniq === 2 && kinds.every(v => { const x = parseNumber(v, style); return x === 0 || x === 1; });
-  return { type, style, evidence, flag, blank: 1 - nonEmpty.length / (vals.length || 1), unique: uniq / n, distinct: uniq, integer, decimals, percent, ambiguous, dateSure, dateBad, dateMixed: type === 'date' && !!(ord && ord.mixed) };
+  return { type, style, evidence, flag, blank: 1 - nonEmpty.length / (vals.length || 1), unique: uniq / n, distinct: uniq, integer, decimals, percent, ambiguous, numBad, dateSure, dateBad, dateMixed: type === 'date' && !!(ord && ord.mixed) };
 }
 
 // Binlik boşluk hangi Unicode boşluğuyla yazılırsa yazılsın aynıdır (00A0, 2007, 2009, 202F …; dışa aktaran programa göre değişir)
@@ -1002,7 +1008,7 @@ function resolveStyles(A, B, map, styles) {
 /**
  * Tarih sütunlarında sessiz kalan durumlar (K3). Davranış: bir dosyada tarih, öbüründe Excel seri numarası olan sütun tarihe çevrilir
  * (dateSerial, bilgi); bir dosyada tarih olup öbüründe tarih olarak tanınmayan sütun metin olarak karşılaştırılır ve söylenir (dateText);
- * tarih sütununda okunamayan hücreler (dateBad) ve gün-ay sırası karışık sütun (dateMixed) söylenir. Dönüş: [{ code, side, col, n, ex, as }].
+ * tarih ya da sayı sütununda okunamayan hücreler (dateBad, numBad) ve gün-ay sırası karışık sütun (dateMixed) söylenir. Dönüş: [{ code, side, col, n, ex, as }].
  */
 function dateIssues(A, B, map) {
   const out = [], first = (T, i, bad) => { for (const r of T.rows) { const v = r[i]; if (v != null && (!bad || dateOf(v, 'dmy') == null)) return String(v).trim(); } return ''; };
@@ -1024,6 +1030,7 @@ function dateIssues(A, B, map) {
       if (c.type !== 'date' && o.type === 'date' && T.rows.some(r => r[i] != null)) out.push({ code: 'dateText', level: 'err', side, col: c.name, ex: first(T, i, true) || first(T, i, false), other: first(O, j, false) });
       else if (c.type === 'text' && c.dateLike) out.push({ code: 'dateText', level: 'err', side, col: c.name, ex: c.dateLike.ex, other: c.dateLike.other });
       else if (c.type === 'date' && c.dateMixed) out.push({ code: 'dateMixed', level: 'err', side, col: c.name, n: c.dateBad ? c.dateBad.n : 0, ex: c.dateBad ? c.dateBad.ex : first(T, i, false), order: c.style === 'mdy' ? 'mdy' : 'dmy' });
+      else if (c.type === 'number' && c.numBad) out.push({ code: 'numBad', level: 'err', side, col: c.name, n: c.numBad.n, ex: c.numBad.ex });
       else if (c.type === 'date' && c.dateBad) out.push({ code: 'dateBad', level: 'err', side, col: c.name, n: c.dateBad.n, ex: c.dateBad.ex });
     });
   });
