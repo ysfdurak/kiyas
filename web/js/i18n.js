@@ -72,6 +72,8 @@ const D = {
     'n.okuma': 'Dosya okunamadı|{name}: {neden}{satirNot}', 'n.okumaSatir': ' Satır {n}.', 'n.okumaUyari': 'Dosya okunurken|{file}: {metin}',
     'n.alanAtla': 'Okunamayan satır, toplamlar eksik|{file}: {n} satırın alan sayısı başlıkla tutmuyor (başlıkta {g} alan), sütunlar kaymasın diye alınmadı (satır {satirlar}). Okunan + alınmayan: {okunan} + {n} = {veri}. {ikiz}Çoğunlukla nedeni tırnaksız yazılmış ayraç; dosyayı Excel\'den .xlsx olarak almak çözer.',
     'n.alanIkiz': 'Öbür dosyada karşılığı bulunan {k} satır da kıyasa alınmadı; "kalkan" ya da "eklenen" sayılmadı. ',
+    'n.alanKisa2': 'Sonu eksik satırlar|İki dosyada {n} satırda sondaki alanlar yazılmamış, boş hücre sayıldı (eskide {a}, ilki satır {ilkA}; yenide {b}, ilki satır {ilkB}).',
+    'n.bozukHarf': 'Harfler bozuk|{file}: {n} yerde Türkçe harfler bozulmuş ("{ex}", doğrusu "{as}" olmalı). Dosya kaydedilirken harf kodlaması iki kez çevrilmiş; bu hücreler "değişti" görünebilir. Dosyayı kaynağından UTF-8 olarak yeniden alın.',
     'n.alanKisa': 'Sonu eksik satırlar|{file}: {n} satırda sondaki alanlar yazılmamış, boş hücre sayıldı (başlıkta {g} alan; ilk örnek: satır {ilk}). Bu satırlarda boş görünen hücreler dosyada eksik olabilir.',
     'n.spellKeys': 'Anahtar yalnız yazımda ayrışıyor|{n} eklenen satırın anahtarı, kalkan bir satırınkinden yalnız yazımıyla ayrılıyor ({ex}). Ayrı kod sayıldı. Aynı kalemse dosyalardan birinde kodun yazımı değişmiştir; yazımı düzeltip yeniden seç.',
     'n.zeroKeys': 'Baştaki sıfır|{n} eklenen satırın anahtarı, kalkan bir satırınkinden yalnız baştaki sıfırlarla ayrılıyor ({ex}). Aynı kalemse dosyalardan birinde kod biçimi değişmiş olabilir.', 'n.zerosBtn': 'Bu ayarı aç: baştaki sıfırları yok say', 'n.zerosOn': 'Baştaki sıfır yok sayıldı|Anahtarda yalnız rakamdan oluşan değerlerin baştaki sıfırları atıldı ("00123" ile 123 aynı satır). "001" ile "1" iki ayrı kayıtsa ayarı "Karşılaştırma ayarları"ndan kapat.',
@@ -158,6 +160,9 @@ const D = {
     'n.alanAtla': 'Unreadable rows, totals are incomplete|{file}: {n} rows do not have the same number of fields as the header ({g} fields) and were left out so that columns do not shift (rows {satirlar}). Read + left out: {okunan} + {n} = {veri}. {ikiz}The usual cause is an unquoted delimiter; exporting the file as .xlsx fixes it.',
     'n.alanAtla.one': 'Unreadable row, totals are incomplete|{file}: 1 row does not have the same number of fields as the header ({g} fields) and was left out so that columns do not shift (row {satirlar}). Read + left out: {okunan} + {n} = {veri}. {ikiz}The usual cause is an unquoted delimiter; exporting the file as .xlsx fixes it.',
     'n.alanIkiz': 'Their counterparts in the other file ({k}) were left out too and are not counted as "removed" or "added". ',
+    'n.alanKisa2': 'Rows with missing last fields|In the two files, the last fields are not written in {n} rows and were read as empty cells (old: {a}, first one row {ilkA}; new: {b}, first one row {ilkB}).',
+    'n.bozukHarf': 'Garbled letters|{file}: letters are garbled in {n} places ("{ex}" should be "{as}"). The text encoding was converted twice when the file was saved; these cells may look "changed". Export the file from its source again as UTF-8.',
+    'n.bozukHarf.one': 'Garbled letters|{file}: letters are garbled in 1 place ("{ex}" should be "{as}"). The text encoding was converted twice when the file was saved; this cell may look "changed". Export the file from its source again as UTF-8.',
     'n.alanKisa': 'Rows with missing last fields|{file}: the last fields are not written in {n} rows and were read as empty cells (the header has {g} fields; first one: row {ilk}). Cells that look empty in these rows may be missing from the file.',
     'n.alanKisa.one': 'Row with missing last fields|{file}: the last fields are not written in 1 row and were read as empty cells (the header has {g} fields; row {ilk}). Cells that look empty in this row may be missing from the file.',
     'n.spellKeys': 'Keys differ only in how they are written|{n} added rows have a key that differs from a removed row\'s key only in how it is written ({ex}). They were treated as different codes. If it is the same item, the way the code is written changed in one of the files; correct it and choose the file again.',
@@ -336,15 +341,19 @@ export function noteText(t, code, args = {}) {
  * Dosya düzeyindeki notlar (okunamadı, sayfa farkı, formül değeri) çağıran tarafta eklenir.
  */
 export function resultNotes(t, res) {
-  const { A, B, diff: d } = res, out = [];
+  const { A, B, diff: d } = res, out = [], kisa = [], harf = [];
   [[A, 'a'], [B, 'b']].forEach(([T, f]) => { if (T.noHeader) out.push({ code: 'noHeader', args: { file: t('side.' + f) } }); });
   // CSV okuyucusunun söyledikleri (K4): alınmayan satır her zaman sayısıyla yazılır, öbür dosyadaki karşılığı ayrı sayılır (K5)
   if (res.okuma) [['a', A, res.okuma.twinB], ['b', B, res.okuma.twinA]].forEach(([f, T, ikiz]) => {
     const o = res.okuma[f]; if (!o) return; const file = t('side.' + f), l = o.atlananlar, dolu = o.uyarilar.find(u => u.kod === 'alan-dolduruldu');
     if (l.length) { const u = o.uyarilar.find(x => x.kod === 'alan-sayisi'); out.push({ code: 'alanAtla', level: 'err', args: { file, n: l.length, g: u.beklenen, veri: u.veri, okunan: u.veri - l.length, satirlar: l.slice(0, 10).map(x => x.satir).join(', ') + (l.length > 10 ? ', …' : ''), ikiz: ikiz ? t('n.alanIkiz', { k: ikiz }) : '' } }); }
-    if (dolu) out.push({ code: 'alanKisa', args: { file, n: dolu.sayi, g: dolu.beklenen, ilk: dolu.ilk } });
+    if (dolu) kisa.push({ file, n: dolu.sayi, g: dolu.beklenen, ilk: dolu.ilk });
+    if (o.bozukHarf) harf.push({ file, ...o.bozukHarf });
     o.uyarilar.filter(u => !/^(alan-|onay-)/.test(u.kod)).forEach(u => out.push({ code: 'okumaUyari', level: u.kod === 'ters-bolu-kacis' ? 'info' : 'err', args: { file, uyari: u } }));
   });
+  // Sondaki boş alanları yazmayan program bunu iki dosyada da yapar: dosya başına ayrı uyarı değil, sayılarıyla tek satır
+  if (kisa.length > 1) out.push({ code: 'alanKisa2', args: { n: kisa[0].n + kisa[1].n, a: kisa[0].n, b: kisa[1].n, ilkA: kisa[0].ilk, ilkB: kisa[1].ilk } }); else if (kisa.length) out.push({ code: 'alanKisa', args: kisa[0] });
+  if (harf.length) out.push({ code: 'bozukHarf', level: 'err', args: { file: harf.map(x => x.file).join(' + '), n: harf.reduce((k, x) => k + x.n, 0), ex: harf[0].ex, as: harf[0].as } });
   if (res.blocked) return out;
   [[A, 'a'], [B, 'b']].forEach(([T, f]) => { if (T.errs.length) out.push({ code: 'errCells', level: 'err', args: { file: t('side.' + f), n: T.errs.length, list: T.errs.slice(0, 3).map(e => t('err.cell', { r: e.row, c: T.columns[e.c].name, code: errName(e.code, t.lang) })).join(', ') + (T.errs.length > 3 ? ', …' : '') } }); });
   if (A.merged + B.merged) out.push({ code: 'merged', level: 'info', args: { n: A.merged + B.merged } });

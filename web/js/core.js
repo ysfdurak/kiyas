@@ -36,6 +36,8 @@ export function parseNumber(v, style, strict = false) {
   const plain = /^[-+]?\d[\d.,]*$/.test(v); if (!plain && !/\d/.test(v)) return null;
   let s = plain ? v : strip(v.trim()); if (!s) return null;
   let neg = false; if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
+  else if (s.charCodeAt(s.length - 1) === 45 && /^[\d.,]+-$/.test(s)) { neg = true; s = s.slice(0, -1); }   // SAP: 1.234,56-
+  else if (s.charCodeAt(0) === 0x2212) s = '-' + s.slice(1);           // Unicode eksi: −1.234,56
   let pct = false;
   const lead = /^([-+]?)%(.+)$/.exec(s);
   if (lead) { s = lead[1] + lead[2]; pct = true; } else if (/.%$/.test(s)) { s = s.slice(0, -1); pct = true; }
@@ -257,6 +259,10 @@ function subHeader(rawRows, h) {
 // ve Excel'in Alt Toplam komutunun yazdığı "<değer> Toplam" / "<value> Total". Kıyasa girmez, etiketiyle bildirilir.
 export const TOTAL_RE = /^((genel|ara|alt)\s+)?toplam\b|^((grand|sub)[\s-]*)?totals?\b|^toplamlar\b|\s(toplam|toplamı|(sub[\s-]?)?totals?)$/i;
 
+/** Sayı ya da tarih sanılan sütunun metin profili. */
+const asText = (rows, i) => ({ type: 'text', style: 'tr', evidence: false, ambiguous: null, integer: false, decimals: 0, dateSure: true, dateBad: null, dateMixed: false, distinct: new Set(rows.map(r => (r[i] == null ? null : String(r[i]).trim())).filter(v => v != null)).size });
+const VERSION_NAME = /(^|[^\p{L}])(sürüm\p{L}{0,2}|surum|versiyon\p{L}{0,2}|version|ver|revizyon\p{L}{0,2}|revision|rev)(\s*(no|nr|kodu|numarası|number)\.?)?$/iu;
+
 /**
  * Ham satırlardan tablo: başlık, benzersiz sütun adları, sütun türü ve sayı biçimi (TR/EN). rowNo: kaynak dosyadaki satır numarası (1'den).
  * opts.pct: ham sütun indisine göre Excel'de yüzde biçimli sayı hücresi sayısı (read.js, sayfanın pct alanı).
@@ -302,6 +308,8 @@ export function toTable(rawRows, opts = {}) {
   columns.forEach((col, i) => { col.pctCells = (opts.pct && opts.pct[col.src]) || 0; Object.assign(col, profile(rows.map(r => r[i]), col.pctCells, null, col.name));
     // Noktalı kod ("101.1" ile "101.10" iki ayrı poz, "1.2.10" bir hesap kodu) sayı değildir: adı kod/no olan ve metin olarak ondalık taşıyan sütun metin kalır
     if (col.type === 'number' && !col.integer && !col.percent && KEY_NAME.test(col.name) && rows.some(r => typeof r[i] === 'string')) Object.assign(col, { type: 'text', style: 'tr', evidence: false, ambiguous: null, integer: false, decimals: 0, distinct: new Set(rows.map(r => (r[i] == null ? null : String(r[i]).trim())).filter(v => v != null)).size }, {});
+    // Sürüm numarası ondalık sayı değildir: 1.1 ile 1.10 iki ayrı sürümdür (adı sürüm/revizyon ile biten ve noktalı yazılmış sütun)
+    if (col.type === 'number' && !col.integer && !col.percent && VERSION_NAME.test(col.name) && rows.some(r => typeof r[i] === 'string') && rows.every(r => typeof r[i] !== 'string' || /^\s*\d{1,3}(\.\d{1,3})*\s*$/.test(r[i]))) Object.assign(col, asText(rows, i));
     // Kod sütununda "01.02.10" hesap kodudur: iki haneli yıllı noktalı/tireli yazım tarih sayılırsa "1.02.10" ile "01.02.10" tek koda iner (K3)
     if (col.type === 'date' && KEY_NAME.test(col.name) && rows.some(r => typeof r[i] === 'string' && /^\d{1,2}([.-])\d{2}\1\d{2}$/.test(r[i].trim()))) Object.assign(col, { type: 'text', style: 'tr', evidence: false, dateSure: true, dateBad: null, dateMixed: false, distinct: new Set(rows.map(r => (r[i] == null ? null : String(r[i]).trim())).filter(v => v != null)).size });
     if (col.type === 'text' && KEY_NAME.test(col.name)) col.unique = col.distinct / Math.max(1, rows.filter(r => r[i] != null).length);
@@ -470,6 +478,8 @@ const NOT_ADDITIVE = new Set(['yıl', 'yil', 'year', 'ay', 'month', 'hafta', 'we
 // Gün, ay, yıl, hafta, vardiya: tam sayı olsa da değer değil, satırı tanıtan sütundur ("Depo + Gün")
 const PERIOD_NAME = new Set(['yıl', 'yil', 'year', 'ay', 'month', 'hafta', 'week', 'gün', 'gun', 'day', 'vardiya', 'shift']);
 const isPeriodName = name => { const w = norm(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean); return w.length <= 2 && w.some(x => PERIOD_NAME.has(x)) && !w.some(x => /^(sayısı|sayisi|adedi|count|days|toplam|total)$/.test(x)); };
+// Belgenin satırını sayan sütun (Kalem, Satır, Sıra, Poz): tek başına anahtar olmaz, bir kod/no sütunuyla birlikte olur (Sipariş No + Kalem)
+const LINE_NAME = { test: name => { const w = norm(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean); return w.length <= 3 && w.some(x => /^(kalem|kalemi|satır|satir|sıra|sira|poz|pozisyon|item|line|position|pos|seq|sequence)$/.test(x)) && !w.some(x => /^(sayısı|sayisi|adedi|adet|miktar|miktarı|count|qty|quantity|toplam|toplamı|total|tutar|tutarı|amount|fiyat|fiyatı|price)$/.test(x)); } };
 const notAdditive = name => KEY_NAME.test(name) || norm(name).split(/[^\p{L}\p{N}]+/u).some(w => NOT_ADDITIVE.has(w));
 /**
  * Her iki dosyada da satırı benzersiz kılan en kısa sütun kombinasyonu (en çok 3).
@@ -505,11 +515,37 @@ function pickKey(A, B, map, skip) {
     .sort((x, y) => y.u - x.u || y.named - x.named || x.k - y.k);
   const allA = pairs.map(p => p.a), allB = pairs.map(p => p.b);
   const test = ks => { const a = dupCount(A, ks.map(k => pairs[k].a), allA), b = dupCount(B, ks.map(k => pairs[k].b), allB); return { a, b, unique: !a && !b }; };
-  const choose = list => { for (const ks of list) { const r = test(ks); if (r.unique) return { ks, r }; } return null; };
+  const single = ks => isUniqueKey(A, ks.map(k => pairs[k].a), allA) && isUniqueKey(B, ks.map(k => pairs[k].b), allB), none = { a: 0, b: 0, unique: true };
+  const choose = list => { for (const ks of list) if (single(ks)) return { ks, r: none }; return null; };
+  // Kimlik sütunları: adı kod/no olanlar ve belge satırını sayanlar; satır sütunu yalnız bir kod/no ile birlikte girer
+  const isNamed = k => KEY_NAME.test(A.columns[pairs[k].a].name), solid = k => { const ca = A.columns[pairs[k].a], cb = B.columns[pairs[k].b]; return ca.blank < 0.02 && cb.blank < 0.02 && ca.distinct > 1 && (ca.type !== 'number' || ca.integer) && ca.type !== 'date'; };
+  const lines = pairs.map((p, k) => k).filter(k => !isNamed(k) && LINE_NAME.test(A.columns[pairs[k].a].name) && solid(k)), idCols = [...cands.filter(c => c.named).map(c => c.k), ...lines].slice(0, 7), isId = ks => ks.every(k => idCols.includes(k));
+  const idSets = () => { const l = [], m = []; for (let i = 0; i < idCols.length; i++) for (let j = i + 1; j < idCols.length; j++) { if (!isNamed(idCols[i])) continue; l.push([idCols[i], idCols[j]]); for (let k = j + 1; k < idCols.length; k++) m.push([idCols[i], idCols[j], idCols[k]]); } return [...l, ...m]; };
+  /**
+   * Satırları ayıran birkaç anahtar varsa değeri iki sürümde aynı kalanı seçilir: "Sipariş No + Durum" da benzersiz olabilir ama durumu
+   * değişen satır "silindi + eklendi" görünür. Puan: anahtarla eşlenen satırlarda aynı kalan hücrelerin payının toplamı (keepScore).
+   * Eşitlikte kimlik sütunlarından oluşan, sonra kısa olan, sonra ilk bulunan kalır.
+   */
+  const steadiest = (first, lists, gain = 0) => {
+    const cap = A.rows.length + B.rows.length > 60000 ? 4 : 10, l = [first.ks];
+    for (const ks of lists) { if (l.length >= cap) break; if (l.some(x => x.every(k => ks.includes(k)))) continue; if (single(ks)) l.push(ks); }
+    if (l.length < 2) return first;
+    const best = l.map((ks, i) => ({ ks, i, s: keepScore(A, B, ks.map(k => pairs[k]), pairs) })).sort((x, y) => (Math.abs(y.s - x.s) > 1e-6 ? y.s - x.s : isId(y.ks) - isId(x.ks) || x.ks.length - y.ks.length || x.i - y.i))[0];
+    return best.i && (!gain || best.s >= gain + keepScore(A, B, first.ks.map(k => pairs[k]), pairs)) ? { ks: best.ks.slice().sort((x, y) => x - y), r: none } : first;
+  };
   let found = choose(cands.filter(c => c.u >= 0.999).sort((x, y) => y.named - x.named || A.columns[pairs[x.k].a].type.localeCompare(A.columns[pairs[y.k].a].type) * -1).map(c => [c.k]));
-  const top = cands.slice(0, 12).map(c => c.k);
-  if (!found) { const l = []; for (let i = 0; i < top.length; i++) for (let j = i + 1; j < top.length; j++) l.push([top[i], top[j]]); found = choose(l); }
+  const top = cands.slice(0, 12).map(c => c.k), duos = [];
+  for (let i = 0; i < top.length; i++) for (let j = i + 1; j < top.length; j++) duos.push([top[i], top[j]]);
+  // Rastlantıyla benzersiz olan metin ya da tarih sütunu, kimlik sütunlarının birlikte ayırdığı satırın yerini almaz
+  if (found && !isNamed(found.ks[0])) found = steadiest(found, idSets().filter(ks => !ks.includes(found.ks[0])));
+  // Tabloda solunda başka sütunlar olan kod da rastlantıyla benzersiz olabilir (stok + depo listesinde raf kodu): soldaki sütunlar satırları
+  // ayırıyor ve en az iki satırı daha karşılığıyla buluyorsa onlar anahtardır. İlk sütundaki kodun yerini hiçbir şey almaz.
+  else if (found) { const at = k => pairs[k].a, left = [...new Set([...top, ...idCols])].filter(k => at(k) < at(found.ks[0])); found = steadiest(found, [...left.filter(k => !lines.includes(k)).map(k => [k]), ...idSets().filter(ks => ks.every(k => left.includes(k))), ...duos.filter(ks => ks.every(k => left.includes(k)))], 1.5); }
+  const one = found;
+  if (!found) found = choose(idSets().filter(ks => ks.length === 2)) || choose(duos);
   if (!found) { const t8 = top.slice(0, 8), l = []; for (let i = 0; i < t8.length; i++) for (let j = i + 1; j < t8.length; j++) for (let k = j + 1; k < t8.length; k++) l.push([t8[i], t8[j], t8[k]]); found = choose(l); }
+  if (!found) found = choose(idSets());
+  if (found && !one) found = steadiest(found, [...idSets(), ...(found.ks.length === 2 ? duos : [])]);
   // K72: kısmen boş sütun (ör. bazı satırlarda boş "Alt Kod") tek başına anahtar olamaz, ama dolu bir sütunla birlikte
   // satırları benzersiz kılıyorsa bileşik anahtara girer: "Grup" yinelenirken "Grup + Kod" benzersizse o seçilir.
   if (!found) {
@@ -527,9 +563,10 @@ function pickKey(A, B, map, skip) {
     const big = A.rows.length + B.rows.length > 60000, singles = [...cands.slice(0, 8).map(c => [c.k]), ...partNamed.map(k => [k])], duo = [];
     const part = pairs.map((p, k) => k).filter(k => { const ca = A.columns[pairs[k].a], cb = B.columns[pairs[k].b]; return ca.type === 'text' && ca.blank < 0.9 && cb.blank < 0.97 && ca.distinct > 1 && !cands.some(c => c.k === k); });
     const base = big ? cands.slice(0, 3).map(c => c.k) : top.slice(0, 6), all = [...base, ...part.slice(0, big ? 1 : 4)];
+    duo.push(...idSets().filter(ks => ks.length === 2 && ks.some(k => lines.includes(k))));
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) duo.push([all[i], all[j]].sort((x, y) => x - y));
     const score = l => matchedOnce(A, B, l.map(k => pairs[k]), allA, allB), bestOf = L => L.reduce((m, l) => { const s = score(l); return !m || s > m.s ? { l, s } : m; }, null);
-    const one = bestOf(singles), two = bestOf(duo), best = two && (!one || two.s > one.s * 1.2) ? two : one;
+    const solo = bestOf(singles), two = bestOf(duo), best = two && (!solo || two.s > solo.s * 1.2) ? two : solo;
     ks = best ? best.l : []; const r = ks.length ? test(ks) : { a: 0, b: 0 }; unique = false; dupA = r.a; dupB = r.b; reason = ks.length ? 'notUnique' : 'none';
   }
   return { cols: ks, unique, dupA, dupB, overlap: ks.length ? overlap(A, B, ks.map(k => pairs[k])) : 0, reason };
@@ -546,6 +583,18 @@ const keyParts = (T, r, idx, o) => idx.map(i => { const c = T.columns[i]; const 
 function matchedOnce(A, B, ps, allA = null, allB = null) {
   const cnt = (T, idx, all) => { const m = new Map(); T.rows.forEach(r => { if (blankKey(r, idx)) return; const k = keyOf(T, r, idx, {}, all); m.set(k, (m.get(k) || 0) + 1); }); return m; };
   const a = cnt(A, ps.map(p => p.a), allA), b = cnt(B, ps.map(p => p.b), allB); let n = 0; a.forEach((c, k) => { if (c === 1 && b.get(k) === 1) n++; }); return n;
+}
+/** Anahtar bütün satırları ayırıyor mu? İlk yinelenen satırda durur (dupCount sonuna kadar sayar). */
+function isUniqueKey(T, idx, all) { const s = new Set(); for (const r of T.rows) { if (blankKey(r, idx)) continue; const k = keyOf(T, r, idx, {}, all); if (s.has(k)) return false; s.add(k); } return true; }
+/** Anahtarın iki sürümdeki kararlılığı: örneklenen A satırlarından karşılığı bulunanlarda aynı kalan hücrelerin payı, toplanır (en çok 5.000 satır). */
+function keepScore(A, B, ps, all) {
+  const step = Math.max(1, Math.floor(A.rows.length / 5000)), want = new Map(), ia = ps.map(p => p.a), ib = ps.map(p => p.b); let s = 0;
+  for (let i = 0; i < A.rows.length; i += step) if (!blankKey(A.rows[i], ia)) want.set(keyOf(A, A.rows[i], ia), A.rows[i]);
+  for (const r of B.rows) {
+    if (blankKey(r, ib)) continue; const x = want.get(keyOf(B, r, ib)); if (!x) continue;
+    let n = 0; for (const p of all) { const ca = A.columns[p.a]; if (normValue(x[p.a], ca.type, ca.style) === normValue(r[p.b], ca.type, B.columns[p.b].style)) n++; } s += n / all.length;
+  }
+  return s;
 }
 function dupCount(T, idx, all = null) { const s = new Set(); let d = 0; T.rows.forEach(r => { if (all && blankKey(r, idx)) return; const k = keyOf(T, r, idx); if (s.has(k)) d++; else s.add(k); }); return d; }
 function overlap(A, B, ps) {
@@ -865,6 +914,23 @@ const cutRows = (T, l) => { const x = new Set(l), keep = T.rows.map((r, i) => i)
  * aynı sütunun tek anlamlı yazımı kullanılır; ikisi de belirsizse kullanıcının seçimi (styles: { "A'daki ad": 'tr'|'en' })
  * uygulanır, seçim yoksa soru listesi döner. Sütun profili seçilen yazımla yeniden çıkarılır (ondalık, tam sayı, benzersizlik).
  */
+/**
+ * Adı tarih demeyen, iki dosyada da kuşkulu ama birbirinden farklı yazılmış sütun. Tarih okununca farklı günlerin en az yarısı ortaksa ve
+ * metin olarak ortak değer yoksa tarih sayılır; tarih gibi okunuyor ama günler tutmuyorsa metin kalır ve söylenir (T.dateLike, K3).
+ */
+function dateTwins(A, i, B, j) {
+  const uniq = (T, c) => { const s = new Set(); for (const r of T.rows) if (r[c] != null) s.add(String(r[c]).trim()); return s; };
+  const first = (T, c) => { const r = T.rows.find(r => r[c] != null); return r ? String(r[c]).trim() : ''; };
+  if (!WEAK_DATE.test(first(A, i)) && !WEAK_DATE.test(first(B, j))) return;   // olağan metin sütunu burada biter, gezilmez
+  const x = uniq(A, i), y = uniq(B, j), shape = s => new Set([...s].map(v => v.replace(/\d+/g, m => (m.length === 4 ? 'YYYY' : 'N'))));
+  if (!x.size || !y.size || [...x].some(v => y.has(v)) || [...shape(x)].some(v => shape(y).has(v))) return;
+  const pa = profile(A.rows.map(r => r[i]), 0, null, A.columns[i].name, true), pb = profile(B.rows.map(r => r[j]), 0, null, B.columns[j].name, true);
+  if (pa.type !== 'date' || pb.type !== 'date') return;
+  const days = (s, st) => new Set([...s].map(v => parseDate(v, st)).filter(Boolean).map(v => v.slice(0, 10))), da = days(x, pa.style), db = days(y, pb.style);
+  let n = 0; da.forEach(v => { if (db.has(v)) n++; });
+  if (n >= 0.5 * Math.min(da.size, db.size)) { Object.assign(A.columns[i], pa); Object.assign(B.columns[j], pb); }
+  else B.columns[j].dateLike = { ex: first(B, j), other: first(A, i) };
+}
 const median = l => { if (!l.length) return 0; const s = l.map(Math.abs).sort((x, y) => x - y); return s[s.length >> 1]; };
 function resolveStyles(A, B, map, styles) {
   const ask = [], user = new Map(Object.entries(styles && typeof styles === 'object' ? styles : {}).filter(([, v]) => v === 'tr' || v === 'en').map(([k, v]) => [norm(k), v]));
@@ -876,6 +942,8 @@ function resolveStyles(A, B, map, styles) {
       const c = T.columns[i]; if (c.type !== 'text' || o.type !== 'date' || CODE_NAME.test(c.name) || KEY_NAME.test(c.name)) return;
       const x = profile(T.rows.map(r => r[i]), c.pctCells, null, c.name, true); if (x.type === 'date') Object.assign(c, x);
     });
+    // "27.01.26" ile "2026/01/27": iki yazım da tek başına kuşkulu. İki dosyada yazım farklı ama günler aynıysa sütun tarihtir (dateTwins)
+    if (ca.type === 'text' && cb.type === 'text' && !CODE_NAME.test(ca.name) && !KEY_NAME.test(ca.name)) dateTwins(A, p.a, B, p.b);
     // Gün-ay sırası değerden anlaşılmıyorsa öbür dosyadaki aynı sütun söyler: kesin sıra ya da hangi okumada daha çok gün tutuyor
     if (ca.type === 'date' && cb.type === 'date' && !(ca.dateSure && cb.dateSure)) {
       const days = (T, i, o) => new Set(T.rows.map(r => (typeof r[i] === 'string' ? parseDate(r[i], o) : r[i])).filter(v => v != null).map(v => String(v).slice(0, 10)));
@@ -924,6 +992,7 @@ function dateIssues(A, B, map) {
     sides.forEach(([T, i, side, O, j]) => {
       const c = T.columns[i], o = O.columns[j];
       if (c.type !== 'date' && o.type === 'date' && T.rows.some(r => r[i] != null)) out.push({ code: 'dateText', level: 'err', side, col: c.name, ex: first(T, i, true) || first(T, i, false), other: first(O, j, false) });
+      else if (c.type === 'text' && c.dateLike) out.push({ code: 'dateText', level: 'err', side, col: c.name, ex: c.dateLike.ex, other: c.dateLike.other });
       else if (c.type === 'date' && c.dateMixed) out.push({ code: 'dateMixed', level: 'err', side, col: c.name, n: c.dateBad ? c.dateBad.n : 0, ex: c.dateBad ? c.dateBad.ex : first(T, i, false), order: c.style === 'mdy' ? 'mdy' : 'dmy' });
       else if (c.type === 'date' && c.dateBad) out.push({ code: 'dateBad', level: 'err', side, col: c.name, n: c.dateBad.n, ex: c.dateBad.ex });
     });

@@ -25,6 +25,7 @@ Bu belge projeyi kendi cümlelerinle anlatabilmen için yazıldı. Kod bilmeden 
 | Satırlar konuma değil anahtara göre eşleşir | Araya bir satır girince konuma bakan araç altındaki her şeyi "değişti" gösterir | Hücre hücre fark. Bedel: anahtar bulmak gerekir |
 | Anahtarı araç önerir, kullanıcı düzeltir | Kullanıcı hangi sütunun tek olduğunu çoğu zaman bilmez | Anahtarı sormak: ilk ekranda soru, terk ettirir |
 | Tutar sütunu anahtara girmez | Tutarı değişen satır "kalktı ve eklendi" görünürdü; bunu bir test buldu | Yalnız "tek mi?" diye bakmak |
+| Birden çok anahtar adayı varsa değeri iki dosyada aynı kalan seçilir (27 Aralık 2026) | "Sipariş No + Durum" da satırları ayırabilir, ama durum değişince satır "kalktı ve eklendi" görünür | İlk bulunan birleşimi almak. Bedel: her aday için dosya bir kez daha gezilir (en çok 5.000 satır örneklenir) |
 | Sütun toplanır mı, önce kanıta bakılır (0.4.0) | Birim fiyatların toplamı anlamsızdır. Sıra: hesap (miktar × fiyat = tutar), dosyanın toplam satırı, sütun adı. Kanıt yoksa sorulur | İlk sayısal sütunu toplamak |
 | Artışa "iyi" ya da "kötü" denmez | Aynı artış satın almacı için kötü, satıcı için iyidir. Renkler mavi ve turuncu | Kırmızı ve yeşil |
 | Köprüde artış ve azalış ayrı yazılır (kullanıcı kararı, K61, 14 Aralık 2026) | Bir depoda +50.000, ötekinde −50.000 olunca net 0 görünür, hareket gizlenir | Yalnız net tutar |
@@ -117,6 +118,8 @@ const seq = sequencePairs(A, B, map);
 const r = pickKey(A, B, map, new Set(seq));
 if (!seq.length || (r.unique && r.cols.length)) return r;
 ```
+
+Birkaç birleşim satırları ayırıyorsa `steadiest` karar verir: her adayla eşlenen satırlarda aynı kalan hücrelerin payı toplanır (`keepScore`), en yükseği anahtar olur; eşitlikte kod, no ve satır numarası (Kalem, Satır, Sıra, Poz) sütunları öne geçer. İlk sütundaki benzersiz kodun yerini başka aday almaz. **Bilinen sınır:** küçük tabloda rastlantıyla benzersiz olan bir kod ("Müdür No") ile gerçek anahtar arasında tek satırlık fark varsa kod kalır; bir satır kanıt sayılmaz.
 
 `pickKey` tek sütunla başlar, yetmezse ikili ve üçlü birleşimlere bakar ("Depo + Gün" gibi). Tek anahtar hiç yoksa satırlar içeriğe göre hizalanır (`alignRows`): araya giren tek satır, altındakileri "değişti" göstermez. **Sonucu:** 287 gerçek iş kitabında silinen satır ve değişen hücre doğru bulundu (`GERCEK_DOSYA_TESTLERI.md`).
 
