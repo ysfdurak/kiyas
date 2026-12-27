@@ -4,21 +4,62 @@
 // Neden kendi okuyucumuz? npm'deki SheetJS (0.18.5) bilinen açıklar taşıyor; düzeltilmiş sürüm npm'de yok.
 // Eski .xls (kamu kurumları hâlâ bunu yayımlıyor) ikili biçimdir: yalnız o zaman, düzeltilmiş SheetJS (0.20.3, vendor/) yüklenir.
 
-import { metinCoz, satirlaraAyir, IceAktarmaHatasi } from './ice-aktarma.js';
+import { metinCoz, satirlariOku, alanSayisiDenetle, kodlamaSuphesi, IceAktarmaHatasi } from './ice-aktarma.js';
+import { headerAt, TOTAL_RE } from './core.js';
 
 export const LIMITS = { fileBytes: 200 * 1024 * 1024, xlsBytes: 60 * 1024 * 1024, entryBytes: 400 * 1024 * 1024, cells: 8_000_000 };
 
 /* ---------------------------------------------------------------- CSV */
 
-/** Kodlama, ayraç ve ayrıştırma ortak paketten (ysfdurak.com/sablonlar/ice-aktarma); burada yeniden yazılmaz. */
+/**
+ * Kodlama, ayraç, ayrıştırma ve alan sayısı denetimi ortak paketten (ysfdurak.com/sablonlar/ice-aktarma 2.1.0); burada yeniden yazılmaz.
+ * Alan sayısı başlıkla tutmayan satır sütunları kaydırmasın diye alınmaz (yerinde boş satır kalır, satır numaraları değişmez) ve
+ * rows.okuma = { ayrac, atlananlar, uyarilar } ile karşılaştırmaya taşınır: sayısı söylenir, öbür dosyadaki karşılığı "kalkan" sayılmaz (K4, K5).
+ * Hata kodları: empty, notTable (metin değil) ya da okuma (neden: paketin kodu; ayrinti.satir varsa satır numarası).
+ */
 export function readCsv(bytes, name = 'csv') {
-  let t;
-  try { t = satirlaraAyir(metinCoz(bytes).metin); } catch (e) {
+  let t, ok, metin;
+  try { metin = metinCoz(bytes).metin; t = satirlariOku(metin); ok = fieldCheck(t); } catch (e) {
     if (!(e instanceof IceAktarmaHatasi)) throw e;
-    const code = e.kod === 'bos' ? 'empty' : 'notTable';
-    throw Object.assign(new Error(code), { code });
+    const code = e.kod === 'bos' ? 'empty' : e.kod === 'metin-degil' ? 'notTable' : 'okuma';
+    throw Object.assign(new Error(code), { code, ...(code === 'okuma' ? { neden: e.kod, satir: e.ayrinti.satir || e.ayrinti.dosyaSatiri || null } : {}) });
   }
-  return { sheets: [{ name, rows: t.satirlar.map(r => r.map(v => (v === '' ? null : v))) }], delimiter: t.ayrac };
+  const kodlama = kodlamaSuphesi(bytes); if (kodlama) ok.uyarilar.unshift({ kod: 'kodlama-supheli', neden: kodlama });
+  const harf = garbled(metin); if (harf) ok.bozukHarf = harf;
+  const atla = new Set(ok.atlananlar.map(a => a.satir - 1)), rows = t.satirlar;
+  // Yerinde: bütün tablonun ikinci kopyası 100.000 satırda belleği büyütüyordu
+  for (let i = 0; i < rows.length; i++) { if (atla.has(i)) { rows[i] = []; continue; } const r = rows[i]; for (let c = 0; c < r.length; c++) if (r[c] === '') r[c] = null; }
+  if (ok.atlananlar.length || ok.uyarilar.length || harf) rows.okuma = ok;
+  return { sheets: [{ name, rows }], delimiter: t.ayrac };
+}
+// UTF-8 metin 1252/1254 sanılıp yeniden UTF-8 yazılınca her Türkçe harf iki işarete bölünür: "ı" → "Ä±", "ş" → "ÅŸ", "ü" → "Ã¼".
+// İkinci işaret bayttan harfe üç yoldan gelebilir (1252, 1254 ya da ham denetim karakteri); yalnız Türkçe harfe dönen çiftler sayılır.
+const GARBLED = (() => {
+  const m = new Map(), cp = { 0x9e: ['\u017e', '\u009e'], 0x9f: ['\u0178', '\u009f'], 0x96: ['\u2013', '\u0096'], 0x87: ['\u2021', '\u0087'], 0x9c: ['\u0153', '\u009c'] };
+  for (const c of 'ıİşŞğĞüÜöÖçÇ') { const [x, y] = new TextEncoder().encode(c); (cp[y] || [String.fromCharCode(y)]).forEach(k => m.set(String.fromCharCode(x) + k, c)); }
+  m.set('\u00c5\u017d', 'Ş');   // 1252'de 0x9E "ž"; büyük harfe çevrilmiş dosyada "Ž"
+  return m;
+})(), GARBLED_RE = new RegExp([...GARBLED.keys()].join('|'), 'g');
+/** Çift kodlanmış (bozuk harfli) metin: { n, ex, as } ya da null. Dosya yine okunur, uyarıyla söylenir. */
+function garbled(metin) {
+  if (!/[\u00c3-\u00c5][\u0080-\u00bf\u0152-\u2022]/.test(metin)) return null;   // büyük dosyada hızlı yol: bozulmanın ilk işareti yok
+  let n = 0, ex = null; GARBLED_RE.lastIndex = 0;
+  for (let m; (m = GARBLED_RE.exec(metin));) { if (!n) { let a = m.index, b = a; while (a > 0 && !/[\s;,|"]/.test(metin[a - 1])) a--; while (b < metin.length && !/[\s;,|"]/.test(metin[b])) b++; ex = metin.slice(a, Math.min(b, a + 40)); } n++; }
+  return n ? { n, ex, as: ex.replace(GARBLED_RE, x => GARBLED.get(x)) } : null;
+}
+/** Toplam satırı, sayfa notu gibi tek yazılık satır ve tablonun üstü denetlenmez: onlar öteden beri veri sayılmaz ya da olduğu gibi gösterilir. */
+function fieldCheck(t) {
+  // Tek bir bozuk uzun satır "en geniş satır" olup başlık sanılmasın: başlık, olağan genişlikten uzun satırlar (ilk tablo satırı dışında) görülmeden aranır
+  const say = new Map(); let usual = 0; t.satirlar.slice(0, 500).forEach(r => { if (r.some(v => v.trim())) { const n = (say.get(r.length) || 0) + 1; say.set(r.length, n); if (n > (say.get(usual) || 0) || (n === say.get(usual) && r.length > usual)) usual = r.length; } });
+  const ilk = t.satirlar.findIndex(r => r.filter(v => v.trim()).length >= Math.max(1, usual * 0.6));
+  const { head, start } = headerAt(t.satirlar.slice(0, 1200).map((r, i) => (r.length > usual && i !== ilk ? [] : r.map(v => (v === '' ? null : v))))), no = [], list = [];
+  if (head >= 0) { list.push(t.satirlar[head]); no.push(head); }
+  for (let i = start; i < t.satirlar.length; i++) {
+    const r = t.satirlar[i], dolu = r.filter(v => v.trim()); if (!dolu.length || TOTAL_RE.test(dolu[0].trim()) || (dolu.length === 1 && !/\d/.test(dolu[0]))) continue;
+    list.push(r); no.push(i);
+  }
+  const d = alanSayisiDenetle(list, head >= 0 ? 0 : -1, t.ayrac), sat = n => no[n - 1] + 1;
+  return { ayrac: t.ayrac, atlananlar: d.atlananlar.map(a => ({ satir: sat(a.satir), neden: a.neden, beklenen: a.beklenen, hucreler: a.hucreler })), uyarilar: [...t.uyarilar, ...d.uyarilar.map(u => ({ ...u, ...(u.ilk ? { ilk: sat(u.ilk) } : {}), ...(u.satirlar ? { satirlar: u.satirlar.map(sat) } : {}) }))] };
 }
 
 /* ---------------------------------------------------------------- HTML (ERP'lerin .xls adıyla verdiği web sayfası) */
@@ -231,7 +272,7 @@ export function readXls(bytes, XLSX) {
 
 /**
  * Bir dosyanın baytlarından çalışma kitabı: { sheets: [{ name, hidden, rows }], kind }.
- * JSZip web'de window.JSZip, Node'da paket olarak verilir. Hata kodları: tooLarge, xls, protected, notTable, empty.
+ * JSZip web'de window.JSZip, Node'da paket olarak verilir. Hata kodları: tooLarge, xls, protected, notTable, empty, okuma (neden: ortak paketin hata kodu).
  * Okunamayan dosya sessizce "0 satır" sayılmaz: öbür dosyanın her satırı "eklendi" görünürdü.
  */
 export async function readWorkbook(bytes, name, JSZip, loadXls = null) {

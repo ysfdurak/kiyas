@@ -1,5 +1,22 @@
 # Sürüm notları
 
+## Sıradaki sürüm (yayımlanmadı)
+
+- **Kod sütununda "1E3" artık 1000 sayılmıyor.** Çoğu rakam olan anahtar sütununda "1E3" ile "1000" (ya da "5E2" ile "500") aynı satır sanılıyor, iki ayrı ürün tek satıra iniyordu. Anahtar ve adı kod/no/id olan sütunlar metin olarak karşılaştırılır; üslü yazım ve işaret hiçbir zaman eşlenmez.
+- **Anahtarda aynı sayılan yazım farkı gösterilir.** Baştaki ve sondaki boşluk, 123 ile 123,0 gibi farklarla eşlenen satırların sayısı ve örnekleri notta yazar. Anahtar kendiliğinden birden çok sütuna genişlediyse hangi sütunun neden yetmediği söylenir.
+- **Daha çok tarih yazımı.** `01.01.26`, `11-01-2026`, `2026/01/11`, `1 Ocak 2026`, `11 Oca 2026`, `11-Jan-26` ve Excel seri numarası artık tarih olarak okunur; eskiden bütün satırlar "değişti" çıkıyordu. Tam liste ve iki haneli yıl kuralı (00-69 → 20xx, 70-99 → 19xx) README'de.
+- **Tanınmayan tarih sessiz kalmaz.** Bir dosyada tarih olup öbüründe tanınmayan sütun "tarih olarak tanınmadı, metin olarak karşılaştırıldı" diye bildirilir; aynı sütunda gün-ay ve ay-gün sırası karışıksa (13.01.2026 ile 01.13.2026) tahmin edilmez, söylenir.
+- **Raf adresi, sürüm, lot no tarih sanılmaz.** `05-03-02` gibi kod da olabilen yazım yalnız sütunun adı tarih diyorsa ya da öbür dosyada aynı sütun kesin tarihse tarih sayılır; kuşkuda metin kalır ve her değişiklik görünür. Takvimde olmayan gün (`30.02.2026`) tarih değildir.
+- **Yalnız yazımda ayrışan kod söylenir.** `1 013` ile `1013` eşleşir ve notta yazar; `1.013E3`, `+1013`, `1013 TL` ayrı kod sayılır, ama farkın yalnız yazımda olduğu bildirilir.
+- **Bozuk CSV satırı sessizce okunmaz.** Alan sayısı başlıkla tutmayan satır alınmaz; sayısı, satır numarası ve toplamların eksik olduğu yazar, öbür dosyadaki karşılığı "kalkan" sayılmaz. Kapanmayan tırnakta "tablo bulunamadı" yerine gerçek neden ve satır numarası görünür.
+- **Kalemli siparişte doğru anahtar.** "Sipariş No + Kalem" (Satır, Sıra, Poz, Line) kendiliğinden bulunur; önceden "Sipariş No + Durum" seçilebiliyor, durumu değişen satır "kalktı ve eklendi" görünüyordu. Birden çok birleşim satırları ayırıyorsa değeri iki dosyada aynı kalan seçilir. Elle seçilen anahtar değişmez. "Satınalma blg.", "Teslimat", "SAS" gibi adında "no" geçmeyen belge sütunları da tanınır; durum, son hareket ve zaman damgası başka ayırıcı varken anahtar olmaz; dört sütunlu anahtar (Depo + Lokasyon + SKU + Lot) bulunur.
+- **Anahtar seçimi sessiz değil.** Sonucun üstünde satırların hangi sütunlarla eşleştirildiği ve "Değiştir" düğmesi var; ikinci bir belge/kod birleşimi satırları başka eşliyorsa kaç satır olduğu aynı satırda yazar (ekran, Excel, MCP). Elle seçilen anahtar aynı başlıklı raporlar için hatırlanır.
+- **Belge + kalem birlikte anahtardır**, belge o ay tek başına benzersiz olsa bile (Teslimat + Klm.). Satır başına yeniden verilen belge no solda dursa da anahtar olmaz. SAP çizgili listedeki "-----" satırları kayıt sayılmaz.
+- **Sürüm numarası ve sondaki eksi.** Sürüm sütununda 1.1 ile 1.10 ayrı değerdir. SAP'nin `1.234,56-` yazımı ve Unicode eksi negatif okunur.
+- **Adı tarih demeyen sütun.** `27.01.26` ile `2026/01/27` aynı günlerse tarih sayılır; değilse metin kaldığı söylenir.
+- **Bozuk harfli dosya söylenir** ("AÄŸrÄ±", doğrusu "Ağrı"). "Sonu eksik satırlar" iki dosyada da varsa tek satırda, sayılarıyla yazar.
+- **English.** Key and code columns are compared as text, so "1E3" no longer equals "1000"; key spellings that are treated as equal and automatically widened keys are shown in a note. More date formats are read (two-digit years with dots, dashes, month names, Excel serial numbers), and a column that is a date in one file but not recognised in the other is reported instead of silently showing every row as changed. Shelf addresses, versions and lot numbers such as 05-03-02 are no longer read as dates. CSV rows whose number of fields does not match the header are left out and reported, and an unreadable file shows the real reason. Order lines are matched by "Order No + Line" instead of a status column that can change. Version 1.1 and 1.10 differ, a trailing minus (1,234.56-) is read as negative, and garbled letters are reported.
+
 ## 0.6.2 · 24 Aralık 2026
 
 - **Büyük dosyada bekleme belli.** Yeni dosya karşılaştırılırken önceki dosyaların sonucu ekranda durmaz; yerine "599.942 satır karşılaştırılıyor…" yazısı ve **Vazgeç** düğmesi gelir. Ayar değişikliğinden vazgeçersen önceki sonuç ve ayar geri gelir; yeni dosyadan vazgeçersen "Karşılaştır" ile yeniden başlatırsın.

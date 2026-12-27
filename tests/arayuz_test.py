@@ -482,6 +482,21 @@ def main():
                     olc.append(s2.evaluate(boy)); c.close()
                 kontrol(f'Açılışta kayma yok ({dil}, {en} px)', olc[0] == olc[1], olc)
 
+        print('Anahtar seçimi hatırlanır, yarım kalan hatırlanmaz')
+        page = yeni(); page.goto(url); bekle(page)
+        bas = 'Teslimat;Klm.;Malzeme;Miktar'; satir = [f'{80000100 + i * 3};{10 * (1 + i % 3)};Ürün {i};{5 + i}' for i in range(30)]
+        for ad, l in (('ah_a.csv', satir), ('ah_b.csv', satir[1:]), ('ah_c.csv', satir[2:])):
+            with open(p(ad), 'w', encoding='utf-8') as f: f.write('\r\n'.join([bas, *l]))
+        kayit = lambda: page.evaluate("localStorage.getItem('kiyas.keys')")
+        kutu = lambda i: (page.locator('#settingsBody input[data-key]').nth(i).click(), bekle(page))
+        yukle(page, p('ah_a.csv'), p('ah_b.csv')); page.click('#changeKey'); kutu(0)   # yalnız Klm. kaldı: satırları ayırmıyor
+        page.click('#settings summary'); page.wait_for_timeout(200)
+        kontrol('Yarım kalan anahtar saklanmaz', kayit() is None, kayit())
+        yukle(page, p('ah_b.csv'), p('ah_c.csv')); kontrol('Yarım kalan anahtar sıradaki dosyaya taşınmaz', 'Teslimat + Klm.' in metin(page, '#keyline'), metin(page, '#keyline'))
+        page.click('#changeKey'); kutu(1); kontrol('Panel açıkken saklanmaz', kayit() is None, kayit())
+        page.click('#settings summary'); page.wait_for_timeout(200)
+        page.reload(); bekle(page); yukle(page, p('ah_a.csv'), p('ah_b.csv')); kontrol('Uygulanan anahtar aynı başlıklı raporda kullanılır', 'geçen seçimin' in metin(page, '#keyline'), metin(page, '#keyline'))
+
         print('İngilizce')
         page = br.new_context(locale='en-US', viewport={'width': 1366, 'height': 900}).new_page(); page.goto(url); bekle(page)
         yukle(page, p('kod_a.csv'), p('tr_b.csv'))

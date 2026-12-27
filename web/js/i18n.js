@@ -1,5 +1,6 @@
 // Kıyas · arayüz ve sonuç metinleri (TR/EN). Web ve MCP aynı cümleleri kullanır.
 import { parseNumber, isPctPair, errName } from './core.js';
+import { kodMetni, uyariMetni } from './ice-aktarma.js';
 
 export const LANGS = ['tr', 'en'];
 const D = {
@@ -30,6 +31,7 @@ const D = {
     'n.askKind': 'Bu sütun toplanır mı?|"{col}" bir tutar mı, birim fiyat mı anlaşılamadı; bu yüzden toplamı yazılmadı.',
     'sum.rows': '{o} satır → {n} satır', 'sum.noChange': 'İki sürüm aynı: anahtara göre eklenen, kalkan ya da değişen satır yok.',
     'chip.added': 'Eklenen', 'chip.removed': 'Kalkan', 'chip.changed': 'Değişen', 'chip.same': 'Aynı',
+    'key.by': 'Satırlar {cols} ile eşleştirildi.', 'key.byNone': 'Satırlar anahtarsız, sırasıyla eşleştirildi.', 'key.change': 'Değiştir', 'key.only': 'Yalnız {cols}', 'key.rival': '{cols} ile bakılırsa {n} satır başka satırla eşleşir.', 'key.remembered': 'Bu başlıktaki raporlar için geçen seçimin.',
     'key.title': 'Anahtar', 'key.lead': 'Satırları eşleştiren sütun(lar). Önerilen: {cols}.',
     'key.single': '"{cols}" iki dosyada da her satır için benzersiz.', 'key.combo': '{cols} birlikte her satırı benzersiz kılıyor.',
     'key.notUnique': 'Hiçbir sütun kombinasyonu satırları benzersiz kılmıyor; "{cols}" ile eşleştirildi. Eski dosyada {a}, yeni dosyada {b} yinelenen anahtar var; bunlar içeriğine ve sırasına göre eşlendi.',
@@ -62,6 +64,20 @@ const D = {
     'n.period': 'Dönemi değişen sütunlar|Adındaki yıl ya da ay dışında aynı olan sütunlar eşleştirildi: {text}.',
     'n.cols': 'Sütun farkı|{text}', 'n.noKey': 'Anahtar yok|Satırlar içeriğine ve dosyadaki sırasına göre eşlendi. Satırların sırası değiştiyse sonuç yanlış olabilir; ayardan bir anahtar seç.',
     'n.sheets': 'Farklı sayfalar|Eski sürümde "{a}", yeni sürümde "{b}" sayfası karşılaştırılıyor. Doğru sayfaları seçtiğinden emin ol.',
+    'n.keyNorm': 'Anahtar yazımı farklı, aynı sayıldı|{n} eşleşen satırın anahtarı iki dosyada farklı yazılmış: {ex}. Aynı sayılan farklar: baştaki ve sondaki boşluk, sayı yazımı (123 ile 123,0), tarih yazımı; ayarda açıksa büyük/küçük harf ve baştaki sıfır. Üslü yazım ("1E3") ve işaret hiçbir zaman eşlenmez. Bunlar ayrı kalemlerse dosyada yazımı ayır ya da anahtara ikinci bir sütun ekle.',
+    'n.keyWide': 'Anahtar kendiliğinden genişledi|"{col}" tek başına satırları ayırmıyor ({ex}); bu yüzden anahtar {cols} oldu. Yanlışsa "Karşılaştırma ayarları"ndan anahtarı kendin seç.', 'n.keyWideNoEx': 'Anahtar kendiliğinden genişledi|"{col}" tek başına satırları ayırmıyor; bu yüzden anahtar {cols} oldu. Yanlışsa "Karşılaştırma ayarları"ndan anahtarı kendin seç.',
+    'n.dateText': 'Tarih olarak tanınmadı|{file}, "{col}" sütunu tarih olarak tanınmadı, metin olarak karşılaştırıldı (örnek: "{ex}"; öbür dosyada "{other}"). Bu sütundaki "değişti" sonuçları yalnız yazım farkı olabilir. Desteklenen tarih yazımları README\'de listelenir.',
+    'n.numBad': 'Okunamayan sayı|{file}, "{col}" sütununda {n} hücre sayı olarak okunamadı (örnek: "{ex}"); toplama katılmadı, metin olarak karşılaştırıldı.',
+    'n.dateBad': 'Okunamayan tarih|{file}, "{col}" sütununda {n} hücre tarih olarak tanınmadı, metin olarak karşılaştırıldı (örnek: "{ex}").',
+    'n.dateMixed': 'Gün-ay sırası karışık|{file}, "{col}" sütununda hem gün-ay hem ay-gün sırasıyla yazılmış tarihler var. Sütun {order} okundu; bu sıraya uymayan {n} hücre tarih olarak tanınmadı, metin olarak karşılaştırıldı (örnek: "{ex}"). 12 ve altındaki günlerde sıra değerden anlaşılmaz: dosyada yazımı tekleştir.', 'date.dmy': 'gün-ay-yıl', 'date.mdy': 'ay-gün-yıl',
+    'n.dateSerial': 'Excel seri numarası tarihe çevrildi|{file}, "{col}" sütunu sayı olarak duruyordu ({ex}); öbür dosyada tarih olduğu için Excel tarihi sayıldı: {ex} = {as}.',
+    'n.okuma': 'Dosya okunamadı|{name}: {neden}{satirNot}', 'n.okumaSatir': ' Satır {n}.', 'n.okumaUyari': 'Dosya okunurken|{file}: {metin}',
+    'n.alanAtla': 'Okunamayan satır, toplamlar eksik|{file}: {n} satırın alan sayısı başlıkla tutmuyor (başlıkta {g} alan), sütunlar kaymasın diye alınmadı (satır {satirlar}). Okunan + alınmayan: {okunan} + {n} = {veri}. {ikiz}Çoğunlukla nedeni tırnaksız yazılmış ayraç; dosyayı Excel\'den .xlsx olarak almak çözer.',
+    'n.alanIkiz': 'Öbür dosyada karşılığı bulunan {k} satır da kıyasa alınmadı; "kalkan" ya da "eklenen" sayılmadı. ',
+    'n.alanKisa2': 'Sonu eksik satırlar|İki dosyada {n} satırda sondaki alanlar yazılmamış, boş hücre sayıldı (eskide {a}, ilki satır {ilkA}; yenide {b}, ilki satır {ilkB}).',
+    'n.bozukHarf': 'Harfler bozuk|{file}: {n} yerde Türkçe harfler bozulmuş ("{ex}", doğrusu "{as}" olmalı). Dosya kaydedilirken harf kodlaması iki kez çevrilmiş; bu hücreler "değişti" görünebilir. Dosyayı kaynağından UTF-8 olarak yeniden alın.',
+    'n.alanKisa': 'Sonu eksik satırlar|{file}: {n} satırda sondaki alanlar yazılmamış, boş hücre sayıldı (başlıkta {g} alan; ilk örnek: satır {ilk}). Bu satırlarda boş görünen hücreler dosyada eksik olabilir.',
+    'n.spellKeys': 'Anahtar yalnız yazımda ayrışıyor|{n} eklenen satırın anahtarı, kalkan bir satırınkinden yalnız yazımıyla ayrılıyor ({ex}). Ayrı kod sayıldı. Aynı kalemse dosyalardan birinde kodun yazımı değişmiştir; yazımı düzeltip yeniden seç.',
     'n.zeroKeys': 'Baştaki sıfır|{n} eklenen satırın anahtarı, kalkan bir satırınkinden yalnız baştaki sıfırlarla ayrılıyor ({ex}). Aynı kalemse dosyalardan birinde kod biçimi değişmiş olabilir.', 'n.zerosBtn': 'Bu ayarı aç: baştaki sıfırları yok say', 'n.zerosOn': 'Baştaki sıfır yok sayıldı|Anahtarda yalnız rakamdan oluşan değerlerin baştaki sıfırları atıldı ("00123" ile 123 aynı satır). "001" ile "1" iki ayrı kayıtsa ayarı "Karşılaştırma ayarları"ndan kapat.',
     'n.webPage': 'Dosya tablo olarak okunamadı|{name} Excel dosyası değil, web sayfası ya da XML. Excel\'de açıp "Farklı kaydet" ile .xlsx yap, sonra yeniden seç.',
     'n.noHeader': 'Başlık satırı yok|{file}: ilk satır da veriye benziyor, kıyasa girdi. Sütunlar #1, #2 diye adlandırıldı.',
@@ -102,6 +118,7 @@ const D = {
     'n.askKind': 'Can this column be summed?|It is unclear whether "{col}" is an amount or a unit price, so its total is not shown.',
     'sum.rows': 'Rows: {o} → {n}', 'sum.noChange': 'The two versions are the same: no rows added, removed or changed by key.',
     'chip.added': 'Added', 'chip.removed': 'Removed', 'chip.changed': 'Changed', 'chip.same': 'Same',
+    'key.by': 'Rows were matched by {cols}.', 'key.byNone': 'Rows were matched in order, without a key.', 'key.change': 'Change', 'key.only': '{cols} alone', 'key.rival': 'Matched by {cols}, {n} rows would pair with a different row.', 'key.rival.one': 'Matched by {cols}, 1 row would pair with a different row.', 'key.remembered': 'Your last choice for reports with these columns.',
     'key.title': 'Key', 'key.lead': 'The column(s) that match rows. Suggested: {cols}.',
     'key.single': '"{cols}" is unique for every row in both files.', 'key.combo': '{cols} together make every row unique.',
     'key.notUnique': 'No column combination makes rows unique; matched on "{cols}". Duplicate keys: {a} in the old file, {b} in the new file; they were matched by content and order.',
@@ -134,6 +151,27 @@ const D = {
     'n.period': 'Columns with a new period|Columns whose names differ only by year or month were matched: {text}.',
     'n.cols': 'Column changes|{text}', 'n.noKey': 'No key|Rows were matched by content and file order. If the rows were reordered, the result may be wrong; choose a key in the settings.',
     'n.sheets': 'Different sheets|The old version uses sheet "{a}" and the new version sheet "{b}". Make sure these are the right sheets.',
+    'n.keyNorm': 'Keys written differently, treated as the same|{n} matched rows have a key that is written differently in the two files: {ex}. Differences treated as the same: leading and trailing spaces, number format (123 and 123.0), date format; and, if turned on in the settings, letter case and leading zeros. Exponent notation ("1E3") and signs are never matched. If these are separate items, make the spelling distinct in the file or add a second key column.',
+    'n.keyNorm.one': 'Keys written differently, treated as the same|1 matched row has a key that is written differently in the two files: {ex}. Differences treated as the same: leading and trailing spaces, number format (123 and 123.0), date format; and, if turned on in the settings, letter case and leading zeros. Exponent notation ("1E3") and signs are never matched. If these are separate items, make the spelling distinct in the file or add a second key column.',
+    'n.keyWide': 'The key was widened automatically|"{col}" alone does not tell rows apart ({ex}), so the key became {cols}. If that is wrong, choose the key yourself in "Comparison settings".', 'n.keyWideNoEx': 'The key was widened automatically|"{col}" alone does not tell rows apart, so the key became {cols}. If that is wrong, choose the key yourself in "Comparison settings".',
+    'n.dateText': 'Not recognised as a date|{file}, column "{col}" was not recognised as a date and was compared as text (example: "{ex}"; the other file has "{other}"). "Changed" results in this column may be spelling differences only. Supported date formats are listed in the README.',
+    'n.numBad': 'Unreadable numbers|{file}, column "{col}": {n} cells could not be read as numbers (example: "{ex}"); they are not in the total and were compared as text.',
+    'n.numBad.one': 'Unreadable numbers|{file}, column "{col}": 1 cell could not be read as a number (example: "{ex}"); it is not in the total and was compared as text.',
+    'n.dateBad': 'Unreadable dates|{file}, column "{col}": {n} cells were not recognised as dates and were compared as text (example: "{ex}").',
+    'n.dateBad.one': 'Unreadable dates|{file}, column "{col}": 1 cell was not recognised as a date and was compared as text (example: "{ex}").',
+    'n.dateMixed': 'Mixed day and month order|{file}, column "{col}" has dates written both day first and month first. The column was read as {order}; {n} cells that do not fit were not recognised as dates and were compared as text (example: "{ex}"). For days up to 12 the order cannot be told from the value: make the spelling consistent in the file.', 'date.dmy': 'day-month-year', 'date.mdy': 'month-day-year',
+    'n.dateSerial': 'Excel serial number read as a date|{file}, column "{col}" held plain numbers ({ex}); because the other file has dates there, they were read as Excel dates: {ex} = {as}.',
+    'n.okuma': 'The file could not be read|{name}: {neden}{satirNot}', 'n.okumaSatir': ' Row {n}.', 'n.okumaUyari': 'While reading the file|{file}: {metin}',
+    'n.alanAtla': 'Unreadable rows, totals are incomplete|{file}: {n} rows do not have the same number of fields as the header ({g} fields) and were left out so that columns do not shift (rows {satirlar}). Read + left out: {okunan} + {n} = {veri}. {ikiz}The usual cause is an unquoted delimiter; exporting the file as .xlsx fixes it.',
+    'n.alanAtla.one': 'Unreadable row, totals are incomplete|{file}: 1 row does not have the same number of fields as the header ({g} fields) and was left out so that columns do not shift (row {satirlar}). Read + left out: {okunan} + {n} = {veri}. {ikiz}The usual cause is an unquoted delimiter; exporting the file as .xlsx fixes it.',
+    'n.alanIkiz': 'Their counterparts in the other file ({k}) were left out too and are not counted as "removed" or "added". ',
+    'n.alanKisa2': 'Rows with missing last fields|In the two files, the last fields are not written in {n} rows and were read as empty cells (old: {a}, first one row {ilkA}; new: {b}, first one row {ilkB}).',
+    'n.bozukHarf': 'Garbled letters|{file}: letters are garbled in {n} places ("{ex}" should be "{as}"). The text encoding was converted twice when the file was saved; these cells may look "changed". Export the file from its source again as UTF-8.',
+    'n.bozukHarf.one': 'Garbled letters|{file}: letters are garbled in 1 place ("{ex}" should be "{as}"). The text encoding was converted twice when the file was saved; this cell may look "changed". Export the file from its source again as UTF-8.',
+    'n.alanKisa': 'Rows with missing last fields|{file}: the last fields are not written in {n} rows and were read as empty cells (the header has {g} fields; first one: row {ilk}). Cells that look empty in these rows may be missing from the file.',
+    'n.alanKisa.one': 'Row with missing last fields|{file}: the last fields are not written in 1 row and were read as empty cells (the header has {g} fields; row {ilk}). Cells that look empty in this row may be missing from the file.',
+    'n.spellKeys': 'Keys differ only in how they are written|{n} added rows have a key that differs from a removed row\'s key only in how it is written ({ex}). They were treated as different codes. If it is the same item, the way the code is written changed in one of the files; correct it and choose the file again.',
+    'n.spellKeys.one': 'Keys differ only in how they are written|1 added row has a key that differs from a removed row\'s key only in how it is written ({ex}). They were treated as different codes. If it is the same item, the way the code is written changed in one of the files; correct it and choose the file again.',
     'n.zeroKeys': 'Leading zeros|{n} added rows have a key that differs from a removed row\'s key only by leading zeros ({ex}). If it is the same item, the code format changed in one of the files.',
     'n.zeroKeys.one': 'Leading zeros|1 added row has a key that differs from a removed row\'s key only by leading zeros ({ex}). If it is the same item, the code format changed in one of the files.', 'n.zerosBtn': 'Turn on: ignore leading zeros', 'n.zerosOn': 'Leading zeros ignored|Leading zeros were dropped from all-digit key values ("00123" and 123 are the same row). If "001" and "1" are two different records, turn this off in "Comparison settings".',
     'n.webPage': 'The file could not be read as a table|{name} is a web page or XML, not an Excel file. Open it in Excel, save it as .xlsx and choose it again.',
@@ -292,18 +330,47 @@ export const filterText = (t, lang, res, F) => (!F.active ? '' : t(F.share == nu
 export const filterRule = (t, lang, f) => [f.min != null || f.max != null ? `${t('fl.' + f.field)}: ${[f.min != null ? `${t('fl.min').toLocaleLowerCase(lang)} ${fmt(lang, f.min, false, 10)}` : '', f.max != null ? `${t('fl.max').toLocaleLowerCase(lang)} ${fmt(lang, f.max, false, 10)}` : ''].filter(Boolean).join(', ')}` : '', f.pct != null ? t('fl.pctRule', { v: fmt(lang, f.pct, false, 10) }) : '', f.dir !== 'all' ? t('fl.' + f.dir) : ''].filter(Boolean).join(' · ');
 export function keyText(t, res) {
   const { key } = res, cols = key.cols.map(k => pairName(res, k)).join(' + ');
-  const s = key.reason === 'none' ? t('key.none') : (key.reason === 'saved' || key.reason === 'manual') ? (key.cols.length ? t('key.' + key.reason) : t('key.noneChosen')) : t('key.' + key.reason, { cols, a: key.dupA, b: key.dupB });
+  const s = key.reason === 'none' ? t('key.none') : (key.reason === 'saved' || key.reason === 'manual' || key.reason === 'remembered') ? (key.cols.length ? t('key.' + key.reason) : t('key.noneChosen')) : t('key.' + key.reason, { cols, a: key.dupA, b: key.dupB });
   return key.reason !== 'none' && key.cols.length && key.overlap < 0.3 ? `${s} ${t('key.lowOverlap', { p: Math.round(key.overlap * 100) })}` : s;
 }
-export function noteText(t, code, args = {}) { const [title, text] = t('n.' + code, args).split('|'); return { title, text: text || '' }; }
+/**
+ * Sonucun üstündeki tek satır (ekran, MCP ve Excel aynı metni kullanır): hangi sütunlarla eşleştirildi; ikinci en iyi aday başka sonuç veriyorsa
+ * kaç satırın başka satırla eşleşeceği. Anahtar tahmindir, kesin olamaz: farklı sonuç veren seçim sessiz kalmaz. rival boşsa fark yoktur.
+ */
+export function keyLine(t, res) {
+  const { key } = res, names = ks => ks.map(k => pairName(res, k)).join(' + '), v = res.keyRival;
+  const by = key.cols.length ? t('key.by', { cols: names(key.cols) }) : t('key.byNone');
+  // Benzersizlik olağandır, söylenmez; söylenmesi gerekenler: benzersiz olmayan, elle ya da ayardan gelen, ortak değeri az olan anahtar
+  const low = key.cols.length && key.overlap < 0.3, more = ['single', 'combo'].includes(key.reason) ? (low ? t('key.lowOverlap', { p: Math.round(key.overlap * 100) }) : '') : keyText(t, res);
+  const cols = v ? names(v.cols) : '', only = v && v.cols.length < key.cols.length && v.cols.every(k => key.cols.includes(k));
+  return { by: by.replace(/\.\.$/, '.'), more, rival: v ? t('key.rival', { cols: only ? t('key.only', { cols }) : cols, n: v.n }) : '' };
+}
+export function noteText(t, code, args = {}) {
+  // Okuma hatasının nedeni ortak paketin cümlesidir; dil değişince yeniden kurulur
+  if (args.neden) args = { ...args, neden: kodMetni(args.neden, t.lang), satirNot: args.satir ? t('n.okumaSatir', { n: args.satir }) : '' };
+  if (args.uyari) args = { ...args, metin: uyariMetni(args.uyari, t.lang) };
+  // Başlık ile metni yalnız ilk "|" ayırır: metnin içinde de olabilir (ayraç notu, kullanıcının değeri)
+  const s = t('n.' + code, args), i = s.indexOf('|'); return i < 0 ? { title: s, text: '' } : { title: s.slice(0, i), text: s.slice(i + 1) };
+}
 
 /**
  * Sonuçtan çıkan notlar (web kartları ve MCP aynı listeyi kullanır). level: 'info' bilgi, 'err' sonuç yanlış olabilir, boş: dikkat.
  * Dosya düzeyindeki notlar (okunamadı, sayfa farkı, formül değeri) çağıran tarafta eklenir.
  */
 export function resultNotes(t, res) {
-  const { A, B, diff: d } = res, out = [];
+  const { A, B, diff: d } = res, out = [], kisa = [], harf = [];
   [[A, 'a'], [B, 'b']].forEach(([T, f]) => { if (T.noHeader) out.push({ code: 'noHeader', args: { file: t('side.' + f) } }); });
+  // CSV okuyucusunun söyledikleri (K4): alınmayan satır her zaman sayısıyla yazılır, öbür dosyadaki karşılığı ayrı sayılır (K5)
+  if (res.okuma) [['a', A, res.okuma.twinB], ['b', B, res.okuma.twinA]].forEach(([f, T, ikiz]) => {
+    const o = res.okuma[f]; if (!o) return; const file = t('side.' + f), l = o.atlananlar, dolu = o.uyarilar.find(u => u.kod === 'alan-dolduruldu');
+    if (l.length) { const u = o.uyarilar.find(x => x.kod === 'alan-sayisi'); out.push({ code: 'alanAtla', level: 'err', args: { file, n: l.length, g: u.beklenen, veri: u.veri, okunan: u.veri - l.length, satirlar: l.slice(0, 10).map(x => x.satir).join(', ') + (l.length > 10 ? ', …' : ''), ikiz: ikiz ? t('n.alanIkiz', { k: ikiz }) : '' } }); }
+    if (dolu) kisa.push({ file, n: dolu.sayi, g: dolu.beklenen, ilk: dolu.ilk });
+    if (o.bozukHarf) harf.push({ file, ...o.bozukHarf });
+    o.uyarilar.filter(u => !/^(alan-|onay-)/.test(u.kod)).forEach(u => out.push({ code: 'okumaUyari', level: u.kod === 'ters-bolu-kacis' ? 'info' : 'err', args: { file, uyari: u } }));
+  });
+  // Sondaki boş alanları yazmayan program bunu iki dosyada da yapar: dosya başına ayrı uyarı değil, sayılarıyla tek satır
+  if (kisa.length > 1) out.push({ code: 'alanKisa2', args: { n: kisa[0].n + kisa[1].n, a: kisa[0].n, b: kisa[1].n, ilkA: kisa[0].ilk, ilkB: kisa[1].ilk } }); else if (kisa.length) out.push({ code: 'alanKisa', args: kisa[0] });
+  if (harf.length) out.push({ code: 'bozukHarf', level: 'err', args: { file: harf.map(x => x.file).join(' + '), n: harf.reduce((k, x) => k + x.n, 0), ex: harf[0].ex, as: harf[0].as } });
   if (res.blocked) return out;
   [[A, 'a'], [B, 'b']].forEach(([T, f]) => { if (T.errs.length) out.push({ code: 'errCells', level: 'err', args: { file: t('side.' + f), n: T.errs.length, list: T.errs.slice(0, 3).map(e => t('err.cell', { r: e.row, c: T.columns[e.c].name, code: errName(e.code, t.lang) })).join(', ') + (T.errs.length > 3 ? ', …' : '') } }); });
   if (A.merged + B.merged) out.push({ code: 'merged', level: 'info', args: { n: A.merged + B.merged } });
@@ -332,7 +399,14 @@ export function resultNotes(t, res) {
     out.push({ code: c.ambiguous.by === 'user' ? 'numStyleUser' : 'numStyleOther', level: 'info', args: { col: c.name, file: t('side.' + f), ex: c.ambiguous.ex, as: fmt(t.lang || 'tr', c.ambiguous.as, false, 3), style: t('style.' + c.style) } });
   }));
   (res.styleAsk || []).forEach(q => out.push({ code: 'numStyleAsk', level: 'err', action: 'numStyle', args: { col: q.col, ex: q.ex, tr: fmt(t.lang || 'tr', q.tr, false, 3), en: fmt(t.lang || 'tr', q.en, false, 3) } }));
+  // K3: tarih yazımı tanınmadıysa, sıra karışıksa ya da seri numarası çevrildiyse söylenir
+  (res.dates || []).forEach(x => out.push({ code: x.code, level: x.level, args: { file: t('side.' + x.side), col: x.col, n: x.n, ex: x.ex, other: x.other, as: x.as, order: x.order ? t('date.' + x.order) : '' } }));
+  // K3: anahtardaki bilinçli eşleştirme ve kendiliğinden genişleyen anahtar gizli kalmaz
+  const ks = res.keyShown || {}, q = v => `"${v}"`;
+  if (ks.norm) out.push({ code: 'keyNorm', level: 'info', args: { n: ks.norm.n, ex: ks.norm.ex.map(([a, b]) => `${q(a)} ↔ ${q(b)}`).join(', ') } });
+  if (ks.wide) out.push({ code: ks.wide.ex.length ? 'keyWide' : 'keyWideNoEx', level: 'info', args: { col: pairName(res, ks.wide.col), cols: res.key.cols.map(k => pairName(res, k)).join(' + '), ex: ks.wide.ex.map(q).join(', ') } });
   if (res.opts && res.opts.zeros) out.push({ code: 'zerosOn', level: 'info' });
+  if (res.spellKeys && res.spellKeys.length) out.push({ code: 'spellKeys', level: 'err', args: { n: res.spellKeys.length, ex: res.spellKeys.slice(0, 3).map(([a, b]) => `${q(a)} ↔ ${q(b)}`).join(', ') } });
   if (res.zeroKeys && res.zeroKeys.length) out.push({ code: 'zeroKeys', action: 'zerosOn', args: { n: res.zeroKeys.length, ex: res.zeroKeys.slice(0, 3).map(([a, b]) => `${a} ↔ ${b}`).join(', ') } });
   return out;
 }

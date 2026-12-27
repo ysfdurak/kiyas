@@ -4,7 +4,7 @@
 // XML'de geçersiz denetim karakterleri atılır, tüm metin kaçışlanır.
 
 import { parseNumber, rowFilter } from './core.js';
-import { summaryText, keyText, colsText, resultNotes, noteText, pairName, pctCol, unitChange, kindText, filterText, filterRule, pvText } from './i18n.js';
+import { summaryText, keyLine, colsText, resultNotes, noteText, pairName, pctCol, unitChange, kindText, filterText, filterRule, pvText } from './i18n.js';
 
 const xesc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const colName = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
@@ -104,12 +104,12 @@ export function diffSheets(t, lang, res, meta) {
   const full = (T, side, rows, style) => { const keyIdx = new Set(keyCols.map(k => pairs[k][side])), pcs = T.columns.map((c, ci) => pcOf(T, side, ci)); return [[...T.columns.map((c, ci) => hdr(headOf(side, ci))), hdr(t('ex.row')), ...(F.active ? [hdr(t('ex.pass'))] : [])], ...rows.map(i => [...T.columns.map((c, ci) => ({ v: val(T, ci, T.rows[i][ci]), s: style, raw: keyIdx.has(ci), pct: pcs[ci] })), T.rowNo[i], ...mark(side === 'a' ? F.removed(i) : F.added(i))])]; };
   const summary = [[{ v: 'Kıyas', s: 5 }], [summaryText(t, lang, res)], [],
     [{ v: t('ex.k.file'), s: 5 }, `${meta.fileA} → ${meta.fileB}`], ...(meta.sheetA || meta.sheetB ? [[{ v: t('ex.k.sheet'), s: 5 }, `${meta.sheetA || '—'} → ${meta.sheetB || '—'}`]] : []), [{ v: t('ex.k.date'), s: 5 }, meta.date],
-    [{ v: t('ex.k.key'), s: 5 }, keyCols.map(k => pairName(res, k)).join(' + ')], ['', keyText(t, res)],
+    [{ v: t('ex.k.key'), s: 5 }, keyCols.map(k => pairName(res, k)).join(' + ')], ...(({ by, rival, more }) => [['', [by, rival, more].filter(Boolean).join(' ')]])(keyLine(t, res)),
     [{ v: t('ex.k.rows'), s: 5 }, A.rows.length, B.rows.length],
     // Kullanılan ayar: aynı dosyalarla aynı sonucu yeniden üretmek ve sayıları denetlemek için
     [{ v: t('ex.k.tol'), s: 5 }, (res.opts && res.opts.tol) || 0], [{ v: t('ex.k.ci'), s: 5 }, t(res.opts && res.opts.ci ? 'ex.ci.on' : 'ex.ci.off')], [{ v: t('ex.k.zeros'), s: 5 }, t(res.opts && res.opts.zeros ? 'ex.ci.on' : 'ex.ci.off')],
     ...(colsText(t, res) ? [[{ v: t('ex.k.cols'), s: 5 }, colsText(t, res)]] : []),
-    ...resultNotes(t, res).filter(n => n.level === 'err' || n.code === 'totals' || n.code === 'fxLost' || n.code === 'zeroKeys' || n.code.startsWith('numStyle')).map(n => { const x = noteText(t, n.code, n.args); return [{ v: x.title, s: 5 }, x.text]; }),
+    ...resultNotes(t, res).filter(n => n.level === 'err' || n.code === 'totals' || n.code === 'fxLost' || n.code === 'zeroKeys' || n.code.startsWith('numStyle') || n.code.startsWith('key') || n.code.startsWith('date')).map(n => { const x = noteText(t, n.code, n.args); return [{ v: x.title, s: 5 }, x.text]; }),
     ...(F.active ? [[{ v: t('fl.title'), s: 5 }, filterRule(t, lang, F.filter)], ['', filterText(t, lang, res, F)]] : []),
     [{ v: t('chip.changed'), s: 5 }, d.changed.length], [{ v: t('chip.added'), s: 5 }, d.added.length], [{ v: t('chip.removed'), s: 5 }, d.removed.length], [{ v: t('chip.same'), s: 5 }, d.unchanged.length], []];
   if (b) {

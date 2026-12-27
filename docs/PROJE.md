@@ -25,11 +25,14 @@ Bu belge projeyi kendi cümlelerinle anlatabilmen için yazıldı. Kod bilmeden 
 | Satırlar konuma değil anahtara göre eşleşir | Araya bir satır girince konuma bakan araç altındaki her şeyi "değişti" gösterir | Hücre hücre fark. Bedel: anahtar bulmak gerekir |
 | Anahtarı araç önerir, kullanıcı düzeltir | Kullanıcı hangi sütunun tek olduğunu çoğu zaman bilmez | Anahtarı sormak: ilk ekranda soru, terk ettirir |
 | Tutar sütunu anahtara girmez | Tutarı değişen satır "kalktı ve eklendi" görünürdü; bunu bir test buldu | Yalnız "tek mi?" diye bakmak |
+| Birden çok anahtar adayı varsa değeri iki dosyada aynı kalan seçilir (27 Aralık 2026) | "Sipariş No + Durum" da satırları ayırabilir, ama durum değişince satır "kalktı ve eklendi" görünür | İlk bulunan birleşimi almak. Bedel: her aday için dosya bir kez daha gezilir (en çok 5.000 satır örneklenir) |
 | Sütun toplanır mı, önce kanıta bakılır (0.4.0) | Birim fiyatların toplamı anlamsızdır. Sıra: hesap (miktar × fiyat = tutar), dosyanın toplam satırı, sütun adı. Kanıt yoksa sorulur | İlk sayısal sütunu toplamak |
 | Artışa "iyi" ya da "kötü" denmez | Aynı artış satın almacı için kötü, satıcı için iyidir. Renkler mavi ve turuncu | Kırmızı ve yeşil |
 | Köprüde artış ve azalış ayrı yazılır (kullanıcı kararı, K61, 14 Aralık 2026) | Bir depoda +50.000, ötekinde −50.000 olunca net 0 görünür, hareket gizlenir | Yalnız net tutar |
 | "001" ile "1" ayrı kayıttır; tek tıkla eşlenir (kullanıcı kararı, 14 Aralık 2026) | Sicil ve ürün kodunda sıfır anlam taşır; ERP dökümü ise sıfırı kaybedebilir | Hep eşlemek siciller karışır |
 | "1,250" iki anlamlıysa öbür dosyadaki sütuna bakılır, o da belirsizse sorulur (kullanıcı kararı, 19 Aralık 2026) | 1,25 mi 1.250 mi olduğunu tahmin etmek sessiz bir bin kat hatası demektir | Türkçe varsaymak |
+| Anahtar ve kod sütunu metindir; "1E3" ile "1000" ayrı koddur (ortak kural K3, 27 Aralık 2026) | Çoğu rakam olan kod sütunu sayı sanılınca iki ayrı ürün tek satıra iniyordu. Aynı sayılan yazım farkları (boşluk, 123 ile 123,0) notla gösterilir | Sayıya çevirip karşılaştırmak |
+| Tarih yazımı listeyle sınırlıdır, tanınmayan söylenir (K3, 27 Aralık 2026) | Bir dosyada tarih, öbüründe metin kalan sütun bütün satırları "değişti" gösteriyordu. Liste README'de; iki haneli yıl 00-69 → 20xx, 70-99 → 19xx; karışık gün-ay sırası tahmin edilmez | Her yazımı tahmin etmeye çalışmak |
 | Filtre yalnız listeyi daraltır | Süzülmüş toplam gerçek toplam sanılmasın | Özeti de süzmek |
 | Büyük dosyada eski sonuç gizlenir (0.6.2) | Yeni dosya adının altında yarım dakika eski sayı duruyordu | Yalnız soluklaştırmak |
 
@@ -116,6 +119,8 @@ const r = pickKey(A, B, map, new Set(seq));
 if (!seq.length || (r.unique && r.cols.length)) return r;
 ```
 
+Satırları ayıran bütün makul adaylar `contest` içinde yarışır: her adayla eşlenen satırlarda aynı kalan hücrelerin payı toplanır (`keepScore`), en yükseği anahtar olur. Belge + kalem birleşimi ve adı kod/no olan tek sütun korunur; yerini ancak eşsiz kalan satırlarının en az yarısını (ve en az ikisini) bulan adaya bırakır. **Tahmin hiç kesin olmaz:** kural eklemek yanlış anahtarı azalttı ama bitirmedi, bu yüzden karar gösterilir. `keyRival` ikinci en iyi adayla kaç satırın sonucunun değişeceğini sayar, `keyLine` bunu ekran, Excel ve MCP için tek cümleye çevirir; fark yoksa söz yoktur. Yalnız belge/kod no, kalem ya da depo, lokasyon, lot üzerinde ayrışan aday söylenir; tarih, raf ya da (yeni eşleşme bulmuyorsa) malzeme ekleyen aday susar. Elle seçilen anahtar uygulanınca (panel kapanınca, sonuç indirilince ya da sıradaki dosya seçilince) başlık imzasıyla (`headSig`) tarayıcıda saklanır; satırları ayırmayan yarım seçim saklanmaz. `volatileColumn` durum, son hareket, termin ve saatli damga sütunlarını ilk aramada dışarıda bırakır; onlar yalnız satırlar başka türlü ayrılmıyorsa girer (ölçüm günlüğündeki "Zaman" gibi). `docColumn` "Teslimat", "Satınalma blg." gibi belge ve yer adlarını adın son sözcüğünden tanır; sayı sütununda değer de belge numarası gibi olmalıdır, "Sipariş" adet sütunu belge sayılmaz. **Bilinen sınır:** küçük tabloda rastlantıyla benzersiz olan bir kod ("Müdür No") ile gerçek anahtar arasında tek satırlık fark varsa kod kalır; bir satır kanıt sayılmaz.
+
 `pickKey` tek sütunla başlar, yetmezse ikili ve üçlü birleşimlere bakar ("Depo + Gün" gibi). Tek anahtar hiç yoksa satırlar içeriğe göre hizalanır (`alignRows`): araya giren tek satır, altındakileri "değişti" göstermez. **Sonucu:** 287 gerçek iş kitabında silinen satır ve değişen hücre doğru bulundu (`GERCEK_DOSYA_TESTLERI.md`).
 
 ### 6.3 Hesap sürerken ne olur? (0.6.2)
@@ -156,7 +161,7 @@ Dosyada miktar × birim fiyat = tutar ise fark ikiye bölünür. Miktar etkisi =
 
 | Kontrol | Neyi yakalar | Komut |
 |---|---|---|
-| 155 birim testi (18 dosya) | Yanlış eşleme, kapanmayan köprü (1.000 rastgele çift), sayı ve tarih okuma, MCP | `cd mcp && npm test` |
+| 208 birim testi (20 dosya) | Yanlış eşleme, kapanmayan köprü (1.000 rastgele çift), sayı ve tarih okuma, MCP | `cd mcp && npm test` |
 | Arayüz testi | Gerçek tarayıcıda ayar, telefon görünümü, İngilizce, hesap sürerken bekleme ve vazgeçme | `python3 tests/arayuz_test.py` |
 | Ortak ekran testi | Çip, liste ve köprü aynı sayıyı söylüyor mu; rastgele kullanım | CI'da, `tests/ekran/` |
 | Hoyrat testi | Saçma yazı, bozuk ve dev dosya, art arda basma | haftada bir, `hoyrat.yml` |
