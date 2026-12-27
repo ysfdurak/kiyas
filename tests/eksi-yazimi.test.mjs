@@ -26,6 +26,14 @@ test('okunamayan sayı söylenir (web ve MCP aynı not), toplama girmez', () => 
   for (const dil of ['tr', 'en']) { const n = resultNotes(makeT(dil), r).filter(x => x.code === 'numBad'); assert.equal(n.length, 1); assert.equal(n[0].args.n, 2); assert.match(noteText(makeT(dil), 'numBad', n[0].args).text, /10-20/); }
   assert.equal(resultNotes(makeT('tr'), compare(rapor(m => m), rapor(m => m))).filter(x => x.code === 'numBad').length, 0);
 });
+test('boş yerine tek tire uyarı çıkarmaz (web, Aylar)', () => {
+  for (const c of Y.bos) {
+    const r = compare(rapor((m, i) => (i % 40 === 3 ? c : m)), rapor((m, i) => (i % 40 === 3 ? c : m)));
+    assert.equal(r.B.columns[2].type, 'number', c); assert.equal(resultNotes(makeT('tr'), r).filter(x => x.code === 'numBad').length, 0, c);
+  }
+  const S = seriesOf([1, 2, 3, 4].map(a => ({ name: `2026-0${a}.csv`, rows: rapor((m, i) => (i === 7 ? '-' : m)) })), { measure: 'Tutar' });
+  assert.deepEqual(S.badNums, []);
+});
 test('Aylar: okunamayan sayı döneme göre sayılır', () => {
   const S = seriesOf([1, 2, 3, 4].map(a => ({ name: `2026-0${a}.csv`, rows: rapor((m, i) => (a === 2 && i === 7 ? '3-5' : m)) })), { measure: 'Tutar' });
   assert.equal(S.ok, true); assert.deepEqual(S.badNums, [{ name: '2026-02.csv', n: 1, ex: '3-5' }]);

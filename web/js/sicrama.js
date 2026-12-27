@@ -1,6 +1,6 @@
 // Kıyas · üç ve daha çok dönem: kendi seyrinden kopan (sıçrayan) kalemler. DOM'a dokunmaz; web, MCP ve testler ortak kullanır.
 // Neden sabit eşik yok: her ay %20 oynayan kalemin %25'i olağandır, her ay %3 artanın %25'i değildir. Kalem kendi geçmişiyle ölçülür.
-import { compare, parseNumber, norm, isErr } from './core.js';
+import { compare, parseNumber, norm, isErr, isDash } from './core.js';
 
 const AY = [['ocak', 'january', 'jan'], ['şubat', 'subat', 'february', 'feb'], ['mart', 'march', 'mar'], ['nisan', 'april', 'apr'], ['mayıs', 'mayis', 'may'], ['haziran', 'june', 'jun'], ['temmuz', 'july', 'jul'], ['ağustos', 'agustos', 'august', 'aug'], ['eylül', 'eylul', 'september', 'sept', 'sep'], ['ekim', 'october', 'oct'], ['kasım', 'kasim', 'november', 'nov'], ['aralık', 'aralik', 'december', 'dec']];
 /** Dosya ya da sayfa adındaki dönem: { y, m } (biri yoksa null). "Fiyat Şubat 2026.xlsx", "stok_2026-03", "03.2026", "202603", "Ocak". Yoksa null. */
@@ -46,7 +46,7 @@ export function seriesOf(periods, settings = {}) {
     }
     const seen = new Set(), bad = [];
     T.rows.forEach(r => {
-      if (ki.every(i => r[i] == null)) return; const key = ki.map(i => norm(r[i])).join('\u0001'), x = parseNumber(r[mi], T.columns[mi].style); if (x == null) { if (r[mi] != null && String(r[mi]).trim() && !isErr(r[mi])) bad.push(String(r[mi]).trim()); return; }
+      if (ki.every(i => r[i] == null)) return; const key = ki.map(i => norm(r[i])).join('\u0001'), x = parseNumber(r[mi], T.columns[mi].style); if (x == null) { if (r[mi] != null && String(r[mi]).trim() && !isErr(r[mi]) && !isDash(r[mi])) bad.push(String(r[mi]).trim()); return; }
       let it = items.get(key); if (!it) items.set(key, it = { key, label: ki.map(i => (r[i] == null ? '' : String(r[i]).trim())).join(' · '), ctx: '', v: new Array(n).fill(null), dup: false });
       const cx = ci.filter(i => i >= 0 && r[i] != null).map(i => String(r[i]).trim()).join(' · '); if (cx) it.ctx = cx;   // en yeni ad kalır
       if (seen.has(key)) { if (sum) it.v[t] += x; else it.dup = true; dups++; } else { it.v[t] = x; seen.add(key); }

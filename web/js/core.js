@@ -25,6 +25,8 @@ const strip = s => s.replace(/[\s  ]/g, '').replace(/^(₺|TL|TRY|\$|€|USD|EUR
 // Eksi yazımları (ortak kural K3 eki): −250 (U+2212) ve sayıya bitişik –250 düz eksi olur; tire yalnız başta ya da sondaysa eksidir ("10-20" değil)
 const EKSI_VAR = /[\u2010-\u2013\u2212\ufe63\uff0d]/;
 const EKSI_BAS = /^(\(?\s*(?:₺|TL|TRY|\$|€|USD|EUR)?\s*)(?:[\u2010\u2011\u2212\ufe63\uff0d]|[\u2012\u2013](?=\S))/i, EKSI_SON = /(\S)(\s*)(?:[\u2010\u2011\u2212\ufe63\uff0d]|(?<!\s)[\u2012\u2013])$/;
+/** Boş yerine tek başına yazılan tire mi ("-", "₺ -"; muhasebe biçiminde sıfır ya da boş): toplama girmez, okunamayan sayı diye söylenmez. */
+export const isDash = v => typeof v === 'string' && /^\s*(?:₺|TL|TRY|\$|€|USD|EUR)?\s*[-\u2010-\u2015\u2212]\s*(?:₺|TL|TRY|\$|€|USD|EUR)?\s*$/i.test(v);
 /** Yüzde işaretli metin mi? "15%", "%15" (Türkçe yazım), "-%2,5", "(15%)". */
 export const isPctText = v => typeof v === 'string' && /^[-+(]?\s*%|%\s*\)?$/.test(v.trim()) && (v.match(/%/g) || []).length === 1;
 /**
@@ -383,7 +385,7 @@ function profile(vals, pctCells = 0, forced = null, name = '', anyDate = false) 
   const uniq = new Set(kinds.map(v => normValue(v, type, style, KEY_OPT))).size;
   // Sayı sütununda okunamayan hücre toplama girmez; sayısı ve bir örneği notla söylenir (K3 eki, K5)
   let numBad = null;
-  if (type === 'number') { let k = 0, ex = null; for (const [v, c] of seen) if (parseNumber(v, style) == null) { k += c; if (ex == null) ex = String(v).trim(); } if (k) numBad = { n: k, ex }; }
+  if (type === 'number' && numeric < 1) { let k = 0, ex = null; for (const [v, c] of seen) if (parseNumber(v, style) == null && !isDash(v)) { k += c; if (ex == null) ex = String(v).trim(); } if (k) numBad = { n: k, ex }; }
   // Tarih sütununda tarih olarak okunamayan hücreler metin olarak karşılaştırılır; sayısı ve bir örneği notla söylenir (K3)
   let dateBad = null;
   if (type === 'date') { let k = 0, ex = null; for (const [v, c] of seen) if (dateOf(v, style) == null) { k += c; if (ex == null) ex = String(v).trim(); } if (k) dateBad = { n: k, ex }; }
