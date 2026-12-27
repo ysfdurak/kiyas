@@ -1,8 +1,8 @@
 // Kıyas · tarayıcı arayüzü. Dosyaları okur (read.js), karşılaştırmayı Worker'a yaptırır (core.js), sonucu çizer.
 // Modelden ya da dosyadan gelen HER değer esc() ile kaçışlanır.
 import { readWorkbook, otherChangedSheets } from './read.js';
-import { compare, settingsOf, swapSettings, missingNames, parseNumber, norm, unlikePair, UNIT_BINS, rowFilter, cleanFilter, sheetPairs, sheetRow } from './core.js';
-import { makeT, LANGS, summaryText, keyText, noteText, fmt, fmtFixed, measureDigits, pairName, fmtDate, resultNotes, cellChange, cellText, pctCol, unitChange, kindText, filterText, filterRule, pvText } from './i18n.js';
+import { headSig, compare, settingsOf, swapSettings, missingNames, parseNumber, norm, unlikePair, UNIT_BINS, rowFilter, cleanFilter, sheetPairs, sheetRow } from './core.js';
+import { makeT, LANGS, summaryText, keyLine, noteText, fmt, fmtFixed, measureDigits, pairName, fmtDate, resultNotes, cellChange, cellText, pctCol, unitChange, kindText, filterText, filterRule, pvText } from './i18n.js';
 import { sampleRows, sampleNames } from './sample.js';
 import { katla } from './ortak-metin.js';
 import { yerelGun } from './ortak-zaman.js';
@@ -51,12 +51,16 @@ const rowsOf = side => { const wb = state.wb[side]; return wb ? wb.sheets[state.
 // Excel'de yüzde biçimli hücre sayısı (K58): "15%" metniyle %15 biçimli 0,15 aynı yüzde sütunu sayılır
 const pctOf = side => { const wb = state.wb[side]; return wb ? wb.sheets[state.sheet[side]].pct || [] : []; };
 const fxOf = side => { const wb = state.wb[side]; return wb ? wb.sheets[state.sheet[side]].fx || null : null; };
+/* Elle seçilen anahtar, sütun başlıkları aynı olan sonraki raporlarda kendiliğinden kullanılır. Yalnız sütun adları, yalnız bu tarayıcıda saklanır. */
+const KEYS = 'kiyas.keys', KEYS_MAX = 40;
+function readKeys() { try { const l = JSON.parse(store.get(KEYS) || '[]'); return Array.isArray(l) ? l.filter(x => Array.isArray(x) && typeof x[0] === 'string' && Array.isArray(x[1])) : []; } catch (e) { return []; } }
+function rememberKey(T, names) { const sig = headSig(T), l = readKeys().filter(x => x[0] !== sig); if (names && names.length) l.unshift([sig, names]); store.set(KEYS, JSON.stringify(l.slice(0, KEYS_MAX))); }
 async function run() {
   const a = rowsOf('a'), b = rowsOf('b'); if (!a || !b) { render(); return; }
   const my = ++state.run; dropRun(); state.notes = state.notes.filter(n => n.side); setBusy(true, a.length + b.length);
   try {
     // Örnek küçük: ana iş parçacığında hesaplanır, açılıştaki sonuç Worker'ın inip açılmasını beklemez (LCP)
-    const meta = { pctA: pctOf('a'), pctB: pctOf('b'), fxA: fxOf('a'), fxB: fxOf('b') };
+    const meta = { pctA: pctOf('a'), pctB: pctOf('b'), fxA: fxOf('a'), fxB: fxOf('b'), keys: state.sample ? null : readKeys() };
     const res = await (state.sample ? Promise.resolve(compare(a, b, state.settings, meta)) : runCompare(a, b, state.settings, meta, true)); if (my !== state.run) return;
     const fresh = !state.res || state.res.A.rows.length !== res.A.rows.length || state.res.B.rows.length !== res.B.rows.length;
     state.res = res; state.limit = PAGE; state.done = { a, b, settings: state.settings };
@@ -197,8 +201,8 @@ function render() {
   $('#exMsg').textContent = '';
   if (!R) return;
   $('#summary').textContent = summaryText(t, lang, R);
-  const kc = R.key.cols.map(k => pairName(R, k)).join(' + ');
-  $('#keyline').innerHTML = `<b>${esc(t('key.title'))}:</b> ${esc(kc || '—')} <span class="muted">· ${esc(keyText(t, R))}</span>`;
+  const kl = keyLine(t, R);
+  $('#keyline').innerHTML = `${esc(kl.by)} <button class="link" type="button" id="changeKey">${esc(t('key.change'))}</button>${kl.rival ? ' ' + esc(kl.rival) : ''}${kl.more ? ` <span class="muted">${esc(kl.more)}</span>` : ''}`;
   $('#settingsBody').innerHTML = settingsHtml(R);
   if (R.blocked) { $('#settings').open = true; $('#chips').innerHTML = ''; $('#bridge').innerHTML = ''; $('#byDim').innerHTML = ''; return; }
   const d = R.diff, chip = (k, n) => `<button class="chip" type="button" data-tab="${k}" data-k="${k}" aria-pressed="${state.tab === k}"><b>${esc(fmt(lang, n))}</b> ${esc(t('chip.' + k))}</button>`;
@@ -294,7 +298,7 @@ function settingsHtml(R) {
       <label class="check"><input id="setZeros" type="checkbox" aria-describedby="zerosHint" ${state.settings.zeros ? 'checked' : ''}> ${esc(t('set.zeros'))}</label>
       <small class="muted zhint" id="zerosHint">${esc(t('set.zerosHint'))}</small>
     </div>
-    <div class="btns"><button class="btn" type="button" id="saveSettings">${esc(t('set.save'))}</button><button class="btn" type="button" id="loadSettings">${esc(t('set.load'))}</button>${state.settings.pairs ? `<button class="btn" type="button" id="resetSettings">${esc(t('set.reset'))}</button>` : ''}<span class="copied" id="setMsg" role="status">${esc(state.setMsg)}</span></div>`;
+    <div class="btns"><button class="btn" type="button" id="saveSettings">${esc(t('set.save'))}</button><button class="btn" type="button" id="loadSettings">${esc(t('set.load'))}</button>${state.settings.pairs || key.reason === 'remembered' ? `<button class="btn" type="button" id="resetSettings">${esc(t('set.reset'))}</button>` : ''}<span class="copied" id="setMsg" role="status">${esc(state.setMsg)}</span></div>`;
 }
 /** Arama için Türkçe harfleri katlar: "hadimkoy" "Hadımköy"ü bulur. */
 const fold = katla;
@@ -438,10 +442,11 @@ async function exportXlsx() {
 
 /* ---------- Olaylar ---------- */
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#swap,#langSwitch,#zerosOn,#flClear,#allSheets,#cancelRun,#runAgain,[data-sheet-open],[data-numstyle],[data-kind]'); if (!el) return;
+  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#swap,#langSwitch,#zerosOn,#flClear,#allSheets,#cancelRun,#runAgain,#changeKey,[data-sheet-open],[data-numstyle],[data-kind]'); if (!el) return;
   if (el.id === 'allSheets') { compareAll().catch(() => { /* satırlar tek tek yakalanır */ }); return; }
   if (el.id === 'cancelRun') { cancelRun(); return; }
   if (el.id === 'runAgain') { run(); return; }
+  if (el.id === 'changeKey') { $('#settings').open = true; const c = document.querySelector('#settingsBody input[data-key]:checked') || document.querySelector('#settingsBody input[data-key]'); if (c) { c.scrollIntoView({ block: 'center' }); c.focus({ preventScroll: true }); } return; }
   if (el.dataset.sheetOpen) { const [ia, ib] = el.dataset.sheetOpen.split(',').map(Number); state.sheet = { a: ia, b: ib }; state.settings = {}; state.setMsg = ''; renderFiles(); run(); $('#summary').scrollIntoView({ block: 'center' }); return; }
   if (el.id === 'flClear') { delete state.settings.filter; state.limit = PAGE; renderFilter(); renderTable(); $('#flClear').focus(); return; }
   if (el.dataset.kind) { onSettingsChange(s => { s.measure = el.dataset.col; s.measureKind = el.dataset.kind; }); return; }
@@ -453,7 +458,7 @@ document.addEventListener('click', e => {
   if (el.id === 'export') { exportXlsx(); return; }
   if (el.id === 'saveSettings') { const s = currentSettings(); delete s.keyAuto; delete s.source; download(new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' }), (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + '.kiyas.json'); return; }
   if (el.id === 'loadSettings') { $('#settingsInput').click(); return; }
-  if (el.id === 'resetSettings') { state.settings = {}; state.setMsg = ''; run(); return; }
+  if (el.id === 'resetSettings') { if (state.res && !state.sample) rememberKey(state.res.A, null); state.settings = {}; state.setMsg = ''; run(); return; }
   if (el.id === 'reset') { loadSample(); return; }
   if (el.id === 'swap') { swapSides(); return; }
   if (el.id === 'langSwitch') {
@@ -467,7 +472,7 @@ document.addEventListener('change', e => {
   const el = e.target;
   if (el.id === 'inputA' || el.id === 'inputB') { const f = el.files[0]; if (f) load(el.id === 'inputA' ? 'a' : 'b', f); el.value = ''; return; }
   if (el.dataset.sheet) { state.sheet[el.dataset.sheet] = +el.value; run(); return; }
-  if (el.dataset.key != null) { onSettingsChange(s => { const R = state.res, ks = new Set(R.key.cols); el.checked ? ks.add(+el.dataset.key) : ks.delete(+el.dataset.key); s.key = [...ks].map(k => colName(R.A, R.map.pairs[k].a)); delete s.keyAuto; }); return; }
+  if (el.dataset.key != null) { onSettingsChange(s => { const R = state.res, ks = new Set(R.key.cols); el.checked ? ks.add(+el.dataset.key) : ks.delete(+el.dataset.key); s.key = [...ks].map(k => colName(R.A, R.map.pairs[k].a)); delete s.keyAuto; if (!state.sample) rememberKey(R.A, s.key); }); return; }
   if (el.dataset.map != null) {
     const R = state.res, a = +el.dataset.map, bj = +el.value, an = colName(R.A, a), bn = bj >= 0 ? colName(R.B, bj) : null;
     // Yeni sütun başka bir eski sütuna eşliyse o eşleşme kalkar: bunu sessizce yapma, söyle

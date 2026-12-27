@@ -26,7 +26,9 @@ export function readCsv(bytes, name = 'csv') {
   }
   const kodlama = kodlamaSuphesi(bytes); if (kodlama) ok.uyarilar.unshift({ kod: 'kodlama-supheli', neden: kodlama });
   const harf = garbled(metin); if (harf) ok.bozukHarf = harf;
-  const atla = new Set(ok.atlananlar.map(a => a.satir - 1)), rows = t.satirlar.map((r, i) => (atla.has(i) ? [] : r.map(v => (v === '' ? null : v))));
+  const atla = new Set(ok.atlananlar.map(a => a.satir - 1)), rows = t.satirlar;
+  // Yerinde: bütün tablonun ikinci kopyası 100.000 satırda belleği büyütüyordu
+  for (let i = 0; i < rows.length; i++) { if (atla.has(i)) { rows[i] = []; continue; } const r = rows[i]; for (let c = 0; c < r.length; c++) if (r[c] === '') r[c] = null; }
   if (ok.atlananlar.length || ok.uyarilar.length || harf) rows.okuma = ok;
   return { sheets: [{ name, rows }], delimiter: t.ayrac };
 }
@@ -50,7 +52,7 @@ function fieldCheck(t) {
   // Tek bir bozuk uzun satır "en geniş satır" olup başlık sanılmasın: başlık, olağan genişlikten uzun satırlar (ilk tablo satırı dışında) görülmeden aranır
   const say = new Map(); let usual = 0; t.satirlar.slice(0, 500).forEach(r => { if (r.some(v => v.trim())) { const n = (say.get(r.length) || 0) + 1; say.set(r.length, n); if (n > (say.get(usual) || 0) || (n === say.get(usual) && r.length > usual)) usual = r.length; } });
   const ilk = t.satirlar.findIndex(r => r.filter(v => v.trim()).length >= Math.max(1, usual * 0.6));
-  const { head, start } = headerAt(t.satirlar.map((r, i) => (r.length > usual && i !== ilk ? [] : r.map(v => (v === '' ? null : v))))), no = [], list = [];
+  const { head, start } = headerAt(t.satirlar.slice(0, 1200).map((r, i) => (r.length > usual && i !== ilk ? [] : r.map(v => (v === '' ? null : v))))), no = [], list = [];
   if (head >= 0) { list.push(t.satirlar[head]); no.push(head); }
   for (let i = start; i < t.satirlar.length; i++) {
     const r = t.satirlar[i], dolu = r.filter(v => v.trim()); if (!dolu.length || TOTAL_RE.test(dolu[0].trim()) || (dolu.length === 1 && !/\d/.test(dolu[0]))) continue;
