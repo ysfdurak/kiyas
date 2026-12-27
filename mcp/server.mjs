@@ -12,7 +12,7 @@ import JSZip from 'jszip';
 import { otherChangedSheets } from '../web/js/read.js';
 import { readFile, pickSheet } from './files.mjs';
 import { compare, rowFilter, cleanFilter, sheetPairs, sheetRow } from '../web/js/core.js';
-import { makeT, summaryText, keyText, noteText, fmt, resultNotes, pairName, cellChange, cellText, pctCol, kindText, filterText, filterRule, pvText } from '../web/js/i18n.js';
+import { makeT, summaryText, keyLine, noteText, fmt, resultNotes, pairName, cellChange, cellText, pctCol, kindText, filterText, filterRule, pvText } from '../web/js/i18n.js';
 import { seriesOf, findJumps, sortPeriods, periodSheets } from '../web/js/sicrama.js';
 import { jumpText, periodLabel } from '../web/js/aylar-metin.js';
 import { diffSheets, buildXlsx } from '../web/js/export.js';
@@ -94,7 +94,7 @@ server.registerTool('kiyasla', {
 }, async args => {
   const lang = args.dil || 'tr', t = makeT(lang), { res, fa, fb, sa, sb } = await run(args), { A, B, map, diff: d, bridge: b } = res;
   const out = [`## ${fa.name} (${sa.name}) → ${fb.name} (${sb.name})`, '', summaryText(t, lang, res), ''];
-  out.push(`${t('key.title')}: ${res.key.cols.map(k => pairName(res, k)).join(' + ') || '—'} — ${keyText(t, res)}`);
+  const kl = keyLine(t, res); out.push([kl.by, kl.rival, kl.more].filter(Boolean).join(' '));
   if (!res.blocked) out.push(`${t('chip.changed')}: ${d.changed.length} · ${t('chip.added')}: ${d.added.length} · ${t('chip.removed')}: ${d.removed.length} · ${t('chip.same')}: ${d.unchanged.length} (${t('sum.rows', { o: A.rows.length, n: B.rows.length })})`);
   const notes = [...resultNotes(t, res)];
   if (!res.blocked && sa.name.toLocaleLowerCase('tr') !== sb.name.toLocaleLowerCase('tr') && (fa.sheets.length > 1 || fb.sheets.length > 1)) notes.push({ code: 'sheets', args: { a: sa.name, b: sb.name } });

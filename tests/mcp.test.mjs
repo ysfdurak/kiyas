@@ -61,7 +61,7 @@ test('MCP: kiyasla, farklari_listele, farklari_kaydet; izinli klasör ve üzerin
     assert.match((await client.callTool({ name: 'sicramalari_bul', arguments: { dosyalar: [fa, fb] } })).content[0].text, /en az 4 ay/);
     const hep = (await client.callTool({ name: 'sayfalari_karsilastir', arguments: { eski: fa, yeni: fb } })).content[0].text; assert.match(hep, /Değişen \d+/);
     const k = (await client.callTool({ name: 'kiyasla', arguments: { eski: fa, yeni: fb, boyut: 'Depo' } })).content[0].text;
-    assert.match(k, /Tutar \(TL\) toplamı 6\.183\.810 → 6\.793\.120/); assert.match(k, /Anahtar: Kalem No/); assert.match(k, /Tutar → Tutar \(TL\)/); assert.match(k, /Depo değerleri/);
+    assert.match(k, /Tutar \(TL\) toplamı 6\.183\.810 → 6\.793\.120/); assert.match(k, /Satırlar Kalem No ile eşleştirildi\./); assert.match(k, /Tutar → Tutar \(TL\)/); assert.match(k, /Depo değerleri/);
     const l = (await client.callTool({ name: 'farklari_listele', arguments: { eski: fa, yeni: fb, tur: 'eklenen' } })).content[0].text;
     assert.equal(l.trim().split('\n').length, 4, 'başlık + 3 eklenen satır');
     const hedef = path.join(dir, 'farklar.xlsx');

@@ -31,6 +31,7 @@ const D = {
     'n.askKind': 'Bu sütun toplanır mı?|"{col}" bir tutar mı, birim fiyat mı anlaşılamadı; bu yüzden toplamı yazılmadı.',
     'sum.rows': '{o} satır → {n} satır', 'sum.noChange': 'İki sürüm aynı: anahtara göre eklenen, kalkan ya da değişen satır yok.',
     'chip.added': 'Eklenen', 'chip.removed': 'Kalkan', 'chip.changed': 'Değişen', 'chip.same': 'Aynı',
+    'key.by': 'Satırlar {cols} ile eşleştirildi.', 'key.byNone': 'Satırlar anahtarsız, sırasıyla eşleştirildi.', 'key.change': 'Değiştir', 'key.only': 'Yalnız {cols}', 'key.rival': '{cols} ile bakılırsa {n} satır değişir.', 'key.remembered': 'Bu başlıktaki raporlar için geçen seçimin.',
     'key.title': 'Anahtar', 'key.lead': 'Satırları eşleştiren sütun(lar). Önerilen: {cols}.',
     'key.single': '"{cols}" iki dosyada da her satır için benzersiz.', 'key.combo': '{cols} birlikte her satırı benzersiz kılıyor.',
     'key.notUnique': 'Hiçbir sütun kombinasyonu satırları benzersiz kılmıyor; "{cols}" ile eşleştirildi. Eski dosyada {a}, yeni dosyada {b} yinelenen anahtar var; bunlar içeriğine ve sırasına göre eşlendi.',
@@ -116,6 +117,7 @@ const D = {
     'n.askKind': 'Can this column be summed?|It is unclear whether "{col}" is an amount or a unit price, so its total is not shown.',
     'sum.rows': 'Rows: {o} → {n}', 'sum.noChange': 'The two versions are the same: no rows added, removed or changed by key.',
     'chip.added': 'Added', 'chip.removed': 'Removed', 'chip.changed': 'Changed', 'chip.same': 'Same',
+    'key.by': 'Rows were matched by {cols}.', 'key.byNone': 'Rows were matched in order, without a key.', 'key.change': 'Change', 'key.only': '{cols} alone', 'key.rival': 'Matched by {cols}, {n} rows would change.', 'key.rival.one': 'Matched by {cols}, 1 row would change.', 'key.remembered': 'Your last choice for reports with these columns.',
     'key.title': 'Key', 'key.lead': 'The column(s) that match rows. Suggested: {cols}.',
     'key.single': '"{cols}" is unique for every row in both files.', 'key.combo': '{cols} together make every row unique.',
     'key.notUnique': 'No column combination makes rows unique; matched on "{cols}". Duplicate keys: {a} in the old file, {b} in the new file; they were matched by content and order.',
@@ -325,8 +327,20 @@ export const filterText = (t, lang, res, F) => (!F.active ? '' : t(F.share == nu
 export const filterRule = (t, lang, f) => [f.min != null || f.max != null ? `${t('fl.' + f.field)}: ${[f.min != null ? `${t('fl.min').toLocaleLowerCase(lang)} ${fmt(lang, f.min, false, 10)}` : '', f.max != null ? `${t('fl.max').toLocaleLowerCase(lang)} ${fmt(lang, f.max, false, 10)}` : ''].filter(Boolean).join(', ')}` : '', f.pct != null ? t('fl.pctRule', { v: fmt(lang, f.pct, false, 10) }) : '', f.dir !== 'all' ? t('fl.' + f.dir) : ''].filter(Boolean).join(' · ');
 export function keyText(t, res) {
   const { key } = res, cols = key.cols.map(k => pairName(res, k)).join(' + ');
-  const s = key.reason === 'none' ? t('key.none') : (key.reason === 'saved' || key.reason === 'manual') ? (key.cols.length ? t('key.' + key.reason) : t('key.noneChosen')) : t('key.' + key.reason, { cols, a: key.dupA, b: key.dupB });
+  const s = key.reason === 'none' ? t('key.none') : (key.reason === 'saved' || key.reason === 'manual' || key.reason === 'remembered') ? (key.cols.length ? t('key.' + key.reason) : t('key.noneChosen')) : t('key.' + key.reason, { cols, a: key.dupA, b: key.dupB });
   return key.reason !== 'none' && key.cols.length && key.overlap < 0.3 ? `${s} ${t('key.lowOverlap', { p: Math.round(key.overlap * 100) })}` : s;
+}
+/**
+ * Sonucun üstündeki tek satır (ekran, MCP ve Excel aynı metni kullanır): hangi sütunlarla eşleştirildi; ikinci en iyi aday başka sonuç veriyorsa
+ * kaç satırın değişeceği. Anahtar tahmindir, kesin olamaz: farklı sonuç veren seçim sessiz kalmaz. rival boşsa fark yoktur.
+ */
+export function keyLine(t, res) {
+  const { key } = res, names = ks => ks.map(k => pairName(res, k)).join(' + '), v = res.keyRival;
+  const by = key.cols.length ? t('key.by', { cols: names(key.cols) }) : t('key.byNone');
+  // Benzersizlik olağandır, söylenmez; söylenmesi gerekenler: benzersiz olmayan, elle ya da ayardan gelen, ortak değeri az olan anahtar
+  const low = key.cols.length && key.overlap < 0.3, more = ['single', 'combo'].includes(key.reason) ? (low ? t('key.lowOverlap', { p: Math.round(key.overlap * 100) }) : '') : keyText(t, res);
+  const cols = v ? names(v.cols) : '', only = v && v.cols.length < key.cols.length && v.cols.every(k => key.cols.includes(k));
+  return { by: by.replace(/\.\.$/, '.'), more, rival: v ? t('key.rival', { cols: only ? t('key.only', { cols }) : cols, n: v.n }) : '' };
 }
 export function noteText(t, code, args = {}) {
   // Okuma hatasının nedeni ortak paketin cümlesidir; dil değişince yeniden kurulur
