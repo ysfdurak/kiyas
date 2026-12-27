@@ -70,3 +70,25 @@ test('sonu eksik satırlar iki dosyada da varsa tek satırda, sayılarıyla', ()
   const n = resultNotes(tr, kiyas(bas, x, x)).filter(z => z.code.startsWith('alanKisa')); assert.equal(n.length, 1);
   assert.match(noteText(tr, n[0].code, n[0].args).text, /İki dosyada 12 satırda .*eskide 6, ilki satır 2; yenide 6, ilki satır 2/);
 });
+
+// Rövanş (27 Aralık 2026): SAP/Logo/WMS başlıkları, zaman damgası, dört sütunlu anahtar. Beklenen: satıra ne yapıldığı bilinir.
+test('adı "no" demeyen belge sütunu (Satınalma blg., Teslimat, SAS, Sip. Ref) kalemle birlikte anahtar olur', () => {
+  for (const [no, kalem] of [['Satınalma blg.', 'Kalem'], ['Teslimat', 'Satır'], ['SAS', 'Poz.'], ['Sip. Ref', 'Sıra'], ['Mlz.Bel.', 'Satır No'], ['Fat. Nr', 'Line']]) {
+    const a = kalemli(1), b = a.map(r => r.slice()); [5, 20, 41, 50].forEach(i => { b[i][3] = 'İptal'; }); b.push(['4999999', '1', 'Ürün 1', 'Açık', '3']);
+    const r = kiyas([no, kalem, 'Malzeme Tanımı', 'Durum', 'Miktar'], a, b); assert.deepEqual(anahtar(r), [no, kalem]); assert.deepEqual(say(r), [1, 0, 4], no);
+  }
+});
+const damga = i => `${String(1 + i % 28).padStart(2, '0')}.03.2026 ${String(i % 24).padStart(2, '0')}:${String(i * 7 % 60).padStart(2, '0')}:${String(i * 11 % 60).padStart(2, '0')}`;
+test('zaman damgası ve durum anahtar olmaz: hepsi değişse de satırlar "değişti" görünür; dört sütunlu anahtar bulunur', () => {
+  const a = []; for (const d of ['1010', '2020']) for (const l of ['A-01', 'A-02', 'B-01']) for (const m of ['M10', 'M11', 'M12']) for (const p of ['L1', 'L2']) a.push([d, l, m, p, String(a.length), damga(a.length), DURUM[a.length % 3]]);
+  const b = a.map((r, i) => [...r.slice(0, 5), damga(i + 300), r[6]]), r = kiyas(['Depo', 'Lokasyon', 'SKU', 'Lot', 'Eldeki', 'Son Hareket', 'Durum'], a, b);   // 36 satır, 36 damga değişti
+  assert.deepEqual(anahtar(r).sort(), ['Depo', 'Lokasyon', 'Lot', 'SKU']); assert.deepEqual(say(r), [0, 0, 36]);
+});
+test('damga ya da durum tek ayırıcıysa anahtar olarak kalır; adet sütunu "Sipariş" belge no sanılmaz', () => {
+  const g = Array.from({ length: 30 }, (_, i) => [damga(i), ['S1', 'S2'][i % 2], String(20 + i % 4)]), h = g.map(x => x.slice()); h[3][2] = '99';
+  const r = kiyas(['Zaman', 'Sensör', 'Sıcaklık'], g, h); assert.deepEqual(anahtar(r), ['Zaman']); assert.deepEqual(say(r), [0, 0, 1]);
+  const o = ['Bursa', 'Ordu'].flatMap(x => DURUM.map((d, k) => [x, d, String(k + 5)])), q = o.map(x => x.slice()); q[1][2] = '70';
+  const y = kiyas(['Şehir', 'Durum', 'Adet'], o, q); assert.deepEqual(anahtar(y).sort(), ['Durum', 'Şehir']); assert.deepEqual(say(y), [0, 0, 1]);
+  const c = Array.from({ length: 24 }, (_, i) => [`0${1 + i % 9}.0${1 + Math.floor(i / 9)}.2026`, String(3 + i * 5 % 40), String(100 + i)]), e = c.map(x => x.slice()); e[2][1] = '77';
+  const z = kiyas(['Tarih', 'Sipariş', 'Ciro'], c, e); assert.deepEqual(anahtar(z), ['Tarih']); assert.deepEqual(say(z), [0, 0, 1]);
+});

@@ -470,7 +470,7 @@ export function unlikePair(A, B, i, j) {
 
 /* ---------------------------------------------------------------- Anahtar */
 
-const KEY_WORD = /(^|[\s_-])(kod|kodu|no|numara|numarası|id|key|sku|barkod|code|number|nr)($|[\s_-])/i;
+const KEY_WORD = /(^|[\s_./-])(kod|kodu|kd|no|nosu|numara|numarası|id|key|sku|barkod|code|number|nr)($|[\s_./:-])/i;
 // Bitişik yazılan kimlik adları: ItemID, orderId, POID, siparisNo, stokKodu
 const KEY_NAME = { test: s => KEY_WORD.test(s) || /[A-Za-zÇĞİÖŞÜçğıöşü](ID|Id|No|Kod|Kodu|Code|Key)$/.test(String(s).trim()) };
 // Toplamı anlamsız sütunlar: yıl, ay, sıra, enlem, posta kodu, telefon… (adın bir kelimesi olarak)
@@ -480,9 +480,30 @@ const PERIOD_NAME = new Set(['yıl', 'yil', 'year', 'ay', 'month', 'hafta', 'wee
 const isPeriodName = name => { const w = norm(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean); return w.length <= 2 && w.some(x => PERIOD_NAME.has(x)) && !w.some(x => /^(sayısı|sayisi|adedi|count|days|toplam|total)$/.test(x)); };
 // Belgenin satırını sayan sütun (Kalem, Satır, Sıra, Poz): tek başına anahtar olmaz, bir kod/no sütunuyla birlikte olur (Sipariş No + Kalem)
 const LINE_NAME = { test: name => { const w = norm(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean); return w.length <= 3 && w.some(x => /^(kalem|kalemi|satır|satir|sıra|sira|poz|pozisyon|item|line|position|pos|seq|sequence)$/.test(x)) && !w.some(x => /^(sayısı|sayisi|adedi|adet|miktar|miktarı|count|qty|quantity|toplam|toplamı|total|tutar|tutarı|amount|fiyat|fiyatı|price)$/.test(x)); } };
+// Adı "no/kod" demeyen belge ve yer sütunları (SAP, Logo, Netsis, WMS başlıkları: "Satınalma blg.", "Teslimat", "SAS", "Sip.", "Lot"). Yalnız anahtar seçiminde
+// kullanılır; adın SON sözcüğüne bakılır ("Belge Türü", "Sipariş Tarihi" değil) ve sayı sütununda değer de belge numarası gibi olmalıdır (docColumn).
+const DOC_WORD = /^(blg|belge|belgesi|bel|teslimat|teslimatı|delivery|irs|irsaliye|irsaliyesi|fat|fatura|faturası|invoice|sip|sipariş|siparis|siparişi|order|sas|sat|sto|po|ref|referans|reference|fiş|fişi|evrak|evrağı|sevkiyat|shipment|iade|makbuz|dekont|document|doc|waybill)$/;
+const PLACE_WORD = /^(depo|deposu|warehouse|wh|ambar|lokasyon|lokasyonu|location|loc|adres|adresi|lot|lotu|parti|partisi|batch|seri|serial|hu|tb|sscc|koli|palet|pallet|malzeme|material|ürün|item|stok)$/;
+const lastWord = name => norm(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean).pop() || '';
+// Değeri zamanla değişen sütun: durum, son hareket, güncelleme, termin ve saatli zaman damgası. Başka bir birleşim satırları ayırıyorsa anahtara girmez.
+const LAST_EVENT = /^(son|last|latest)\s(?!kullanma|tüketim|kul)|(^|\s)(durum|durumu|statü|statüsü|status|aşama|aşaması|güncelleme|güncellenme|değişiklik|değiştirme|updated|modified|changed|termin|termini|eta)(\s|$)/u;
+const volatileColumn = (T, i) => {
+  const c = T.columns[i]; if (LAST_EVENT.test(norm(c.name).replace(/[^\p{L}\p{N}]+/gu, ' ').trim())) return true;
+  if (c.type !== 'date') return false;
+  let n = 0, saat = 0; for (const r of T.rows) { if (r[i] == null) continue; if (/\d:\d\d/.test(String(r[i]))) saat++; if (++n >= 200) break; }
+  return n > 0 && saat >= 0.5 * n;
+};
+/** Belge ya da yer sütunu mu? Sayıysa belge numarası gibi: en az 5 haneli ve hane sayısı hemen hemen sabit ("Sipariş" sütunu 3, 12, 40 ise adettir). */
+const docColumn = (T, i) => {
+  const c = T.columns[i], w = lastWord(c.name); if (!DOC_WORD.test(w) && !PLACE_WORD.test(w)) return false;
+  if (c.type !== 'number') return c.type === 'text';
+  if (!c.integer) return false;
+  let lo = 99, hi = 0; for (const r of T.rows) { const x = parseNumber(r[i], c.style); if (x == null) continue; if (x < 0) return false; const k = String(x).length; if (k < lo) lo = k; if (k > hi) hi = k; }
+  return DOC_WORD.test(w) ? lo >= 5 && hi - lo <= 1 : lo >= 3 && hi === lo;
+};
 const notAdditive = name => KEY_NAME.test(name) || norm(name).split(/[^\p{L}\p{N}]+/u).some(w => NOT_ADDITIVE.has(w));
 /**
- * Her iki dosyada da satırı benzersiz kılan en kısa sütun kombinasyonu (en çok 3).
+ * Her iki dosyada da satırı benzersiz kılan en kısa sütun kombinasyonu (en çok 4).
  * Sayısal sütun (adı kod/no/id değilse) ve çok boş sütun aday olmaz; adı "kod/no/id" olan öne çıkar.
  * Dönüş: { cols: [eşleşme indisi], unique, dupA, dupB, overlap, reason }
  */
@@ -490,7 +511,13 @@ export function guessKey(A, B, map) {
   // Sıra numarası (1, 2, 3 …) satırı tanımaz: araya satır girince hepsi kayar. Önce onsuz denenir; satırların çoğunu
   // eşleyen başka bir anahtar yoksa sıra numarasına dönülür.
   const seq = sequencePairs(A, B, map);
-  const r = pickKey(A, B, map, new Set(seq));
+  // Önce değeri zamanla değişen sütunlar (durum, son hareket, zaman damgası) olmadan aranır; onlar ancak satırlar başka türlü ayrılmıyorsa ve
+  // onlarla kurulan anahtar satırları daha iyi eşliyorsa girer
+  const vol = map.pairs.map((p, k) => k).filter(k => volatileColumn(A, map.pairs[k].a) || volatileColumn(B, map.pairs[k].b));
+  const calm = vol.length ? pickKey(A, B, map, new Set([...seq, ...vol])) : null;
+  if (calm && calm.unique && calm.cols.length) return calm;
+  let r = pickKey(A, B, map, new Set(seq));
+  if (calm && calm.cols.length && r.cols.length && keepScore(A, B, calm.cols.map(k => map.pairs[k]), map.pairs) > keepScore(A, B, r.cols.map(k => map.pairs[k]), map.pairs)) r = calm;
   if (!seq.length || (r.unique && r.cols.length)) return r;
   const n = (T, side) => T.rows.filter(x => !r.cols.every(k => x[map.pairs[k][side]] == null)).length;
   if (r.cols.length && matchedOnce(A, B, r.cols.map(k => map.pairs[k])) >= 0.8 * Math.min(n(A, 'a'), n(B, 'b'))) return r;
@@ -509,17 +536,18 @@ function isSequence(T, i) {
 function pickKey(A, B, map, skip) {
   const pairs = map.pairs;
   // Sayısal sütun yalnız adı anahtar belirtiyorsa aday: tutar gibi bir değer sütunu anahtara girerse değişen satır "silindi + eklendi" görünür
-  const ok = p => { const ca = A.columns[p.a], cb = B.columns[p.b]; return !skip.has(pairs.indexOf(p)) && ca.blank < 0.02 && cb.blank < 0.02 && ca.distinct > 1 && (ca.type !== 'number' || (ca.integer && (KEY_NAME.test(ca.name) || isPeriodName(ca.name)))); };
+  const docs = new Set(pairs.map((p, k) => k).filter(k => docColumn(A, pairs[k].a) && docColumn(B, pairs[k].b))), isDocs = k => docs.has(k) && DOC_WORD.test(lastWord(A.columns[pairs[k].a].name));
+  const ok = p => { const k = pairs.indexOf(p), ca = A.columns[p.a], cb = B.columns[p.b]; return !skip.has(k) && ca.blank < 0.02 && cb.blank < 0.02 && ca.distinct > 1 && (ca.type !== 'number' || (ca.integer && (KEY_NAME.test(ca.name) || isPeriodName(ca.name) || docs.has(k)))); };
   const cands = pairs.map((p, k) => ({ k, p })).filter(x => ok(x.p))
-    .map(x => ({ ...x, u: Math.min(A.columns[x.p.a].unique, B.columns[x.p.b].unique), named: KEY_NAME.test(A.columns[x.p.a].name) ? 1 : 0 }))
+    .map(x => ({ ...x, u: Math.min(A.columns[x.p.a].unique, B.columns[x.p.b].unique), named: KEY_NAME.test(A.columns[x.p.a].name) || isDocs(x.k) ? 1 : 0 }))
     .sort((x, y) => y.u - x.u || y.named - x.named || x.k - y.k);
   const allA = pairs.map(p => p.a), allB = pairs.map(p => p.b);
   const test = ks => { const a = dupCount(A, ks.map(k => pairs[k].a), allA), b = dupCount(B, ks.map(k => pairs[k].b), allB); return { a, b, unique: !a && !b }; };
   const single = ks => isUniqueKey(A, ks.map(k => pairs[k].a), allA) && isUniqueKey(B, ks.map(k => pairs[k].b), allB), none = { a: 0, b: 0, unique: true };
   const choose = list => { for (const ks of list) if (single(ks)) return { ks, r: none }; return null; };
   // Kimlik sütunları: adı kod/no olanlar ve belge satırını sayanlar; satır sütunu yalnız bir kod/no ile birlikte girer
-  const isNamed = k => KEY_NAME.test(A.columns[pairs[k].a].name), solid = k => { const ca = A.columns[pairs[k].a], cb = B.columns[pairs[k].b]; return ca.blank < 0.02 && cb.blank < 0.02 && ca.distinct > 1 && (ca.type !== 'number' || ca.integer) && ca.type !== 'date'; };
-  const lines = pairs.map((p, k) => k).filter(k => !isNamed(k) && LINE_NAME.test(A.columns[pairs[k].a].name) && solid(k)), idCols = [...cands.filter(c => c.named).map(c => c.k), ...lines].slice(0, 7), isId = ks => ks.every(k => idCols.includes(k));
+  const isNamed = k => KEY_NAME.test(A.columns[pairs[k].a].name) || docs.has(k), solid = k => { const ca = A.columns[pairs[k].a], cb = B.columns[pairs[k].b]; return ca.blank < 0.02 && cb.blank < 0.02 && ca.distinct > 1 && (ca.type !== 'number' || ca.integer) && ca.type !== 'date'; };
+  const lines = pairs.map((p, k) => k).filter(k => !isNamed(k) && LINE_NAME.test(A.columns[pairs[k].a].name) && solid(k)), idCols = [...cands.filter(c => c.named).map(c => c.k), ...lines, ...cands.filter(c => !c.named && docs.has(c.k)).map(c => c.k)].slice(0, 8), isId = ks => ks.every(k => idCols.includes(k));
   const idSets = () => { const l = [], m = []; for (let i = 0; i < idCols.length; i++) for (let j = i + 1; j < idCols.length; j++) { if (!isNamed(idCols[i])) continue; l.push([idCols[i], idCols[j]]); for (let k = j + 1; k < idCols.length; k++) m.push([idCols[i], idCols[j], idCols[k]]); } return [...l, ...m]; };
   /**
    * Satırları ayıran birkaç anahtar varsa değeri iki sürümde aynı kalanı seçilir: "Sipariş No + Durum" da benzersiz olabilir ama durumu
@@ -537,7 +565,7 @@ function pickKey(A, B, map, skip) {
   const top = cands.slice(0, 12).map(c => c.k), duos = [];
   for (let i = 0; i < top.length; i++) for (let j = i + 1; j < top.length; j++) duos.push([top[i], top[j]]);
   // Rastlantıyla benzersiz olan metin ya da tarih sütunu, kimlik sütunlarının birlikte ayırdığı satırın yerini almaz
-  if (found && !isNamed(found.ks[0])) found = steadiest(found, idSets().filter(ks => !ks.includes(found.ks[0])));
+  if (found && !isNamed(found.ks[0])) found = steadiest(found, [...idSets(), ...duos].filter(ks => !ks.includes(found.ks[0])));
   // Tabloda solunda başka sütunlar olan kod da rastlantıyla benzersiz olabilir (stok + depo listesinde raf kodu): soldaki sütunlar satırları
   // ayırıyor ve en az iki satırı daha karşılığıyla buluyorsa onlar anahtardır. İlk sütundaki kodun yerini hiçbir şey almaz.
   else if (found) { const at = k => pairs[k].a, left = [...new Set([...top, ...idCols])].filter(k => at(k) < at(found.ks[0])); found = steadiest(found, [...left.filter(k => !lines.includes(k)).map(k => [k]), ...idSets().filter(ks => ks.every(k => left.includes(k))), ...duos.filter(ks => ks.every(k => left.includes(k)))], 1.5); }
@@ -545,6 +573,8 @@ function pickKey(A, B, map, skip) {
   if (!found) found = choose(idSets().filter(ks => ks.length === 2)) || choose(duos);
   if (!found) { const t8 = top.slice(0, 8), l = []; for (let i = 0; i < t8.length; i++) for (let j = i + 1; j < t8.length; j++) for (let k = j + 1; k < t8.length; k++) l.push([t8[i], t8[j], t8[k]]); found = choose(l); }
   if (!found) found = choose(idSets());
+  // Dört sütunlu iş anahtarı (Depo + Lokasyon + SKU + Lot): yalnız kimlik ve metin sütunlarından
+  if (!found) { const t = [...new Set([...idCols, ...top])].slice(0, 7), l = []; for (let a = 0; a < t.length; a++) for (let b = a + 1; b < t.length; b++) for (let c = b + 1; c < t.length; c++) for (let d = c + 1; d < t.length; d++) l.push([t[a], t[b], t[c], t[d]]); found = choose(l); }
   if (found && !one) found = steadiest(found, [...idSets(), ...(found.ks.length === 2 ? duos : [])]);
   // K72: kısmen boş sütun (ör. bazı satırlarda boş "Alt Kod") tek başına anahtar olamaz, ama dolu bir sütunla birlikte
   // satırları benzersiz kılıyorsa bileşik anahtara girer: "Grup" yinelenirken "Grup + Kod" benzersizse o seçilir.
