@@ -579,13 +579,19 @@ function contest(A, B, pairs, found, { cands, lines, docs, skip, isNamed, isId, 
   const rank = list.map((ks, i) => ({ ks, i, ...score(ks) })).sort((x, y) => (Math.abs(y.s - x.s) > 1e-6 ? y.s - x.s : isId(y.ks) - isId(x.ks) || x.ks.length - y.ks.length || x.i - y.i));
   // Dayanak: belge + kalem varsa onların en iyisi, yoksa adı kod/no olan tek sütun
   const lined = rank.find(x => withLine.some(ks => eq(ks, x.ks))), held = lined || (found.ks.length === 1 && isNamed(found.ks[0]) ? rank.find(x => x.ks === found.ks) : null);
-  let win = rank[0]; if (held && win !== held && !(win.s >= held.s + 1.5 && win.m - held.m >= 0.5 * (held.n - held.m))) win = held;
+  let win = rank[0]; // Adında no/kod olmayan belge sütunu ("Teslimat", "Fatura") tek başınaysa daha kolay yerini bırakır: çoğu tabloda satır bilgisidir
+  const need = held && (held === lined || keyName(name(held.ks[0]))) ? 0.5 : 0.2;
+  if (held && win !== held && !(win.s >= held.s + 1.5 && win.m - held.m >= need * (held.n - held.m))) win = held;
   // Belge + kalem: kazanan belgeyi içeriyor ama kalemi içermiyorsa
   const doc = withLine.filter(ks => win.ks.includes(ks[0]) && !win.ks.includes(ks[1])).map(ks => rank.find(x => eq(x.ks, ks))).sort((x, y) => y.s - x.s)[0];
   if (doc && !sameApartFrom(A, B, pairs, win.ks, doc.ks)) win = doc;
   // Stok yerinde anahtar daha geniş olabilir (Lokasyon + SKU + Lot mu, Depo ile birlikte mi): öteki yer sütunu eklenmiş hâli de rakiptir
   const spot = k => isWord(SPOT_WORD, lastWord(name(k))) && !skip.has(k) && cands.includes(k), place = win.ks.some(spot) && win.ks.length < 4 ? cands.filter(k => spot(k) && !win.ks.includes(k)).slice(0, 2).map(k => [...win.ks, k]) : [];
   const rivals = [...rank.filter(x => x !== win), ...place.map(ks => ({ ks, ...score(ks) }))].filter(x => x.s >= 0.5 * win.s).sort((x, y) => y.s - x.s).slice(0, big ? 2 : 12).map(x => x.ks);
+  // Kod/no ya da belge + kalem anahtarının karşısında, kimlik sütunu olmayan birleşim ancak yeni eşleşme buluyorsa söylenir (ad ile fiyat grubu
+  // rastlantıyla satırları ayırabilir; hiçbir satır kazandırmayan aday kanıt değildir)
+  const firm = win === lined || (win.ks.length === 1 && keyName(name(win.ks[0]))), near = ks => isId(ks) || ks.every(k => win.ks.includes(k)) || win.ks.every(k => ks.includes(k));
+  rivals.forEach(ks => { ks.weak = firm && !near(ks); });
   return { found: { ks: win.ks.slice().sort((x, y) => x - y), r: { a: 0, b: 0, unique: true } }, rivals };
 }
 /** wide ile eşlenip narrow'da ayrı düşen satırların geri kalanı (narrow sütunları dışında) çoğunlukla aynı mı? Öyleyse fark, o sütundaki bilgi değişikliğidir. */
@@ -605,9 +611,9 @@ function keyRival(A, B, map, d, rivals) {
   const mate = new Int32Array(A.rows.length).fill(-1); d.changed.forEach(m => { mate[m.a] = m.b; }); d.unchanged.forEach(m => { mate[m.a] = m.b; });
   for (const cols of rivals) {
     const ia = cols.map(k => map.pairs[k].a), ib = cols.map(k => map.pairs[k].b), at = new Map(); B.rows.forEach((r, i) => at.set(keyOf(B, r, ib), i));
-    let na = 0; const used = new Set(); for (let i = 0; i < A.rows.length; i++) { const j = at.get(keyOf(A, A.rows[i], ia)); if (j !== undefined) used.add(j); if ((j === undefined ? -1 : j) !== mate[i]) na++; }
+    let na = 0, won = 0; const used = new Set(); for (let i = 0; i < A.rows.length; i++) { const j = at.get(keyOf(A, A.rows[i], ia)); if (j !== undefined) { used.add(j); if (mate[i] < 0) won++; } if ((j === undefined ? -1 : j) !== mate[i]) na++; }
     const mine = new Set(); mate.forEach(j => { if (j >= 0) mine.add(j); }); let nb = 0; used.forEach(j => { if (!mine.has(j)) nb++; }); mine.forEach(j => { if (!used.has(j)) nb++; });
-    const n = Math.max(na, nb); if (n) return { cols, n };
+    const n = Math.max(na, nb); if (n && (!cols.weak || won)) return { cols: [...cols], n };
   }
   return null;
 }
