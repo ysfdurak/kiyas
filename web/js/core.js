@@ -481,13 +481,18 @@ const NOT_ADDITIVE = new Set(['yıl', 'yil', 'year', 'ay', 'month', 'hafta', 'we
 const PERIOD_NAME = new Set(['yıl', 'yil', 'year', 'ay', 'month', 'hafta', 'week', 'gün', 'gun', 'day', 'vardiya', 'shift']);
 const isPeriodName = name => { const w = norm(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean); return w.length <= 2 && w.some(x => PERIOD_NAME.has(x)) && !w.some(x => /^(sayısı|sayisi|adedi|count|days|toplam|total)$/.test(x)); };
 // Belgenin satırını sayan sütun (Kalem, Satır, Sıra, Poz): tek başına anahtar olmaz, bir kod/no sütunuyla birlikte olur (Sipariş No + Kalem)
-const LINE_NAME = { test: name => { const w = norm(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean); return w.length <= 3 && w.some(x => isWord(/^(kalem|kalemi|klm|satır|satırı|satir|sıra|sira|poz|pozisyon|item|itm|line|ln|position|pos|seq|sequence)$/, x)) && !w.some(x => /^(sayısı|sayisi|adedi|adet|miktar|miktarı|count|qty|quantity|toplam|toplamı|total|tutar|tutarı|amount|fiyat|fiyatı|price)$/.test(x)); } };
+const LINE_NAME = { test: name => { const w = words(name); return w.length <= 3 && w.some(x => isWord(/^(kalem|kalemi|klm|satır|satırı|satir|sıra|sira|poz|pozisyon|item|itm|line|ln|position|pos|seq|sequence|posnr|ebelp|zeile|buzei|rspos|bnfpo|tapos)$/, x)) && !w.some(x => /^(sayısı|sayisi|adedi|adet|miktar|miktarı|count|qty|quantity|toplam|toplamı|total|tutar|tutarı|amount|fiyat|fiyatı|price)$/.test(x)); } };
 // Adı "no/kod" demeyen belge ve yer sütunları (SAP, Logo, Netsis, WMS başlıkları: "Satınalma blg.", "Teslimat", "SAS", "Sip.", "Lot"). Yalnız anahtar seçiminde
 // kullanılır; adın SON sözcüğüne bakılır ("Belge Türü", "Sipariş Tarihi" değil) ve sayı sütununda değer de belge numarası gibi olmalıdır (docColumn).
-const DOC_WORD = /^(blg|belge|belgesi|bel|teslimat|teslimatı|delivery|irs|irsaliye|irsaliyesi|fat|fatura|faturası|invoice|sip|sipariş|siparis|siparişi|order|sas|sat|sto|po|ref|referans|reference|fiş|fişi|evrak|evrağı|sevkiyat|shipment|iade|makbuz|dekont|document|doc|waybill)$/;
-const PLACE_WORD = /^(depo|deposu|warehouse|wh|ambar|lokasyon|lokasyonu|location|loc|adres|adresi|lot|lotu|parti|partisi|batch|seri|serial|hu|tb|sscc|koli|palet|pallet|malzeme|material|ürün|item|stok)$/;
-const SPOT_WORD = /^(depo|deposu|dp|warehouse|wh|ambar|lokasyon|lokasyonu|location|loc|adres|adresi|hücre|göz|raf|lot|lotu|parti|partisi|batch)$/;
-const lastWord = name => norm(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean).pop() || '';
+const DOC_WORD = /^(blg|belge|belgesi|bel|teslimat|teslimatı|delivery|irs|irsaliye|irsaliyesi|fat|fatura|faturası|invoice|sip|sipariş|siparis|siparişi|order|sas|sat|sto|po|ref|referans|reference|fiş|fişi|evrak|evrağı|sevkiyat|shipment|iade|makbuz|dekont|document|doc|waybill|vbeln|ebeln|belnr|mblnr|aufnr|banfn|tknum|rsnum|beleg|lieferung|lieferschein|auftrag|bestellung|rechnung)$/;
+const PLACE_WORD = /^(depo|deposu|warehouse|wh|ambar|lokasyon|lokasyonu|location|loc|adres|adresi|lot|lotu|parti|partisi|batch|seri|serial|hu|tb|sscc|koli|palet|pallet|malzeme|material|ürün|item|stok|matnr|artikel|article|charg|charge|lenum|exidv)$/;
+// Tesis ve şube: kod bir iki haneli sayı da olabilir (Şube 3)
+const SITE_WORD = /^(şube|şubesi|sube|işyeri|isyeri|tesis|tesisi|fabrika|mağaza|mağazası|plant|site|branch|store|werk|werks|lagerort|lgort|lgnum|lgtyp|lgpla|lagerplatz)$/, SITE_NAME = /(^|\s)(iş|üretim|is|uretim)\syeri$/;
+const siteName = name => isWord(SITE_WORD, lastWord(name)) || SITE_NAME.test(words(name).join(' '));
+const SPOT_WORD = /^(depo|deposu|dp|warehouse|wh|ambar|lokasyon|lokasyonu|location|loc|adres|adresi|hücre|göz|raf|lot|lotu|parti|partisi|batch|charg|charge)$/;
+// Bitişik kısaltma büyük harften bölünür: "SipKlm" → sip, klm. "Delivery Note" gibi adlarda "note" belgenin kendisidir, sözcük sayılmaz
+const words = name => { const w = norm(String(name == null ? '' : name).replace(/(\p{Ll})(?=\p{Lu})/gu, '$1 ')).split(/[^\p{L}\p{N}]+/u).filter(Boolean); if (w.length > 1 && w[w.length - 1] === 'note' && /^(delivery|delıvery|dispatch|dıspatch|shipping|shıppıng|goods|credit|credıt|debit|debıt)$/.test(w[w.length - 2])) w.pop(); return w; };
+const lastWord = name => words(name).pop() || '';
 // Türkçe küçültme "Item"i "ıtem", "INVOICE"i "ınvoıce" yapar: İngilizce başlık i'li hâliyle de aranır
 const isWord = (re, w) => re.test(w) || (w.includes('ı') && re.test(w.replace(/ı/g, 'i')));
 // Değeri zamanla değişen sütun: durum, son hareket, güncelleme, termin ve saatli zaman damgası. Başka bir birleşim satırları ayırıyorsa anahtara girmez.
@@ -503,10 +508,11 @@ const volatileColumn = (T, i) => {
 };
 /** Belge ya da yer sütunu mu? Sayıysa belge numarası gibi: en az 5 haneli ve hane sayısı hemen hemen sabit ("Sipariş" sütunu 3, 12, 40 ise adettir). */
 const docColumn = (T, i) => {
-  const c = T.columns[i], w = lastWord(c.name); if (!isWord(DOC_WORD, w) && !isWord(PLACE_WORD, w)) return false;
+  const c = T.columns[i], w = lastWord(c.name), site = siteName(c.name); if (!isWord(DOC_WORD, w) && !isWord(PLACE_WORD, w) && !site) return false;
   if (c.type !== 'number') return c.type === 'text';
   if (!c.integer) return false;
   let lo = 99, hi = 0; for (const r of T.rows) { const x = parseNumber(r[i], c.style); if (x == null) continue; if (x < 0) return false; const k = String(x).length; if (k < lo) lo = k; if (k > hi) hi = k; }
+  if (site) return hi <= 5;
   return isWord(DOC_WORD, w) ? lo >= 5 && hi - lo <= 1 : lo >= 3 && hi === lo;
 };
 const notAdditive = name => KEY_NAME.test(name) || norm(name).split(/[^\p{L}\p{N}]+/u).some(w => NOT_ADDITIVE.has(w));
@@ -533,15 +539,22 @@ export function guessKey(A, B, map) {
 }
 const sequencePairs = (A, B, map) => map.pairs.map((p, k) => k).filter(k => isSequence(A, map.pairs[k].a) && isSequence(B, map.pairs[k].b));
 /** Değerleri 1'den başlayıp birer artan sütun mu? (boşlar ve en çok %5 sapma sayılmaz) */
+// Aynı tablo için iki kez sorulur (anahtar, fark): sonuç satır dizisiyle saklanır, satırlar çıkarılınca yeniden hesaplanır
+const seqMemo = new WeakMap();
 function isSequence(T, i) {
-  if (isPeriodName(T.columns[i].name)) return false;   // depo-gün tablosunda "Gün" 1'den 31'e gider ama satırı tanır
-  // İlk tam sayı 1 değilse sıra değildir: 100.000 satırlık kod ve tutar sütunu boşuna gezilmez
-  { const col = T.columns[i]; for (const r of T.rows) { if (r[i] == null) continue; const x = parseNumber(r[i], col.style); if (Number.isInteger(x)) { if (x !== 1) return false; break; } } }
-  const c = T.columns[i], filled = T.rows.map(r => r[i]).filter(x => x != null);   // sütuna karışan tek tük yazı (dipnot, bölüm adı) sütunu metin yapar; sıra olduğu yine tanınır
-  const v = filled.map(x => parseNumber(x, c.style)).filter(x => Number.isInteger(x)); if (v.length < 0.9 * filled.length) return false;
-  if (v.length < 3 || v[0] !== 1) return false;
-  let ok = 0; for (let k = 1; k < v.length; k++) if (v[k] === v[k - 1] + 1) ok++;
-  return ok >= 0.95 * (v.length - 1);
+  let m = seqMemo.get(T.rows); if (!m) seqMemo.set(T.rows, m = new Map());
+  const id = i + '|' + T.columns[i].style; if (!m.has(id)) m.set(id, sequenceColumn(T, i)); return m.get(id);
+}
+function sequenceColumn(T, i) {
+  const c = T.columns[i]; if (isPeriodName(c.name)) return false;   // depo-gün tablosunda "Gün" 1'den 31'e gider ama satırı tanır
+  // Sütuna karışan tek tük yazı (dipnot, bölüm adı) sütunu metin yapar; sıra olduğu yine tanınır. İlk tam sayı 1 değilse ya da yazı payı aşılınca durulur
+  let filled = 0, n = 0, ok = 0, last = null; const most = 0.1 * T.rows.length;
+  for (const r of T.rows) {
+    if (r[i] == null) continue; filled++; const x = parseNumber(r[i], c.style);
+    if (!Number.isInteger(x)) { if (filled - n > most) return false; continue; }
+    if (!n && x !== 1) return false; if (n && x === last + 1) ok++; last = x; n++;
+  }
+  return n >= 3 && n >= 0.9 * filled && ok >= 0.95 * (n - 1);
 }
 /** Sütunun kararlılığı: eski dosyadaki farklı değerlerin yenide de bulunan payı. Satır başına değişen sütun (yeniden verilen belge no) düşük çıkar. */
 function columnKeep(A, B, p) {
@@ -590,12 +603,16 @@ function contest(A, B, pairs, found, { cands, lines, docs, skip, isNamed, isId, 
   const doc = withLine.filter(ks => win.ks.includes(ks[0]) && !win.ks.includes(ks[1])).map(ks => rank.find(x => eq(x.ks, ks))).sort((x, y) => y.s - x.s)[0];
   if (doc && !sameApartFrom(A, B, pairs, win.ks, doc.ks)) win = doc;
   // Stok yerinde anahtar daha geniş olabilir (Lokasyon + SKU + Lot mu, Depo ile birlikte mi): öteki yer sütunu eklenmiş hâli de rakiptir
-  const spot = k => isWord(SPOT_WORD, lastWord(name(k))) && !skip.has(k) && cands.includes(k), place = win.ks.some(spot) && win.ks.length < 4 ? cands.filter(k => spot(k) && !win.ks.includes(k)).slice(0, 2).map(k => [...win.ks, k]) : [];
+  const spot = k => (isWord(SPOT_WORD, lastWord(name(k))) || siteName(name(k))) && !skip.has(k) && cands.includes(k), place = win.ks.some(spot) && win.ks.length < 4 ? cands.filter(k => spot(k) && !win.ks.includes(k)).slice(0, 2).map(k => [...win.ks, k]) : [];
   const rivals = [...rank.filter(x => x !== win), ...place.map(ks => ({ ks, ...score(ks) }))].filter(x => x.s >= 0.5 * win.s).sort((x, y) => y.s - x.s).slice(0, big ? 2 : 12).map(x => x.ks);
   // Kod/no ya da belge + kalem anahtarının karşısında, kimlik sütunu olmayan birleşim ancak yeni eşleşme buluyorsa söylenir (ad ile fiyat grubu
   // rastlantıyla satırları ayırabilir; hiçbir satır kazandırmayan aday kanıt değildir)
   const firm = win === lined || (win.ks.length === 1 && keyName(name(win.ks[0]))), near = ks => isId(ks) || ks.every(k => win.ks.includes(k)) || win.ks.every(k => ks.includes(k));
-  rivals.forEach(ks => { ks.weak = firm && !near(ks); });
+  // Söylenen fark yalnız kimlik üzerine olur: rakibin eklediği her sütun belge/kod no, kalem ya da depo, lokasyon, lot olmalıdır. Tarih, açıklama ve
+  // raf ekleyen aday hiç, malzeme ekleyen aday yeni eşleşme bulmuyorsa söylenmez: böyle aday doğru anahtarı yalnız gereksiz yere böler
+  const stock = k => /^(malzeme|material|ürün|stok|sku|item|article|artikel|matnr)$/.test(words(name(k)).find(w => /^(malzeme|material|materıal|ürün|stok|sku|item|ıtem|article|artıcle|artikel|matnr)$/.test(w))?.replace(/ı/g, 'i') || '');
+  const code = k => lastWord(name(k)) !== 'raf' && A.columns[pairs[k].a].type !== 'date' && (line.includes(k) || isNamed(k) || spot(k));
+  rivals.forEach(ks => { const more = ks.filter(k => !win.ks.includes(k)); ks.mute = !more.every(code); ks.weak = (firm && !near(ks)) || more.some(stock); });
   return { found: { ks: win.ks.slice().sort((x, y) => x - y), r: { a: 0, b: 0, unique: true } }, rivals };
 }
 /** wide ile eşlenip narrow'da ayrı düşen satırların geri kalanı (narrow sütunları dışında) çoğunlukla aynı mı? Öyleyse fark, o sütundaki bilgi değişikliğidir. */
@@ -614,10 +631,11 @@ function keyRival(A, B, map, d, rivals) {
   if (!rivals || !rivals.length) return null;
   const mate = new Int32Array(A.rows.length).fill(-1); d.changed.forEach(m => { mate[m.a] = m.b; }); d.unchanged.forEach(m => { mate[m.a] = m.b; });
   for (const cols of rivals) {
+    if (cols.mute) continue;
     const ia = cols.map(k => map.pairs[k].a), ib = cols.map(k => map.pairs[k].b), at = new Map(); B.rows.forEach((r, i) => at.set(keyOf(B, r, ib), i));
     let na = 0, won = 0; const used = new Set(); for (let i = 0; i < A.rows.length; i++) { const j = at.get(keyOf(A, A.rows[i], ia)); if (j !== undefined) { used.add(j); if (mate[i] < 0) won++; } if ((j === undefined ? -1 : j) !== mate[i]) na++; }
     const mine = new Set(); mate.forEach(j => { if (j >= 0) mine.add(j); }); let nb = 0; used.forEach(j => { if (!mine.has(j)) nb++; }); mine.forEach(j => { if (!used.has(j)) nb++; });
-    const n = Math.max(na, nb); if (n && (!cols.weak || won)) return { cols: [...cols], n };
+    const n = Math.max(na, nb); if (n && !cols.mute && (!cols.weak || won)) return { cols: [...cols], n };
   }
   return null;
 }
@@ -631,7 +649,9 @@ function pickKey(A, B, map, skip) {
     .sort((x, y) => y.u - x.u || y.named - x.named || x.k - y.k);
   const allA = pairs.map(p => p.a), allB = pairs.map(p => p.b);
   const test = ks => { const a = dupCount(A, ks.map(k => pairs[k].a), allA), b = dupCount(B, ks.map(k => pairs[k].b), allB); return { a, b, unique: !a && !b }; };
-  const single = ks => isUniqueKey(A, ks.map(k => pairs[k].a), allA) && isUniqueKey(B, ks.map(k => pairs[k].b), allB), none = { a: 0, b: 0, unique: true };
+  // Farklı değer sayılarının çarpımı satır sayısından azsa birleşim benzersiz olamaz: satırlar gezilmeden elenir
+  const room = (T, side, ks) => ks.reduce((t, k) => t * (T.columns[pairs[k][side]].distinct + 1), 1) >= T.rows.length * (1 - Math.min(...ks.map(k => T.columns[pairs[k][side]].blank)));
+  const single = ks => room(A, 'a', ks) && room(B, 'b', ks) && isUniqueKey(A, ks.map(k => pairs[k].a), allA) && isUniqueKey(B, ks.map(k => pairs[k].b), allB), none = { a: 0, b: 0, unique: true };
   const choose = list => { for (const ks of list) if (single(ks)) return { ks, r: none }; return null; };
   // Kimlik sütunları: adı kod/no olanlar ve belge satırını sayanlar; satır sütunu yalnız bir kod/no ile birlikte girer
   const isNamed = k => keyName(A.columns[pairs[k].a].name) || docs.has(k), solid = k => { const ca = A.columns[pairs[k].a], cb = B.columns[pairs[k].b]; return ca.blank < 0.02 && cb.blank < 0.02 && ca.distinct > 1 && (ca.type !== 'number' || ca.integer) && ca.type !== 'date'; };

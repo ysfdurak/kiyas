@@ -54,6 +54,12 @@ const fxOf = side => { const wb = state.wb[side]; return wb ? wb.sheets[state.sh
 /* Elle seçilen anahtar, sütun başlıkları aynı olan sonraki raporlarda kendiliğinden kullanılır. Yalnız sütun adları, yalnız bu tarayıcıda saklanır. */
 const KEYS = 'kiyas.keys', KEYS_MAX = 40;
 function readKeys() { try { const l = JSON.parse(store.get(KEYS) || '[]'); return Array.isArray(l) ? l.filter(x => Array.isArray(x) && typeof x[0] === 'string' && Array.isArray(x[1])) : []; } catch (e) { return []; } }
+/* Her tıklama değil, uygulanan seçim hatırlanır: sonuç indirilince, ayar paneli kapanınca ya da sıradaki dosya seçilince. İndirme dışında
+   satırları ayırmayan (yarım kalmış) seçim saklanmaz; önceki kayıt da silinmez. */
+function commitKey(used = false) {
+  const R = state.res; if (!state.keyPick || state.sample || !R || R.key.reason !== 'manual' || !R.key.cols.length || (!used && R.diff.dupKeys)) return false;
+  rememberKey(R.A, R.key.cols.map(k => colName(R.A, R.map.pairs[k].a))); state.keyPick = false; return true;
+}
 function rememberKey(T, names) { const sig = headSig(T), l = readKeys().filter(x => x[0] !== sig); if (names && names.length) l.unshift([sig, names]); store.set(KEYS, JSON.stringify(l.slice(0, KEYS_MAX))); }
 async function run() {
   const a = rowsOf('a'), b = rowsOf('b'); if (!a || !b) { render(); return; }
@@ -111,6 +117,9 @@ function cancelRun() {
 
 /* ---------- Dosya okuma ---------- */
 async function load(side, file) {
+  // Yarım kalan anahtar seçimi sıradaki dosyaya taşınmaz, anahtar yeniden önerilir
+  if (state.keyPick && !commitKey()) state.settings = { ...state.settings, keyAuto: true };
+  state.keyPick = false;
   state.notes = state.notes.filter(n => n.side !== side); state.setMsg = '';
   $('#file' + side.toUpperCase()).textContent = t('drop.busy');
   try {
@@ -223,6 +232,7 @@ function scrollCue() {
   h.hidden = !over; if (w) w.classList.toggle('scrolls', over);
 }
 addEventListener('resize', scrollCue);
+$('#settings').addEventListener('toggle', e => { if (!e.target.open) commitKey(); });
 
 /**
  * Şelale: eski toplam → +yeni satırlar → ±değişen (→ ±tolerans altı) → −kalkan → yeni toplam.
@@ -431,7 +441,7 @@ async function download(blob, name) {
 }
 const ascii = x => x.replace(/[çÇğĞıİöÖşŞüÜ]/g, ch => ({ ç: 'c', Ç: 'C', ğ: 'g', Ğ: 'G', ı: 'i', İ: 'I', ö: 'o', Ö: 'O', ş: 's', Ş: 'S', ü: 'u', Ü: 'U' }[ch])).normalize('NFKD').replace(/[^\w.\- ]+/g, '').trim();
 async function exportXlsx() {
-  const R = state.res; if (!R || R.blocked) return;
+  const R = state.res; if (!R || R.blocked) return; commitKey(true);
   const sh = side => (state.wb[side] && state.wb[side].kind === 'xlsx' ? state.wb[side].sheets[state.sheet[side]].name : '');
   const { diffSheets, buildXlsx } = await import('./export.js');   // yalnız indirmede gerekir; açılışta yüklenmez
   const sheets = diffSheets(t, lang, R, { fileA: state.name.a, fileB: state.name.b, sheetA: sh('a'), sheetB: sh('b'), filter: state.settings.filter, date: yerelGun() });
@@ -458,7 +468,7 @@ document.addEventListener('click', e => {
   if (el.id === 'export') { exportXlsx(); return; }
   if (el.id === 'saveSettings') { const s = currentSettings(); delete s.keyAuto; delete s.source; download(new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' }), (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + '.kiyas.json'); return; }
   if (el.id === 'loadSettings') { $('#settingsInput').click(); return; }
-  if (el.id === 'resetSettings') { if (state.res && !state.sample) rememberKey(state.res.A, null); state.settings = {}; state.setMsg = ''; run(); return; }
+  if (el.id === 'resetSettings') { if (state.res && !state.sample) rememberKey(state.res.A, null); state.keyPick = false; state.settings = {}; state.setMsg = ''; run(); return; }
   if (el.id === 'reset') { loadSample(); return; }
   if (el.id === 'swap') { swapSides(); return; }
   if (el.id === 'langSwitch') {
@@ -472,7 +482,7 @@ document.addEventListener('change', e => {
   const el = e.target;
   if (el.id === 'inputA' || el.id === 'inputB') { const f = el.files[0]; if (f) load(el.id === 'inputA' ? 'a' : 'b', f); el.value = ''; return; }
   if (el.dataset.sheet) { state.sheet[el.dataset.sheet] = +el.value; run(); return; }
-  if (el.dataset.key != null) { onSettingsChange(s => { const R = state.res, ks = new Set(R.key.cols); el.checked ? ks.add(+el.dataset.key) : ks.delete(+el.dataset.key); s.key = [...ks].map(k => colName(R.A, R.map.pairs[k].a)); delete s.keyAuto; if (!state.sample) rememberKey(R.A, s.key); }); return; }
+  if (el.dataset.key != null) { onSettingsChange(s => { const R = state.res, ks = new Set(R.key.cols); el.checked ? ks.add(+el.dataset.key) : ks.delete(+el.dataset.key); s.key = [...ks].map(k => colName(R.A, R.map.pairs[k].a)); delete s.keyAuto; if (!state.sample) state.keyPick = true; }); return; }
   if (el.dataset.map != null) {
     const R = state.res, a = +el.dataset.map, bj = +el.value, an = colName(R.A, a), bn = bj >= 0 ? colName(R.B, bj) : null;
     // Yeni sütun başka bir eski sütuna eşliyse o eşleşme kalkar: bunu sessizce yapma, söyle
