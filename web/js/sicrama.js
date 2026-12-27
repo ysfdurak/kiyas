@@ -1,6 +1,6 @@
 // Kıyas · üç ve daha çok dönem: kendi seyrinden kopan (sıçrayan) kalemler. DOM'a dokunmaz; web, MCP ve testler ortak kullanır.
 // Neden sabit eşik yok: her ay %20 oynayan kalemin %25'i olağandır, her ay %3 artanın %25'i değildir. Kalem kendi geçmişiyle ölçülür.
-import { compare, parseNumber, norm } from './core.js';
+import { compare, parseNumber, norm, isErr, isDash } from './core.js';
 
 const AY = [['ocak', 'january', 'jan'], ['şubat', 'subat', 'february', 'feb'], ['mart', 'march', 'mar'], ['nisan', 'april', 'apr'], ['mayıs', 'mayis', 'may'], ['haziran', 'june', 'jun'], ['temmuz', 'july', 'jul'], ['ağustos', 'agustos', 'august', 'aug'], ['eylül', 'eylul', 'september', 'sept', 'sep'], ['ekim', 'october', 'oct'], ['kasım', 'kasim', 'november', 'nov'], ['aralık', 'aralik', 'december', 'dec']];
 /** Dosya ya da sayfa adındaki dönem: { y, m } (biri yoksa null). "Fiyat Şubat 2026.xlsx", "stok_2026-03", "03.2026", "202603", "Ocak". Yoksa null. */
@@ -37,22 +37,23 @@ export function seriesOf(periods, settings = {}) {
   const k = R.track ? R.track.k : R.askKind != null ? R.askKind : null; if (k == null) return { ok: false, blocked: 'noMeasure' };
   const B = R.B, kb = R.key.cols.map(c => R.map.pairs[c].b), mb = R.map.pairs[k].b, sum = R.track && R.track.kind === 'sum' && R.track.why !== 'picked';
   const ctx = B.columns.map((c, i) => i).filter(i => B.columns[i].type === 'text' && B.columns[i].distinct > 1 && !kb.includes(i)).slice(0, 4);   // kalemi tanıtan sütunlar (depo, grup, ad)
-  const items = new Map(); let dups = 0; const missing = [];
+  const items = new Map(); let dups = 0; const missing = [], badNums = [];
   periods.forEach((p, t) => {
     let T = B, ki = kb, mi = mb, ci = ctx;
     if (t < n - 1) {
       const S = t === n - 2 ? R : compare(p.rows, last.rows, { key: undefined }, opt(p, last)), by = j => { const x = S.map.pairs.find(q => q.b === j); return x ? x.a : -1; };
       T = S.A; ki = kb.map(by); mi = by(mb); ci = ctx.map(by); if (mi < 0 || ki.some(x => x < 0)) { missing.push(p.name); return; }
     }
-    const seen = new Set();
+    const seen = new Set(), bad = [];
     T.rows.forEach(r => {
-      if (ki.every(i => r[i] == null)) return; const key = ki.map(i => norm(r[i])).join('\u0001'), x = parseNumber(r[mi], T.columns[mi].style); if (x == null) return;
+      if (ki.every(i => r[i] == null)) return; const key = ki.map(i => norm(r[i])).join('\u0001'), x = parseNumber(r[mi], T.columns[mi].style); if (x == null) { if (r[mi] != null && String(r[mi]).trim() && !isErr(r[mi]) && !isDash(r[mi])) bad.push(String(r[mi]).trim()); return; }
       let it = items.get(key); if (!it) items.set(key, it = { key, label: ki.map(i => (r[i] == null ? '' : String(r[i]).trim())).join(' · '), ctx: '', v: new Array(n).fill(null), dup: false });
       const cx = ci.filter(i => i >= 0 && r[i] != null).map(i => String(r[i]).trim()).join(' · '); if (cx) it.ctx = cx;   // en yeni ad kalır
       if (seen.has(key)) { if (sum) it.v[t] += x; else it.dup = true; dups++; } else { it.v[t] = x; seen.add(key); }
     });
+    if (bad.length) badNums.push({ name: p.name, n: bad.length, ex: bad[0] });
   });
-  return { ok: true, periods: periods.map(p => p.name), keyNames: kb.map(i => B.columns[i].name), measure: B.columns[mb].name, kind: R.track ? R.track.kind : 'unit', options: nums, pct: !!B.columns[mb].percent, items: [...items.values()], dups: sum ? 0 : dups, missing };
+  return { ok: true, periods: periods.map(p => p.name), keyNames: kb.map(i => B.columns[i].name), measure: B.columns[mb].name, kind: R.track ? R.track.kind : 'unit', options: nums, pct: !!B.columns[mb].percent, items: [...items.values()], dups: sum ? 0 : dups, missing, badNums };
 }
 
 /**

@@ -52,6 +52,7 @@ export function start({ box, lang, read, zip, download, compute }) {
       if (F.ready) h += `<h2>${esc(t(nn ? 'mo.head' : 'mo.head0', { p: lb(last), n: fmt(L, nn) }))}</h2>`;
       h += `<p class="keyline">${esc(t('mo.sub', { m: S.measure, k: S.keyNames.join(' + '), n: fmt(L, S.items.length), a: S.periods.length }))}</p>`;
       if (S.options.length > 1) h += `<label class="fs13">${esc(t('mo.measure'))} <select id="moMeasure" class="sort">${S.options.map(o => `<option${o === S.measure ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+      S.badNums.forEach(x => { h += note(t('mo.numBad', { ...x, col: S.measure }), ' err'); });
       if (S.missing.length) h += note(t('mo.missing', { names: S.missing.join(', ') }));
       F.common.forEach(c => { h += note(t(c.change > 0 ? 'mo.commonUp' : 'mo.commonDown', { p: lb(c.t), v: fmt(L, Math.abs(c.change) * 100, false, 1) }), ' info'); });
       const tags = F.ready ? TAGS.filter(k => g[k].length || k === 'new') : ['normal'];

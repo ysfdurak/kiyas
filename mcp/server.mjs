@@ -143,7 +143,7 @@ server.registerTool('sicramalari_bul', {
   if (O.list.length < 4) return text(t('mo.few', { n: O.list.length }));
   const S = seriesOf(O.list, { measure: args.olcu }); if (!S.ok) return text(t('mo.bad.' + S.blocked)); const F = findJumps(S), lb = i => periodLabel(lang, S.periods[i]), out = [`## ${S.measure} · ${lb(0)} → ${lb(S.periods.length - 1)}`, ''];
   O.list.forEach(m => { const k = m.rows.okuma && m.rows.okuma.atlananlar.length; if (k) out.push('! ' + t('mo.skip', { name: m.name, n: k, r: m.rows.okuma.atlananlar[0].satir })); });
-  if (!O.sorted) out.push('! ' + t('mo.order')); if (S.missing.length) out.push('! ' + t('mo.missing', { names: S.missing.join(', ') }));
+  if (!O.sorted) out.push('! ' + t('mo.order')); S.badNums.forEach(x => out.push('! ' + t('mo.numBad', { ...x, col: S.measure }))); if (S.missing.length) out.push('! ' + t('mo.missing', { names: S.missing.join(', ') }));
   F.common.forEach(c => out.push(t(c.change > 0 ? 'mo.commonUp' : 'mo.commonDown', { p: lb(c.t), v: fmt(lang, Math.abs(c.change) * 100, false, 1) })));
   ['new', 'stay', 'back'].forEach(k => { const l = F.jumps.filter(j => j.tag === k); if (!l.length) return; out.push('', `### ${t('mo.tag.' + k)} (${l.length})`, ...l.slice(0, 50).map(j => `- ${j.it.label}${j.it.ctx ? ` (${j.it.ctx.replace(/\s+/g, ' ').slice(0, 80)})` : ''}: ${jumpText(t, lang, S, j)}`)); if (l.length > 50) out.push(`… +${l.length - 50}`); });
   out.push('', t('mo.rest', { n: F.normal.length, f: F.fresh.length, g: F.gone.length, u: F.unread.length })); return text(out.join('\n'));
