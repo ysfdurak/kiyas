@@ -327,7 +327,8 @@ export function noteText(t, code, args = {}) {
   // Okuma hatasının nedeni ortak paketin cümlesidir; dil değişince yeniden kurulur
   if (args.neden) args = { ...args, neden: kodMetni(args.neden, t.lang), satirNot: args.satir ? t('n.okumaSatir', { n: args.satir }) : '' };
   if (args.uyari) args = { ...args, metin: uyariMetni(args.uyari, t.lang) };
-  const [title, text] = t('n.' + code, args).split('|'); return { title, text: text || '' };
+  // Başlık ile metni yalnız ilk "|" ayırır: metnin içinde de olabilir (ayraç notu, kullanıcının değeri)
+  const s = t('n.' + code, args), i = s.indexOf('|'); return i < 0 ? { title: s, text: '' } : { title: s.slice(0, i), text: s.slice(i + 1) };
 }
 
 /**

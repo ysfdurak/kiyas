@@ -14,7 +14,7 @@ const oku = async s => (await readWorkbook(new TextEncoder().encode(s), 'rapor.c
 
 const no = Array.from({ length: 40 }, (_, i) => 1007 + i * 37), bin = (k, a) => String(k).replace(/\B(?=(\d{3})+$)/g, a);
 const cift = f => compare([['Sipariş No', 'Depo', 'Adet'], ...no.map((k, i) => [String(k), 'Gebze', 5 + i])], [['Sipariş No', 'Depo', 'Adet'], ...no.map((k, i) => [f(k), 'Gebze', 5 + i])]);
-for (const [ad, a] of [['boşluk', ' '], ['bölünmez boşluk', '\u00a0'], ['dar bölünmez boşluk', '\u202f']]) test(`2-02: binliği ${ad} ile ayrılmış anahtar eşleşir ve söylenir`, () => {
+for (const [ad, a] of [['boşluk', ' '], ['bölünmez boşluk', '\u00a0'], ['dar bölünmez boşluk', '\u202f'], ['ince boşluk', '\u2009'], ['rakam boşluğu', '\u2007'], ['çift boşluk', '  ']]) test(`2-02: binliği ${ad} ile ayrılmış anahtar eşleşir ve söylenir`, () => {
   const r = cift(k => bin(k, a)); assert.deepEqual(say(r), [0, 0, 0]); assert.ok(kod(r).includes('keyNorm'));
 });
 for (const [ad, f] of [['1.007E3', k => k / 1000 + 'E3'], ['+1007', k => '+' + k], ['1007 TL', k => k + ' TL'], ['1,007', k => bin(k, ',')], ["'1007", k => "'" + k]]) test(`denetci2-02: "${ad}" ayrı koddur ama ayrışmanın yalnız yazımda olduğu söylenir`, () => {
@@ -78,4 +78,23 @@ test('5-06: kapanmayan tırnak ve uyuşmayan başlık "tablo değil" diye göste
   assert.match(noteText(tr, e.code, { name: 'a.csv', ...e }).text, /a\.csv: Açılan tırnak .* Satır 3\./); assert.match(noteText(en, e.code, { name: 'a.csv', ...e }).text, /quotation mark .* Row 3\./);
   const u = await hata(csv(on.map(x => x + ';ek'))); assert.equal(u.neden, 'baslik-uyusmuyor'); assert.match(noteText(tr, u.code, { name: 'a.csv', ...u }).text, /Başlık satırı veriyle uyuşmuyor/);
   for (const k of ['n.okuma', 'n.okumaUyari', 'n.alanAtla', 'n.alanKisa', 'n.spellKeys']) assert.ok(DICT.tr[k] && DICT.en[k], k);
+});
+
+// Üçüncü tur (27 Aralık 2026, tur 6 denetimi)
+test('t6-kiyas-01: yanlış gruplanmış boşluk binlik değildir, ayrı koddur', () => {
+  for (const f of [k => String(k).replace(/(\d\d)$/, ' $1'), k => String(k).split('').join(' '), k => String(k).slice(0, 3) + ' ' + String(k).slice(3)]) assert.deepEqual(say(cift(f)), [0, 40, 40]);
+});
+test('t6-kiyas-02: okunamayan satırın anahtarı başka yazılmışsa da eşi "kalkan" sayılmaz', async () => {
+  const L = (f, boz) => 'Sipariş No,Adres,Adet\n' + Array.from({ length: 30 }, (_, i) => `${f(1000 + i)},${boz && i === 9 ? 'Cad 9, Kat 2' : 'Cad ' + i},${i}`).join('\n') + '\n', a = await oku(L(String));
+  for (const f of [k => bin(k, '\u00a0'), k => bin(k, '\u2009'), k => k + '.0']) { const r = compare(a, await oku(L(f, true))); assert.deepEqual(say(r), [0, 0, 0]); assert.equal(r.okuma.twinA, 1); }
+});
+test('t6-kiyas-03: içinde "|" geçen not yarıda kesilmez', () => {
+  const u = { kod: 'ayrac-belirsiz', ayrac: '|', diger: ',', adaylar: [] };
+  assert.match(noteText(tr, 'okumaUyari', { file: 'Eski sürüm', uyari: u }).text, /^Eski sürüm: Ayraç "\|" seçildi, .*elle seçilmeli\.$/);
+  assert.match(noteText(en, 'okumaUyari', { file: 'Old version', uyari: u }).text, /^Old version: The delimiter "\|" was chosen, .*by hand\.$/);
+});
+test('adı kod, belge, sürüm diyen sütunda "05/03/02" ve "2026-3-17" tarih sayılmaz; adı tarih diyende sayılır', () => {
+  const L = (ad, f) => [['Stok Kodu', ad], ...Array.from({ length: 40 }, (_, i) => ['S' + i, f(1 + i % 28, 1 + i % 9)])], tip = (ad, f) => { const g = L(ad, f), b = g.map(r => r.slice()); b[5][1] = String(b[5][1]).replaceAll('/', '.').replaceAll('-', '.'); const r = compare(g, b); return [r.A.columns[1].type, r.diff.changed.length]; };
+  for (const ad of ['Belge', 'Raf Adresi', 'Sürüm']) { assert.deepEqual(tip(ad, (d, m) => `${p(d)}/${p(m)}/02`), ['text', 1], ad); assert.deepEqual(tip(ad, (d, m) => `2026-${m}-${d}`), ['text', 1], ad); }
+  assert.deepEqual(tip('Belge Tarihi', (d, m) => `${p(d)}/${p(m)}/26`), ['date', 0]);
 });

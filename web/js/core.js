@@ -390,7 +390,8 @@ function profile(vals, pctCells = 0, forced = null, name = '', anyDate = false) 
   return { type, style, evidence, flag, blank: 1 - nonEmpty.length / (vals.length || 1), unique: uniq / n, distinct: uniq, integer, decimals, percent, ambiguous, dateSure, dateBad, dateMixed: type === 'date' && !!(ord && ord.mixed) };
 }
 
-const KEY_PLAIN = /^-?(\d[\d.,]*|\d{1,3}([ \u00a0\u202f]\d{3})+([.,]\d+)?)$/, KEY_OPT = { code: true };
+// Binlik boşluk hangi Unicode boşluğuyla yazılırsa yazılsın aynıdır (00A0, 2007, 2009, 202F …; dışa aktaran programa göre değişir)
+const KEY_PLAIN = /^-?(\d[\d.,]*|\d{1,3}([^\S\r\n]+\d{3})+([.,]\d+)?)$/, KEY_OPT = { code: true };
 /** Karşılaştırma için tek biçim: sayı → number, tarih → ISO, metin → kırpılmış dize. o.code: anahtar/kod sütunu (sayıya yalnız yalın yazım çevrilir). */
 export function normValue(v, type, style, o = {}) {
   if (v == null) return null;
@@ -835,19 +836,20 @@ export function spellKeyPairs(A, B, map, d, key) {
 /**
  * Bir dosyada okunamayan satırın (alan sayısı başlıkla tutmuyor) öbür dosyadaki karşılığı "kalkan" ya da "eklenen" değildir (K5): iki yandan da
  * kıyasa girmez, sayısı söylenir. Karşılık: okunamayan satır, fazla ayraç bir yerde hücre içi sayılarak (ya da eksik alan bir yere boş konarak)
- * onarılınca anahtarı aynen veriyor; başka sütundaki rastlantı sayılmaz. Onarım yalnız eşi bulmak içindir, değerleri hesaba girmez. Bir okunamayan
+ * onarılınca kıyasın kendi anahtar kuralıyla (1009 = 1 009 = 1009.0) aynı anahtarı veriyor; başka sütundaki rastlantı sayılmaz. Onarım yalnız eşi bulmak içindir, değerleri hesaba girmez. Bir okunamayan
  * satır en çok bir satırın karşılığıdır. Dönüş: T'nin satır indisleri.
  */
-function unreadTwins(T, side, O, map, key, list, okuma) {
+function unreadTwins(T, side, O, map, key, list, okuma, opts) {
   if (!list.length || !key.length || !okuma || !okuma.atlananlar.length) return [];
-  const o = side === 'a' ? 'b' : 'a', cols = key.map(k => [map.pairs[k][side], O.columns[map.pairs[k][o]].src]), pool = new Map();
+  const o = side === 'a' ? 'b' : 'a', idxT = key.map(k => map.pairs[k][side]), idxO = key.map(k => map.pairs[k][o]), pool = new Map();
   okuma.atlananlar.forEach(x => { const h = x.hucreler, kay = h.length - x.beklenen;
     for (let b = 0; b <= Math.min(x.beklenen, 60); b++) {
       const r = kay > 0 ? [...h.slice(0, b), h.slice(b, b + kay + 1).join(okuma.ayrac), ...h.slice(b + kay + 1)] : [...h.slice(0, b), ...Array(-kay).fill(''), ...h.slice(b)];
-      const v = cols.map(([, s]) => String(r[s] ?? '').trim()), k = v.join('\u0001'); if (v.every(Boolean) && !pool.has(k)) pool.set(k, x);
+      const row = []; idxO.forEach(i => { const v = r[O.columns[i].src]; row[i] = v == null || !String(v).trim() ? null : v; });
+      if (idxO.some(i => row[i] == null)) continue; const k = keyParts(O, row, idxO, opts); if (!pool.has(k)) pool.set(k, x);
     } });
   const used = new Set();
-  return list.filter(i => { const x = pool.get(cols.map(([c]) => String(T.rows[i][c] ?? '').trim()).join('\u0001')); if (!x || used.has(x)) return false; used.add(x); return true; });
+  return list.filter(i => { const x = pool.get(keyParts(T, T.rows[i], idxT, opts)); if (!x || used.has(x)) return false; used.add(x); return true; });
 }
 const cutRows = (T, l) => { const x = new Set(l), keep = T.rows.map((r, i) => i).filter(i => !x.has(i)); T.rows = keep.map(i => T.rows[i]); T.rowNo = keep.map(i => T.rowNo[i]); };
 
@@ -958,7 +960,7 @@ export function compare(rawA, rawB, settings = {}, meta = {}) {
   const key = settings.key && !settings.keyAuto ? namesToKey(A, map, settings.key, settings.source) : guessKey(A, B, map);
   const tol = settings.tol || 0, ci = !!settings.ci, zeros = !!settings.zeros;
   const farkla = () => diffTables(A, B, map, { key: key.cols, tol, ci, zeros, skip: sequencePairs(A, B, map) }); let d = farkla();
-  const ok = [rawA.okuma, rawB.okuma], tA = unreadTwins(A, 'a', B, map, key.cols, d.removed, ok[1]), tB = unreadTwins(B, 'b', A, map, key.cols, d.added, ok[0]);
+  const ok = [rawA.okuma, rawB.okuma], tA = unreadTwins(A, 'a', B, map, key.cols, d.removed, ok[1], { ci, zeros }), tB = unreadTwins(B, 'b', A, map, key.cols, d.added, ok[0], { ci, zeros });
   if (tA.length || tB.length) { cutRows(A, tA); cutRows(B, tB); d = farkla(); }
   const okuma = { a: ok[0] || null, b: ok[1] || null, twinA: tA.length, twinB: tB.length };
   const kinds = measureKinds(A, B, map), isNum = k => k >= 0 && A.columns[map.pairs[k].a].type === 'number' && kinds.has(k);   // bir dosyada sayı, ötekinde metin olan sütun izlenmez
