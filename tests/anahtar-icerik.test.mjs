@@ -139,3 +139,9 @@ test('küçük siparişte aynı kodun varyantlarını ayıran sütunlar anahtara
   }
   assert.equal(kusur, 0);
 });
+test('rakamdan oluşan "Item Code" kalem numarası sanılmaz: yeniden numaralanan siparişte satır yine kodla eşlenir (30 tablo)', () => {
+  for (let t = 1; t <= 30; t++) {
+    const [h, A, B] = numaralı(t + 3300, { tekrar: 1 + t % 3, n: 50 }), kod = L => L.map(([k, r]) => [k, [r[0], r[1], r[2].slice(1), ...r.slice(3)]]); h.splice(0, 3, 'Order No', 'Item', 'Item Code');
+    assert.deepEqual(adlar(yanlis(h, kod(A), kod(B)).r), ['Item Code', 'Order No'], `tablo ${t}`);
+  }
+});

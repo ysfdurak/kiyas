@@ -723,7 +723,7 @@ function byContent(A, B, pairs, win, rank, { cands, big, vol, stock, single, sco
   const N = Math.min(5000, A.rows.length), luck = new Map(), chance = k => { if (!luck.has(k)) luck.set(k, Math.min(0.9, (twins([k]) + 1) / N)); return luck.get(k); };
   const agree = (o, k) => { let n = 0, t = 0; o.mate.forEach((j, q) => { if (j >= 0) { n++; if (eq(q * step, j, k)) t++; } }); return n ? t / n : 0; };
   const scale = (x, y) => {   // iki adayın çiftlerini tartan ağırlık; ortak sütunlar hep tutar, tabandadır
-    const free = k => !(numara === 'yeni' && line(k)), com = x.filter(k => y.includes(k)), ox = of(x), oy = of(y), own = [...x, ...y].filter(k => !com.includes(k) && free(k));
+    const free = k => !(numara === 'yeni' && kalem.includes(k)), com = x.filter(k => y.includes(k)), ox = of(x), oy = of(y), own = [...x, ...y].filter(k => !com.includes(k) && free(k));
     const W = [...own, ...pairs.map((p, k) => k).filter(k => !x.includes(k) && !y.includes(k) && free(k) && !(com.length && fixedBy(com, k)))].map((k, n) => {
       const q = chance(k), p = Math.max(q, Math.min(0.95, n >= own.length ? Math.max(agree(ox, k), agree(oy, k)) : agree(x.includes(k) ? oy : ox, k)));
       return { k, own: n < own.length, tut: Math.log(p / q), yok: Math.log((1 - p) / (1 - q)), by: own.slice(0, n).filter(g => fixedBy([g], k)) };
@@ -747,7 +747,7 @@ function byContent(A, B, pairs, win, rank, { cands, big, vol, stock, single, sco
     // Yalnız yinelenen satırlara bakılır: sütunlar onları ayırıyorsa birleşim bütün satırları ayırır
     const twin = [[A, 'a'], [B, 'b']].map(([T, side]) => { const idx = b.map(k => pairs[k][side]), m = new Map(); for (const r of T.rows) { if (blankKey(r, idx)) continue; const id = keyOf(T, r, idx), l = m.get(id); if (l) l.push(r); else m.set(id, [r]); } return { T, side, g: [...m.values()].filter(l => l.length > 1) }; });
     const apart = (l, all) => { const t = twin.map(({ T, side, g }) => [g, r => keyOf(T, r, l.map(k => pairs[k][side]))]), tek = ([g, f]) => x => new Set(x.map(f)).size === (all ? x.length : 1); return all ? t.every(q => q[0].every(tek(q))) : t.some(q => !q[0].every(tek(q))); };
-    const C = cands.filter(k => !b.includes(k) && !line(k) && !vol.includes(k) && A.columns[pairs[k].a].type === 'text' && !fixedBy(b, k) && apart([k], false));
+    const C = cands.filter(k => !b.includes(k) && !kalem.includes(k) && !vol.includes(k) && A.columns[pairs[k].a].type === 'text' && !fixedBy(b, k) && apart([k], false));
     for (const l of [...C.map(k => [k]), ...C.flatMap((k, i) => C.slice(i + 1).map(q => [k, q]))]) {
       if (b.length + l.length > 4 || (top && l.length > top.l.length)) break; if (!apart(l, true)) continue;
       const ks = [...b, ...l], w = scale(b, ks); let n = 0, g = 0; o.mate.forEach((j, q) => { if (j >= 0 && !o.pick[q] && !l.every(k => eq(q * step, j, k))) { n++; g += w(q * step, j)[0]; } });
@@ -760,7 +760,7 @@ function byContent(A, B, pairs, win, rank, { cands, big, vol, stock, single, sco
   const load = ks => (dups(ks) ? 6 : 0) + (numara === 'yeni' && !belge.every(k => ks.includes(k)) ? 6 : 0);
   // Yeniden numaralanan siparişte adaylar kazananla da böyle karşılaştırılır; kalem taşıyan aday yarışmaz. Kazananla aynı eşi bulan aday yalnız ötekileri sınar
   const g0 = new Map(), pool = [...near.keys(), ...other].filter(ks => {
-    const kanit = against(ks) > 0; if (numara !== 'yeni') return kanit; if (ks.some(line)) return false;
+    const kanit = against(ks) > 0; if (numara !== 'yeni') return kanit; if (ks.some(k => kalem.includes(k))) return false;
     const g = duel(ks, win.ks); g0.set(ks, kanit || g > 0); return (kanit && g > -3) || (g >= 0 && belge.every(k => ks.includes(k)));
   });
   if (numara === 'yeni' && !(pool.includes(best?.ks) && g0.get(best.ks))) { const ks = pool.find(x => g0.get(x)); best = ks ? { t: 1, ks } : null; }
