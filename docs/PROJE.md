@@ -125,6 +125,8 @@ Kazanan belli olunca `byContent` bir kez daha sorar: başka bir aday aynı satı
 
 **Satırların hepsini ayırmayan anahtar da yarışır.** Tek siparişte aynı ürün iki kez geçince "Sipariş No + Malzeme" satırları tam ayırmaz; eskiden bu yüzden elenir, geriye kalem numarası kalırdı. Şimdi `reissued` önce numaranın yeniden verilip verilmediğine bakar: satırı silinen siparişte numaralar yine 10, 20, 30 ise yeniden verilmiştir, 10, 30 kalmışsa sabittir ve kalem anahtarda kalır. Yeniden verilmişse neredeyse benzersiz birleşimler de denenir (`nearScore`), yinelenen satırlar içerikle eşlenir ve notta yazılır. Kanıt yetmezse anahtar değişmez ama "… ile bakılırsa n satır başka satırla eşleşir" cümlesi çıkar.
 
+**Yeri değişen mal ayrı sınıftır (28 Aralık 2026 kararı).** Raf, göz, adres ve lokasyon malın kimliği değil o anki yeridir: ürün + lot (gerekirse depo) satırları ayırıyorsa raf anahtara girmez. Eşlenen satırda yalnız yer farkı varsa `splitMoved` onu `diff.moved`'a ayırır; başka bilgisi de değişen satır Değişenler'de kalır ve "yeri değişti" yazar. Aynı lot bir raporda birden çok rafta duruyorsa raf anahtarda kalır. Bedeli: biten malın aynı lotu başka göze yeni girerse taşınmış görünür. Raf anahtarda olsaydı raf raf sayımda hangi gözün boşaldığı görünürdü, ama taşınırken eksilen miktar gizlenirdi.
+
 `pickKey` tek sütunla başlar, yetmezse ikili ve üçlü birleşimlere bakar ("Depo + Gün" gibi). Tek anahtar hiç yoksa satırlar içeriğe göre hizalanır (`alignRows`): araya giren tek satır, altındakileri "değişti" göstermez. **Sonucu:** 287 gerçek iş kitabında silinen satır ve değişen hücre doğru bulundu (`GERCEK_DOSYA_TESTLERI.md`).
 
 ### 6.3 Hesap sürerken ne olur? (0.6.2)
@@ -190,7 +192,7 @@ Hızlanma sonucu değiştirmesin diye eski ve yeni kod yan yana çalıştırıld
 |---|---|---|
 | "Ortak sütun yok" | Sütun adları tamamen farklı ya da yanlış sayfa seçili | Sayfayı değiştir ya da ayardan elle eşle |
 | Her satır "kalktı ve eklendi" | Anahtar iki dosyada farklı yazılmış ("001" ve "1") | Uyarıdaki "Bu ayarı aç" |
-| Ayar dosyasıyla çok sayıda "kalkan" ve "eklenen" çıkıyor | Eski sürümün yazdığı anahtarda değişen bir sütun var (Durum, Raf) | Durum gibi sütunda sonucun üstünde uyarı ve "Öneriye geç" çıkar. Belge no'su yenilenen listede ve rafı ya da lokasyonu değişen stok raporunda çıkmaz: "Değiştir" ile bak |
+| Ayar dosyasıyla çok sayıda "kalkan" ve "eklenen" çıkıyor | Eski sürümün yazdığı anahtarda değişen bir sütun var (Durum, Raf) | Durum, tarih ya da raf gibi sütunda sonucun üstünde uyarı ve "Öneriye geç" çıkar. Belge no'su yenilenen listede çıkmaz: "Değiştir" ile bak |
 | Toplam yazmıyor, soru soruyor | Sütunun tutar mı fiyat mı olduğu anlaşılamadı | Düğmeyle söyle; ayar dosyasına girer |
 | Özet "Kesin değil" diye başlıyor | Dosyada #YOK ya da #BAŞV! var | Kaynak dosyada o hücreleri düzelt |
 | Uzun süre "karşılaştırılıyor" | Yüz binlerce satır ya da yüzlerce sütun | Bekle ya da Vazgeç; gereksiz sütunları sil |

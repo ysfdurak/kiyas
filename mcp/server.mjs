@@ -99,7 +99,7 @@ server.registerTool('kiyasla', {
   const out = [`## ${fa.name} (${sa.name}) → ${fb.name} (${sb.name})`, '', summaryText(t, lang, res), ''];
   const kl = keyLine(t, res); out.push([kl.by, kl.rival, kl.more].filter(Boolean).join(' '));
   out.push(...anahtarUyarisi(t, lang, res));
-  if (!res.blocked) out.push(`${t('chip.changed')}: ${d.changed.length} · ${t('chip.added')}: ${d.added.length} · ${t('chip.removed')}: ${d.removed.length} · ${t('chip.same')}: ${d.unchanged.length} (${t('sum.rows', { o: A.rows.length, n: B.rows.length })})`);
+  if (!res.blocked) out.push(`${t('chip.changed')}: ${d.changed.length} · ${d.moved.length ? `${t('chip.moved')}: ${d.moved.length} · ` : ''}${t('chip.added')}: ${d.added.length} · ${t('chip.removed')}: ${d.removed.length} · ${t('chip.same')}: ${d.unchanged.length} (${t('sum.rows', { o: A.rows.length, n: B.rows.length })})`);
   const notes = [...resultNotes(t, res)];
   if (!res.blocked && sa.name.toLocaleLowerCase('tr') !== sb.name.toLocaleLowerCase('tr') && (fa.sheets.length > 1 || fb.sheets.length > 1)) notes.push({ code: 'sheets', args: { a: sa.name, b: sb.name } });
   const others = fa.sheets.length > 1 && fb.sheets.length > 1 ? otherChangedSheets(fa, fb, sa, sb) : [];
@@ -155,35 +155,35 @@ server.registerTool('sicramalari_bul', {
 
 server.registerTool('farklari_listele', {
   title: 'List differences',
-  description: 'Lists the rows behind a comparison, one kind at a time: added, removed or changed (at most 200, the rest counted). For changed rows each cell is shown as old → new with the numeric difference. Read only. Call kiyasla first and pass the same files and key; use farklari_kaydet instead when the user wants all rows in a file.',
-  inputSchema: kati({ eski: P.eski, yeni: P.yeni, tur: z.enum(['degisen', 'eklenen', 'kalkan']).describe('Which rows: degisen (changed), eklenen (added in the new version) or kalkan (removed from the old version)'), sayfa_eski: P.sayfa_eski, sayfa_yeni: P.sayfa_yeni, anahtar: P.anahtar, olcu: P.olcu, olcu_turu: P.olcu_turu, en_az: P.en_az, en_cok: P.en_cok, en_az_yuzde: P.en_az_yuzde, yon: P.yon, suzgec_alani: P.suzgec_alani, tolerans: P.tolerans, buyuk_kucuk_harf_yok: P.buyuk_kucuk_harf_yok, sayi_yazimi: P.sayi_yazimi, bastaki_sifir_yok: P.bastaki_sifir_yok, dil: P.dil }),
+  description: 'Lists the rows behind a comparison, one kind at a time: added, removed, changed or moved only (at most 200, the rest counted). For changed rows each cell is shown as old → new with the numeric difference. Read only. Call kiyasla first and pass the same files and key; use farklari_kaydet instead when the user wants all rows in a file.',
+  inputSchema: kati({ eski: P.eski, yeni: P.yeni, tur: z.enum(['degisen', 'yeri_degisen', 'eklenen', 'kalkan']).describe('Which rows: degisen (changed; rows that also moved to another shelf are marked), yeri_degisen (same item and lot, only the shelf/location changed), eklenen (added in the new version) or kalkan (removed from the old version)'), sayfa_eski: P.sayfa_eski, sayfa_yeni: P.sayfa_yeni, anahtar: P.anahtar, olcu: P.olcu, olcu_turu: P.olcu_turu, en_az: P.en_az, en_cok: P.en_cok, en_az_yuzde: P.en_az_yuzde, yon: P.yon, suzgec_alani: P.suzgec_alani, tolerans: P.tolerans, buyuk_kucuk_harf_yok: P.buyuk_kucuk_harf_yok, sayi_yazimi: P.sayi_yazimi, bastaki_sifir_yok: P.bastaki_sifir_yok, dil: P.dil }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async args => {
   const lang = args.dil || 'tr', t = makeT(lang), { res } = await run(args), { A, B, map, diff: d } = res, P = map.pairs, kc = res.key.cols;
   if (res.blocked) return text(summaryText(t, lang, res));
   const show = (v, dg) => (v == null ? t('br.blank') : typeof v === 'number' ? fmt(lang, v, false, dg) : String(v).replace(/\s+/g, ' '));
   const F = rowFilter(res, filterOf(args)); if (filterOf(args) && !res.track) return text(lang === 'en' ? 'No column to filter on; pass olcu.' : 'Süzülecek sayısal sütun belli değil; olcu ver.');
-  const lines = F.active ? [`${t('fl.title')} (${pairName(res, res.track.k)}): ${filterRule(t, lang, F.filter)}. ${filterText(t, lang, res, F)}`, ''] : [], ch = d.changed.filter(F.changed), ad = d.added.filter(F.added), re = d.removed.filter(F.removed);
+  const lines = F.active ? [`${t('fl.title')} (${pairName(res, res.track.k)}): ${filterRule(t, lang, F.filter)}. ${filterText(t, lang, res, F)}`, ''] : [], cift = args.tur === 'degisen' || args.tur === 'yeri_degisen', ch = (args.tur === 'yeri_degisen' ? d.moved : d.changed).filter(F.changed), ad = d.added.filter(F.added), re = d.removed.filter(F.removed);
   const id = m => (kc.length ? kc.map(k => show(A.rows[m.a][P[k].a])).join(' / ') : `${t('tbl.row')} ${A.rowNo[m.a]} → ${B.rowNo[m.b]}`);
   // Ekranla aynı biçim (cellChange): yüzde sütununda "%12 → %15 (+3 puan)" (K58), tarihte gün farkı
-  if (args.tur === 'degisen') ch.slice(0, 200).forEach(m => lines.push(`- ${id(m)}: ${m.cells.map(c => {
+  if (cift) ch.slice(0, 200).forEach(m => lines.push(`- ${id(m)}: ${m.cells.map(c => {
     const ch = cellChange(t, lang, res, c, A.rows[m.a][P[c].a], B.rows[m.b][P[c].b]);
     return `${pairName(res, c)} ${ch.ot} → ${ch.nt}${ch.delta ? ` (${ch.delta})` : ''}`;
-  }).join('; ')}`));
+  }).join('; ')}${m.moved && args.tur === 'degisen' ? `; ${t('tbl.moved')}` : ''}`));
   else {
     const T = args.tur === 'eklenen' ? B : A, list = args.tur === 'eklenen' ? ad : re, side = args.tur === 'eklenen' ? 'b' : 'a';
     const ks = T.columns.map((c, ci) => P.findIndex(p => p[side] === ci)), keyIdx = new Set(kc.map(k => P[k][side]));
     lines.push(T.columns.map((c, ci) => (ks[ci] < 0 ? c.name : pairName(res, ks[ci]))).join(' | '));
     list.slice(0, 200).forEach(i => lines.push(T.rows[i].map((v, ci) => (v == null ? t('br.blank') : keyIdx.has(ci) ? show(v) : cellText(lang, v, T.columns[ci], ks[ci] >= 0 ? pctCol(res, ks[ci]) : !!T.columns[ci].percent).replace(/\s+/g, ' '))).join(' | ')));
   }
-  const total = args.tur === 'degisen' ? ch.length : args.tur === 'eklenen' ? ad.length : re.length;
+  const total = cift ? ch.length : args.tur === 'eklenen' ? ad.length : re.length;
   if (total > 200) lines.push(`… +${total - 200}`);
   return text([...anahtarUyarisi(t, lang, res), total || F.active ? lines.join('\n') + (total ? '' : t('fl.none')) : t('tbl.empty')].join('\n'));
 });
 
 server.registerTool('farklari_kaydet', {
   title: 'Save differences to Excel',
-  description: 'Runs the same comparison as kiyasla and writes all differences to a new .xlsx report (Summary, Changed, Added, Removed sheets; changed cells highlighted), then returns the summary. Never overwrites an existing file and writes only inside the allowed folder; returns an error if the target exists. Use it when the user asks for a file; pass the same key as in kiyasla.',
+  description: 'Runs the same comparison as kiyasla and writes all differences to a new .xlsx report (Summary, Changed, Added, Removed sheets, plus Moved only when goods changed shelf; changed cells highlighted), then returns the summary. Never overwrites an existing file and writes only inside the allowed folder; returns an error if the target exists. Use it when the user asks for a file; pass the same key as in kiyasla.',
   inputSchema: kati({ eski: P.eski, yeni: P.yeni, hedef: z.string().describe('Path of the new .xlsx report to create inside the allowed folder (must not exist yet)'), sayfa_eski: P.sayfa_eski, sayfa_yeni: P.sayfa_yeni, anahtar: P.anahtar, olcu: P.olcu, olcu_turu: P.olcu_turu, en_az: P.en_az, en_cok: P.en_cok, en_az_yuzde: P.en_az_yuzde, yon: P.yon, suzgec_alani: P.suzgec_alani, boyut: P.boyut, tolerans: P.tolerans, buyuk_kucuk_harf_yok: P.buyuk_kucuk_harf_yok, sayi_yazimi: P.sayi_yazimi, bastaki_sifir_yok: P.bastaki_sifir_yok, dil: P.dil }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 }, async args => {

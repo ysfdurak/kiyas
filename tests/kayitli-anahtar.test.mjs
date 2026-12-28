@@ -63,9 +63,15 @@ test('"sipariş × durum" özetinde satır numarası her ay yeniden verilir: do�
     const r = dosyadan(ay(0, 5), ay(1, 11), ['Sipariş No', 'Durum']); assert.deepEqual(say(r), [30, 30]); assert.equal(r.keyBetter, null);
   }
 });
-test('rafı değişen stok raporu ve numarası yenilenen teklif: uyarı çıkmaz (sürüm notunda yazılı)', () => {
+test('kayıtlı anahtardaki raf korunur ama taşınan malın kalktı + eklendi göründüğü söylenir (TR/EN); numarası yenilenen teklifte uyarı çıkmaz (sürüm notunda yazılı)', () => {
   const stok = [['Depo', 'Raf', 'Stok Kodu', 'Lot No', 'Miktar'], ...Array.from({ length: 90 }, (_, i) => [['Tuzla', 'Gebze'][i % 2], 'A-' + (i % 30), 'GD' + (100 + (i >> 1)), 'L' + (i % 9), String(5 + i)])];
-  assert.equal(dosyadan(stok, stok.map((r, i) => (i && i % 8 === 0 ? [r[0], 'B-' + i, ...r.slice(2)] : r)), ['Raf', 'Stok Kodu', 'Lot No']).keyBetter, null);
+  const b = stok.map((r, i) => (i && i % 8 === 0 ? [r[0], 'B-' + i, ...r.slice(2)] : r)), k = ['Raf', 'Stok Kodu', 'Lot No'], q = dosyadan(stok, b, k);
+  assert.deepEqual(adlar(q, q.key.cols), k); assert.deepEqual(say(q), [11, 11]); assert.equal(q.keyBetter.raf, true); assert.equal(q.keyBetter.n, 11); assert.deepEqual(q.keyBetter.yeni, [0, 0]); assert.ok(!adlar(q, q.keyBetter.cols).includes('Raf'));
+  assert.match(keyLine(tr, q).better, /^"Raf" anahtarda olduğu için taşınan mal "kalktı \+ eklendi" görünüyor \(11 \/ 11\); .* ile 0 \/ 0 olur, 11 satır "yeri değişti" diye sayılır\.$/); assert.match(keyLine(en, q).better, /^Because "Raf" is part of the key, moved goods show as "removed \+ added" \(11 \/ 11\)/);
+  const g = compare(stok, b, { version: 1, pairs: stok[0].map(h => [h, h]), key: adlar(q, q.keyBetter.cols), source: 'manual' }); assert.deepEqual([...say(g), g.diff.moved.length, g.keyBetter], [0, 0, 11, null]);
+  assert.equal(dosyadan(stok, stok.map((r, i) => (i % 8 === 1 ? [...r.slice(0, 4), '999'] : r)), k).keyBetter, null, 'hiçbir mal taşınmadıysa söylenmez');
+  // aynı ürün ve lot iki rafta: raf olmadan satırlar ayrılmaz, söylenmez
+  const iki = [...stok, ['Tuzla', 'C-1', 'GD100', 'L0', '7']]; assert.equal(dosyadan(iki, iki.map((r, i) => (i && i % 8 === 0 ? [r[0], 'B-' + i, ...r.slice(2)] : r)), k).keyBetter, null);
   const tek = [['Teklif No', 'Müşteri', 'Ürün', 'Fiyat'], ...Array.from({ length: 60 }, (_, i) => ['TK-' + (3000 + i), 'M' + (i % 6), 'U' + ((i / 6) | 0), String(10 + i)])];
   assert.equal(dosyadan(tek, tek.map((r, i) => (i ? ['TK-' + (6000 + i), ...r.slice(1)] : r)), ['Teklif No']).keyBetter, null);
 });

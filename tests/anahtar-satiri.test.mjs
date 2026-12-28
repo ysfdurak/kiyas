@@ -43,7 +43,7 @@ test('SAP ve şube başlıkları: VBELN + POSNR, Delivery Note + SipKlm, Şube +
   for (const [no, kalem] of [['VBELN', 'POSNR'], ['EBELN', 'EBELP'], ['Delivery Note', 'SipKlm']]) { const a = tekSatir(kalem); a[0][0] = no; const b = a.map(r => r.slice()); [3, 11].forEach(i => { b[i] = [b[i][0], '40', 'Yeni', '9', 'Hazır']; }); assert.deepEqual(anahtar(compare(a, b)), [no, kalem]); }
   for (const [yer, mal] of [['Şube', 'Malzeme'], ['İşyeri', 'Malzeme'], ['WERKS', 'MATNR']]) {
     const a = [[yer, mal, 'Raf', 'Miktar']]; for (let i = 0; i < 8; i++) for (const s of ['1', '2', '7']) a.push([s, 'M' + (100 + i), 'K' + (200 + a.length), String(a.length * 3)]);
-    const b = a.map(r => r.slice()); [2, 9, 15].forEach(i => { b[i][2] = 'Z' + i; }); const r = compare(a, b); assert.deepEqual(anahtar(r), [yer, mal]); assert.deepEqual(say(r), [0, 0, 3]);
+    const b = a.map(r => r.slice()); [2, 9, 15].forEach(i => { b[i][2] = 'Z' + i; }); const r = compare(a, b); assert.deepEqual(anahtar(r), [yer, mal]); assert.deepEqual([...say(r), r.diff.moved.length], [0, 0, 0, 3]);   // rafı değişen mal: yeri değişti
     assert.equal(keyLine(tr, r).rival, '', 'raf ekleyen aday söylenmez');
   }
 });

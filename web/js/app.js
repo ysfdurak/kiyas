@@ -71,7 +71,7 @@ async function run() {
     const fresh = !state.res || state.res.A.rows.length !== res.A.rows.length || state.res.B.rows.length !== res.B.rows.length;
     state.res = res; state.limit = PAGE; state.done = { a, b, settings: state.settings };
     // Yeni sonuç boş "Değişenler" sekmesinde açılmaz: satırı olan ilk sekme seçilir
-    if (fresh && !(state.tab === 'same' ? res.diff.unchanged : res.diff[state.tab]).length) state.tab = ['changed', 'added', 'removed'].find(k => res.diff[k].length) || 'changed';
+    if (fresh && !(state.tab === 'same' ? res.diff.unchanged : res.diff[state.tab]).length) state.tab = ['changed', 'moved', 'added', 'removed'].find(k => res.diff[k].length) || 'changed';
   }
   catch (e) { state.notes = [{ code: 'notTable', args: { name: String(e.message || e) } }]; }
   finally { if (my === state.run) setBusy(false); }
@@ -215,7 +215,7 @@ function render() {
   $('#settingsBody').innerHTML = settingsHtml(R);
   if (R.blocked) { $('#settings').open = true; $('#chips').innerHTML = ''; $('#bridge').innerHTML = ''; $('#byDim').innerHTML = ''; return; }
   const d = R.diff, chip = (k, n) => `<button class="chip" type="button" data-tab="${k}" data-k="${k}" aria-pressed="${state.tab === k}"><b>${esc(fmt(lang, n))}</b> ${esc(t('chip.' + k))}</button>`;
-  $('#chips').innerHTML = chip('changed', d.changed.length) + chip('added', d.added.length) + chip('removed', d.removed.length) + chip('same', d.unchanged.length) + `<span class="muted fs13">${esc(t('sum.rows', { o: fmt(lang, R.A.rows.length), n: fmt(lang, R.B.rows.length) }))}</span>`;
+  $('#chips').innerHTML = chip('changed', d.changed.length) + (d.moved.length ? chip('moved', d.moved.length) : '') + chip('added', d.added.length) + chip('removed', d.removed.length) + chip('same', d.unchanged.length) + `<span class="muted fs13">${esc(t('sum.rows', { o: fmt(lang, R.A.rows.length), n: fmt(lang, R.B.rows.length) }))}</span>`;
   $('#bridgeTitle').textContent = t(R.unit ? 'un.title' : 'br.title');
   $('#bridge').innerHTML = R.unit ? spreadHtml(R) : bridgeSvg(R);
   $('#byDim').innerHTML = byDimHtml(R);
@@ -360,22 +360,25 @@ function renderTable() {
   const hay = (T, r) => r.map((v, i) => (typeof v === 'number' ? `${v} ${fmt(lang, v)}${T.columns[i].percent ? ' ' + cellText(lang, v, T.columns[i], true) : ''}` : `${v ?? ''} ${T.columns[i].type === 'date' && v != null ? fmtDate(lang, String(v)) : ''}`)).join(' ');
   const hit = text => !q || fold(text).includes(q);
   const F = rowFilter(R, state.settings.filter);
+  if (state.tab === 'moved' && !d.moved.length) state.tab = 'changed';   // yeri değişen satır kalmadıysa sekmesi de yoktur
+  const esli = state.tab === 'changed' || state.tab === 'moved';   // eski → yeni gösteren sekmeler
   $('#filterState').textContent = F.active ? '· ' + filterRule(t, lang, F.filter) : '· ' + t('fl.off');
   $('#filterLine').textContent = filterText(t, lang, R, F);
+  const cift = m => F.changed(m) && hit(hay(A, A.rows[m.a]) + ' ' + hay(B, B.rows[m.b]) + ' ' + m.cells.map(c => pairName(R, c)).join(' ') + (m.moved ? ' ' + t('tbl.moved') : ''));
   const lists = {
-    changed: d.changed.filter(m => F.changed(m) && hit(hay(A, A.rows[m.a]) + ' ' + hay(B, B.rows[m.b]) + ' ' + m.cells.map(c => pairName(R, c)).join(' '))),
+    changed: d.changed.filter(cift), moved: d.moved.filter(cift),
     added: d.added.filter(i => F.added(i) && hit(hay(B, B.rows[i]))),
     removed: d.removed.filter(i => F.removed(i) && hit(hay(A, A.rows[i]))),
     same: d.unchanged.filter(m => hit(hay(B, B.rows[m.b])))
   };
   // Sıralama (K60): dosyadaki sıra (varsayılan) ya da izlenen sütundaki farkın büyüklüğü; eşitlerde dosya sırası korunur
-  const b = R.bridge, u = R.unit, sortable = (!!b && state.tab !== 'same') || (!!u && state.tab === 'changed');
+  const b = R.bridge, u = R.unit, sortable = (!!b && state.tab !== 'same' && state.tab !== 'moved') || (!!u && state.tab === 'changed');
   if (sortable && state.sort === 'impact') {
     const p = pairs[(b || u).measure], va = i => parseNumber(A.rows[i][p.a], A.columns[p.a].style) || 0, vb = i => parseNumber(B.rows[i][p.b], B.columns[p.b].style) || 0;
     const size = { changed: m => Math.abs(vb(m.b) - va(m.a)) / (u && !u.pts ? Math.abs(va(m.a)) || Infinity : 1), added: i => Math.abs(vb(i)), removed: i => Math.abs(va(i)) }[state.tab];
     lists[state.tab] = lists[state.tab].map((x, i) => [x, size(x), i]).sort((x, y) => y[1] - x[1] || x[2] - y[2]).map(x => x[0]);
   }
-  const tabs = ['changed', 'added', 'removed', 'same'];
+  const tabs = ['changed', ...(d.moved.length ? ['moved'] : []), 'added', 'removed', 'same'];
   // ARIA sekme deseni (K65): seçili sekme sekme sırasında, diğerleri ok tuşuyla; panel #table
   $('#tabs').innerHTML = tabs.map(k => { const all = k === 'same' ? d.unchanged.length : d[k].length; return `<button class="tab" role="tab" type="button" id="tab-${k}" aria-controls="table" tabindex="${state.tab === k ? 0 : -1}" data-tab="${k}" aria-selected="${state.tab === k}">${esc(t('tab.' + k))} <b>${esc(q || (F.active && k !== 'same') ? `${fmt(lang, lists[k].length)} / ${fmt(lang, all)}` : fmt(lang, all))}</b></button>`; }).join('');
   const sel = $('#sort');
@@ -386,11 +389,11 @@ function renderTable() {
   // Eşlenen sütunun başlığı her sekmede yeni sürümdeki adıdır (K42); eski adı farklıysa başlığın ipucunda yazar
   const headOf = (side, ci) => { const k = pairs.findIndex(p => p[side] === ci), T = side === 'a' ? A : B; if (k < 0) return { name: T.columns[ci].name }; const nb = pairName(R, k), na = A.columns[pairs[k].a].name; return { name: nb, old: na !== nb ? na : null }; };
   let head, body, total;
-  if (state.tab === 'changed') {
+  if (esli) {
     // Anahtar yoksa satır numarası tanıtıcıdır; anahtarın yanında açıklayıcı metin sütunları (Depo, Kalem…) en çok 3 tane
     const ctx = pairs.map((p, k) => k).filter(k => !kc.includes(k) && A.columns[pairs[k].a].type !== 'number').slice(0, 3);
     head = [...(kc.length ? kc.map(k => ({ name: pairName(R, k) })) : [{ name: t('tbl.row') }]), ...ctx.map(k => ({ name: pairName(R, k) })), { name: t('tbl.cols') }];
-    const list = lists.changed; total = list.length;
+    const list = lists[state.tab]; total = list.length;
     body = list.slice(0, state.limit).map(m => {
       // Kaynak satır numaraları her değişiklikte yazılır: kullanıcı Excel'de o satıra gider. Yinelenen anahtarda kaçıncı tekrar olduğu da (K51)
       const dup = `<small class="muted dupat">${esc(t(m.dup ? 'tbl.dupAt' : 'tbl.at', { n: m.dup, a: A.rowNo[m.a], b: B.rowNo[m.b] }))}</small>`;
@@ -404,7 +407,7 @@ function renderTable() {
         const delta = ch.delta ? ` <span class="delta">${esc(ch.delta)}</span>` : '';
         // Eski/yeni yalnız üstü çizili ve okla ayrılmasın: ekran okuyucuya metinle söylenir (K49)
         return `<span class="chg"><b>${esc(pairName(R, c))}</b> <s${ov == null ? ' class="blank"' : ''}><span class="sr">${esc(t('tbl.old'))}: </span>${esc(ot)}</s> → <ins${nv == null ? ' class="blank"' : ''}><span class="sr">${esc(t('tbl.new'))}: </span>${esc(nt)}</ins>${delta}</span>`;
-      }).join('')}</td></tr>`;
+      }).join('')}${m.moved && state.tab === 'changed' ? `<span class="chg yer">${esc(t('tbl.moved'))}</span>` : ''}</td></tr>`;
     }).join('');
   } else {
     // Değişmeyenler yeni sürümdeki satırlarıyla listelenir (K43)
@@ -416,7 +419,7 @@ function renderTable() {
     const atCol = keyIdx.size ? Math.max(...keyIdx) : 0;   // satır numarası anahtarın altında durur
     body = list.slice(0, state.limit).map(x => { const i = rowOf(x); return `<tr class="${state.tab}">${T.columns.map((c, ci) => `<td class="${keyIdx.has(ci) ? 'key' : c.type === 'number' ? 'num' : ''}">${esc(keyIdx.has(ci) ? show(T.rows[i][ci], 2, c) : cellText(lang, T.rows[i][ci], c, pcs[ci]))}${ci === atCol ? `<small class="muted dupat">${esc(t('tbl.atOne', { n: T.rowNo[i] }))}</small>` : ''}</td>`).join('')}</tr>`; }).join('');
   }
-  const nId = state.tab === 'changed' ? Math.max(1, kc.length) : 0, nCtx = state.tab === 'changed' ? head.length - nId - 1 : 0;
+  const nId = esli ? Math.max(1, kc.length) : 0, nCtx = esli ? head.length - nId - 1 : 0;
   $('#table').setAttribute('role', 'tabpanel'); $('#table').setAttribute('aria-labelledby', 'tab-' + state.tab);
   const all = state.tab === 'same' ? d.unchanged.length : d[state.tab].length;
   $('#table').innerHTML = total ? `<table class="dtable difftable"><caption class="sr">${esc(t('tab.' + state.tab))}</caption><thead><tr>${head.map((h, i) => `<th scope="col"${i >= nId && i < nId + nCtx ? ` class="ctx${i === nId ? ' ctx1' : ''}"` : ''}${h.old ? ` title="${esc(t('set.colA'))}: ${esc(h.old)}"` : ''}>${esc(h.name)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>` : `<p class="muted">${esc(F.active && all && state.tab !== 'same' && !q ? t('fl.none') : q && all ? t('tbl.noHit', { q: state.q.trim() }) : t('tbl.empty'))}</p>`;

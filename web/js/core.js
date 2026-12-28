@@ -517,6 +517,12 @@ const LAST_EVENT = /^(son|last|latest)\s(?!kullanma|tüketim|kul)|(^|\s)(durum|d
 // "Kod açıklaması", "Belge türü", "Kod grubu": adında kod geçse de satırı tanıtmaz
 const DESC_WORD = /^(açıklama|açıklaması|adı|ad|tanımı|tanım|türü|tür|tipi|tip|grubu|grup|name|description|desc|type|group|adedi|adet|miktarı|sayısı|count|qty)$/;
 const keyName = name => KEY_NAME.test(name) && !isWord(DESC_WORD, lastWord(name));
+// Malzeme/parça kodu ("Part No", "Ürün No"): adı no ile bitse de belge değildir; kalemle birleşimi küçük tabloda rastlantıyla benzersiz olur
+const stockName = name => /^(malzeme|material|ürün|stok|sku|item|article|artikel|matnr|part|parça)$/.test(words(name).find(w => /^(malzeme|material|materıal|ürün|stok|sku|item|ıtem|article|artıcle|artikel|matnr|part|parça)$/.test(w))?.replace(/ı/g, 'i') || '');
+const lotName = name => isWord(LOT_WORD, lastWord(name)) || isWord(LOT_WORD, words(name)[0] || '');
+// Depo içindeki yer (Raf, Göz No, Lokasyon Kodu, Adres): malın kimliği değil, o anki yeridir. "Raf Ömrü", "Adres Sayısı" yer değildir
+const SHELF_WORD = /^(raf|rafı|göz|gözü|hücre|hücresi|lokasyon|lokasyonu|location|loc|adres|adresi|bin|shelf|slot|lgpla|lagerplatz)$/;
+const shelfName = name => { const w = words(name); while (w.length > 1 && isWord(/^(kod|kodu|no|nosu|numarası|id|code|number|nr)$/, w[w.length - 1])) w.pop(); return w.length <= 3 && isWord(SHELF_WORD, w[w.length - 1] || ''); };
 const volatileColumn = (T, i) => {
   const c = T.columns[i]; if (isWord(LAST_EVENT, norm(c.name).replace(/[^\p{L}\p{N}]+/gu, ' ').trim())) return true;
   if (c.type !== 'date') return false;
@@ -621,8 +627,7 @@ function contest(A, B, pairs, found, { cands, lines, docs, skip, isNamed, isId, 
   const list = [found.ks], cap = big ? 5 : 14;
   // Belge + kalem önce denenir; benzersiz bir adayın üst kümesi yeni bilgi vermez
   const line = pairs.map((p, k) => k).filter(k => !skip.has(k) && lineColumn(A, pairs[k].a) && lineColumn(B, pairs[k].b));
-  // Malzeme/parça kodu ("Part No", "Ürün No"): adı no ile bitse de belge değildir; kalemle birleşimi küçük tabloda rastlantıyla benzersiz olur
-  const stock = k => /^(malzeme|material|ürün|stok|sku|item|article|artikel|matnr|part|parça)$/.test(words(name(k)).find(w => /^(malzeme|material|materıal|ürün|stok|sku|item|ıtem|article|artıcle|artikel|matnr|part|parça)$/.test(w))?.replace(/ı/g, 'i') || '');
+  const stock = k => stockName(name(k));
   const heads = pairs.map((p, k) => k).filter(k => !line.includes(k) && cands.includes(k) && (isWord(DOC_WORD, lastWord(name(k))) || /(^|[^\p{L}])(no|nr|nosu|numarası|number)$/u.test(norm(name(k)).replace(/[^\p{L}\p{N}]+$/u, ''))) && isNamed(k)), head = heads.some(k => !stock(k)) ? heads.filter(k => !stock(k)) : heads;
   const withLine = head.flatMap(d => line.map(l => [d, l])).filter(ks => single(ks)); withLine.forEach(ks => { if (!list.some(x => eq(x, ks))) list.push(ks); });
   // Neredeyse benzersiz birleşimler sona kadar gezilir; büyük dosyada en kararlı adaylardan sonra durulur (100.000 satırda 4 saniye sürüyordu)
@@ -637,7 +642,19 @@ function contest(A, B, pairs, found, { cands, lines, docs, skip, isNamed, isId, 
   // Belge + kalem: kazanan belgeyi içeriyor ama kalemi içermiyorsa
   const doc = withLine.filter(ks => win.ks.includes(ks[0]) && !win.ks.includes(ks[1])).map(ks => rank.find(x => eq(x.ks, ks))).sort((x, y) => y.s - x.s)[0];
   if (doc && !sameApartFrom(A, B, pairs, win.ks, doc.ks)) win = doc;
-  const told = byContent(A, B, pairs, win, rank, { cands, big, vol, stock, single, score, named: isNamed, line: k => line.includes(k), fixed: k => line.includes(k) || head.includes(k), extra: cands.filter(k => isNamed(k) && !skip.has(k)), lot: k => isWord(LOT_WORD, lastWord(name(k))) || isWord(LOT_WORD, words(name(k))[0] || ''), spot: k => isWord(SPOT_WORD, lastWord(name(k))) || siteName(name(k)) }); win = told.win;
+  const extra = cands.filter(k => isNamed(k) && !skip.has(k)), told = byContent(A, B, pairs, win, rank, { cands, big, vol, stock, single, score, named: isNamed, line: k => line.includes(k), fixed: k => line.includes(k) || head.includes(k), extra, lot: k => lotName(name(k)), spot: k => isWord(SPOT_WORD, lastWord(name(k))) || siteName(name(k)) }); win = told.win;
+  // Aynı ürün ve lot başka rafa geçince aynı maldır, "yeri değişti" denir (kullanıcı kararı, 28 Aralık 2026): ürün + lot satırları rafsız ayırıyorsa raf anahtara girmez.
+  // Aynı lot bir raporda birden çok rafta duruyorsa ayırmaz, raf kalır.
+  if (!told.dup && win.ks.some(k => shelfName(name(k)))) {
+    const id = extra.filter(k => stock(k) || lotName(name(k))), yok = [...new Set([...win.ks.filter(k => !shelfName(name(k))), ...id])], ev = cands.filter(k => !yok.includes(k) && !shelfName(name(k)) && (isWord(HOUSE_WORD, lastWord(name(k))) || siteName(name(k))));
+    const ks = id.some(stock) && id.some(k => lotName(name(k))) && [yok, ...ev.map(k => [...yok, k])].find(l => l.length < 5 && single(l));   // aynı lot iki depoda duruyorsa depo ayırır
+    if (ks) { const dar = ks.filter(k => !stock(k) || keyName(name(k))), son = dar.some(stock) && single(dar) ? dar : ks; win = { ks: son, ...score(son) }; }
+  }
+  // Aynı lot numarası başka üründe de olabilir: lotla eşlenen satırda ürün kodu farklıysa başka maldır, ürün kodu anahtara girer (yoksa "yeri değişti" yanlış mala denir)
+  if (!told.dup && win.ks.length < 4 && win.ks.some(k => lotName(name(k))) && !win.ks.some(k => stock(k) || shelfName(name(k)) || line.includes(k))) {
+    const kod = extra.find(k => stock(k) && keyName(name(k))) ?? extra.find(stock), { mate, step } = score(win.ks);
+    if (kod != null && mate.some((j, q) => j >= 0 && !sameCell(A, B, pairs[kod], A.rows[q * step], B.rows[j])) && single([...win.ks, kod])) win = { ks: [...win.ks, kod], ...score([...win.ks, kod]) };
+  }
   // Stok yerinde anahtar daha geniş olabilir (Lokasyon + SKU + Lot mu, Depo ile birlikte mi): öteki yer sütunu eklenmiş hâli de rakiptir
   const spot = k => (isWord(SPOT_WORD, lastWord(name(k))) || siteName(name(k))) && !skip.has(k) && cands.includes(k), place = win.ks.some(spot) && win.ks.length < 4 ? cands.filter(k => spot(k) && !win.ks.includes(k)).slice(0, 2).map(k => [...win.ks, k]) : [];
   const rivals = [...rank.filter(x => x !== win), ...place.map(ks => ({ ks, ...score(ks) }))].filter(x => x.s >= 0.5 * win.s).sort((x, y) => y.s - x.s).slice(0, big ? 2 : 12).map(x => x.ks);
@@ -646,7 +663,7 @@ function contest(A, B, pairs, found, { cands, lines, docs, skip, isNamed, isId, 
   const firm = win === lined || (win.ks.length === 1 && keyName(name(win.ks[0]))), near = ks => isId(ks) || ks.every(k => win.ks.includes(k)) || win.ks.every(k => ks.includes(k));
   // Söylenen fark yalnız kimlik üzerine olur: rakibin eklediği her sütun belge/kod no, kalem ya da depo, lokasyon, lot olmalıdır. Tarih, açıklama ve
   // raf ekleyen aday hiç, malzeme ekleyen aday yeni eşleşme bulmuyorsa ve seçilen anahtar zaten kimlik sütunlarındansa söylenmez: böyle aday doğru anahtarı yalnız gereksiz yere böler
-  const code = k => lastWord(name(k)) !== 'raf' && A.columns[pairs[k].a].type !== 'date' && (line.includes(k) || isNamed(k) || spot(k));
+  const code = k => !shelfName(name(k)) && A.columns[pairs[k].a].type !== 'date' && (line.includes(k) || isNamed(k) || spot(k));
   rivals.forEach(ks => { const more = ks.filter(k => !win.ks.includes(k)); ks.mute = ks === told.beaten || (told.dup && told.beaten.every(k => ks.includes(k))) || !more.every(code); ks.weak = (firm && !near(ks)) || (more.some(stock) && win.ks.every(k => ks.includes(k) || code(k))); });
   if (told.doubt) { const q = [...told.doubt.ks]; if (!big) q.mate = told.doubt.mate; rivals.unshift(q); }
   return { found: { ks: win.ks.slice().sort((x, y) => x - y), r: told.dup ? { a: told.dup.a, b: told.dup.b, unique: false } : { a: 0, b: 0, unique: true } }, rivals };
@@ -763,7 +780,19 @@ function moved(m1, m2) {
  */
 function keyBetter(A, B, map, d, key, o) {
   if (key.reason !== 'saved' || !key.cols.length) return null;
-  const g = guessKey(A, B, map); if (!(g.unique || g.reason === 'near') || !g.cols.length || (g.cols.length === key.cols.length && g.cols.every(k => key.cols.includes(k)))) return null;
+  const g = guessKey(A, B, map); return betterKey(A, B, map, d, key, o, g) || withoutShelf(A, B, map, d, key, o, g);
+}
+/** Kayıtlı anahtarda raf var ve raf olmadan da satırlar ayrılıyor: taşınan mal "kalktı + eklendi" görünür. raf: true ile döner, n: yeri değişen satır. */
+function withoutShelf(A, B, map, d, key, o, g) {
+  const name = k => A.columns[map.pairs[k].a].name, shelf = key.cols.filter(k => shelfName(name(k))); if (!shelf.length) return null;
+  const goods = ks => ks.some(k => stockName(name(k)) || lotName(name(k))) && !ks.some(k => shelfName(name(k))), tek = ks => !dupCount(A, ks.map(k => map.pairs[k].a)) && !dupCount(B, ks.map(k => map.pairs[k].b));
+  const cols = [g.unique ? g.cols : [], key.cols.filter(k => !shelf.includes(k))].find(ks => ks.length && goods(ks) && tek(ks)); if (!cols) return null;
+  const m1 = matesOf(A, d), m2 = matesBy(A, B, map, cols, o), { won } = moved(m1, m2), n = m2.reduce((t, j, i) => t + (j >= 0 && m1[i] < 0 && shelf.some(k => !sameCell(A, B, map.pairs[k], A.rows[i], B.rows[j])) ? 1 : 0), 0);
+  let lost = 0; m1.forEach((j, i) => { if (j >= 0 && m2[i] < 0) lost++; }); if (!n || won < lost) return null;
+  const kalkan = m2.filter(j => j < 0).length; return { cols, n, raf: true, bozan: shelf, eski: [d.removed.length, d.added.length], yeni: [kalkan, B.rows.length - (A.rows.length - kalkan)] };
+}
+function betterKey(A, B, map, d, key, o, g) {
+  if (!(g.unique || g.reason === 'near') || !g.cols.length || (g.cols.length === key.cols.length && g.cols.every(k => key.cols.includes(k)))) return null;
   const m1 = matesOf(A, d), m2 = g.unique ? matesBy(A, B, map, g.cols, o) : matesOf(A, diffTables(A, B, map, { key: g.cols, ...o })), { n, won } = moved(m1, m2); if (!n) return null;
   const eq = (i, j, p) => sameCell(A, B, p, A.rows[i], B.rows[j]);
   // İki anahtarın aynı eşlediği satır iki toplamda da vardır; yalnız eşi değişen satırların hücreleri sayılır (200.000 satırda bütün hücreler iki kez geziliyordu)
@@ -1002,7 +1031,8 @@ export function diffTables(A, B, map, opts = {}) {
   const sigA = sigOf(sgA, cellsA), sigB = sigOf(sgB, cellsB);
   // Yinelenen anahtarda durum gibi değişen sütun, tutan miktar ile tutardan ağır basmaz (4 yerine 1,5: iki sayı durumdan, durum tek sayıdan güçlü)
   const soft = new Set(key.length ? own.map((p, k) => k).filter(k => volatileColumn(A, own[k].a)) : []);
-  const sim = (i, j) => { const x = cellsA(i), y = cellsB(j); let n = 0, s = 0; for (let k = 0; k < x.length; k++) { if (x[k] === null && y[k] === null) continue; const w = soft.has(k) ? 1.5 : typeof x[k] === 'string' || typeof y[k] === 'string' ? 4 : 1; n += w; if (x[k] === y[k]) s += w; } if (n && !s && x.filter((v, k) => v !== null || y[k] !== null).length === 1 && x.some((v, k) => v !== null && y[k] !== null)) return 0.5; return n ? s / n : 1; };   // ad aynıysa satır aynıdır: fiyatların hepsi değişse de; tek dolu hücreli satırda dolu sütunun aynı olması yeter
+  const sayac = new Set(key.length ? own.map((p, k) => k).filter(k => LINE_NAME.test(A.columns[own[k].a].name)) : []);   // anahtara girmeyen kalem no yeniden verilmiş olabilir: yalnız eşitliği bozar
+  const sim = (i, j) => { const x = cellsA(i), y = cellsB(j); let n = 0, s = 0; for (let k = 0; k < x.length; k++) { if (x[k] === null && y[k] === null) continue; const w = soft.has(k) ? 1.5 : sayac.has(k) ? 0.4 : typeof x[k] === 'string' || typeof y[k] === 'string' ? 4 : 1; n += w; if (x[k] === y[k]) s += w; } if (n && !s && x.filter((v, k) => v !== null || y[k] !== null).length === 1 && x.some((v, k) => v !== null && y[k] !== null)) return 0.5; return n ? s / n : 1; };   // ad aynıysa satır aynıdır: fiyatların hepsi değişse de; tek dolu hücreli satırda dolu sütunun aynı olması yeter
   const match = []; IA.g.forEach((la, k) => {
     const lb = IB.g.get(k);
     if (!lb) la.forEach(i => match.push([i, null])); else if (la.length === 1 && lb.length === 1) match.push([la[0], lb[0]]); else {
@@ -1357,7 +1387,23 @@ export function compare(rawA, rawB, settings = {}, meta = {}) {
   // Yalnız değer benzerliğiyle tahmin edilmiş eşleşme (ör. "Tutar" ↔ "Maaş") iki dosyayı ilişkili kılmaz.
   // Kullanıcı ayara dokunduysa (eşleştirmeyi elle onayladıysa) durdurulmaz.
   const blocked = !settings.pairs && !map.pairs.some(p => p.how !== 'similar') ? 'noCommon' : null;
-  return { A, B, map, key, diff: d, bridge: br, track, unit, pv: br && track ? priceVolume(A, B, map, d, kinds, measure) : null, fxLoss: formulaLoss(A, B, map, d, meta.fxA, meta.fxB), askKind: ask ?? null, opts: { tol, ci, zeros }, blocked, styleAsk, zeroKeys: zeros ? [] : zeroKeyPairs(A, B, map, d, key.cols), spellKeys: spellKeyPairs(A, B, map, d, key.cols), okuma, dates, keyShown: keyShown(A, B, map, d, key), keyRival: keyRival(A, B, map, d, key.rivals), keyBetter: blocked ? null : keyBetter(A, B, map, d, key, { ci, zeros }) };
+  const res = { A, B, map, key, diff: d, bridge: br, track, unit, pv: br && track ? priceVolume(A, B, map, d, kinds, measure) : null, fxLoss: formulaLoss(A, B, map, d, meta.fxA, meta.fxB), askKind: ask ?? null, opts: { tol, ci, zeros }, blocked, styleAsk, zeroKeys: zeros ? [] : zeroKeyPairs(A, B, map, d, key.cols), spellKeys: spellKeyPairs(A, B, map, d, key.cols), okuma, dates, keyShown: keyShown(A, B, map, d, key), keyRival: keyRival(A, B, map, d, key.rivals), keyBetter: blocked ? null : keyBetter(A, B, map, d, key, { ci, zeros }) };
+  res.moves = splitMoved(A, B, map, key.cols, d); return res;
+}
+/**
+ * Yeri değişen mal (kullanıcı kararı, 28 Aralık 2026): anahtar ürün ya da lot taşıyor, rafı taşımıyorsa eşlenen satırda rafın değişmesi taşımadır. Yalnız yeri değişen satırlar
+ * d.changed'den d.moved'a ayrılır; başka bilgisi de değişen satır d.changed'de kalır ve moved: true alır. Dönüş: { cols, n: yeri değişen, also: başka bilgisi de değişen } ya da null.
+ * Köprü, ölçü ve anahtar hesapları bitince çağrılır: onlar eşlenen bütün satırları görür.
+ */
+function splitMoved(A, B, map, key, d) {
+  d.moved = []; const name = k => A.columns[map.pairs[k].a].name, disi = map.pairs.map((p, k) => k).filter(k => !key.includes(k)), raf = disi.filter(k => shelfName(name(k)));
+  const cols = [...disi.filter(k => isWord(HOUSE_WORD, lastWord(name(k)))), ...raf], degisen = new Set();   // başka deponun rafına geçen malda depo da yer bilgisidir
+  if (!raf.length || !key.some(k => stockName(name(k)) || lotName(name(k))) || key.some(k => shelfName(name(k)))) return null;
+  const kalan = []; let also = 0;
+  // Yalnız yazımı değişen adres ("05-03-02" → "05.03.02") taşıma değildir
+  const oz = v => String(v).toLocaleUpperCase('tr').replace(/[^\p{L}\p{N}]/gu, ''), tasindi = (m, c) => { const p = map.pairs[c], x = A.rows[m.a][p.a], y = B.rows[m.b][p.b]; return x != null && y != null && oz(x) !== oz(y); };
+  for (const m of d.changed) { const yer = m.cells.some(c => cols.includes(c) && tasindi(m, c)); if (!yer) kalan.push(m); else { m.moved = true; m.cells.forEach(c => { if (cols.includes(c)) degisen.add(c); }); if (m.cells.every(c => cols.includes(c))) d.moved.push(m); else { also++; kalan.push(m); } } }
+  d.changed = kalan; const n = d.moved.length + also; return n ? { cols: cols.filter(c => degisen.has(c)), n, also } : null;
 }
 /** Raporun başlık imzası: sütun adları, sırasız; adlardaki ay ve yıl sayılmaz ("Kasım 2026 Tutar" ile "Aralık 2026 Tutar" aynı rapordur). */
 export const headSig = T => T.columns.map(c => periodless(c.name) || norm(c.name)).sort().join('|');
@@ -1427,7 +1473,7 @@ export function sheetPairs(wa, wb) {
 export function sheetRow(name, nameB, res) {
   if (!res || res.blocked || (!res.A.rows.length && !res.B.rows.length)) return { name, nameB, ok: false };
   const d = res.diff, b = res.bridge;
-  return { name, nameB, ok: true, changed: d.changed.length, added: d.added.length, removed: d.removed.length, measure: b ? res.B.columns[res.map.pairs[b.measure].b].name : null, delta: b ? b.delta : null, oldTotal: b ? b.oldTotal : null, cols: res.map.removed.length + res.map.added.length };
+  return { name, nameB, ok: true, changed: d.changed.length + d.moved.length, added: d.added.length, removed: d.removed.length, measure: b ? res.B.columns[res.map.pairs[b.measure].b].name : null, delta: b ? b.delta : null, oldTotal: b ? b.oldTotal : null, cols: res.map.removed.length + res.map.added.length };
 }
 
 /* ---------------------------------------------------------------- Filtre */
@@ -1446,7 +1492,7 @@ export function cleanFilter(f) {
  * share: geçen satırların toplam harekete (artış ve azalışların mutlak toplamı) oranı; toplanmayan sütunda null.
  */
 export function rowFilter(res, raw) {
-  const f = res.track && !res.blocked ? cleanFilter(raw) : null, d = res.diff, total = d.changed.length + d.added.length + d.removed.length;
+  const f = res.track && !res.blocked ? cleanFilter(raw) : null, d = res.diff, total = d.changed.length + d.moved.length + d.added.length + d.removed.length;
   if (!f) return { active: false, changed: () => true, added: () => true, removed: () => true, shown: total, total, share: null };
   const { A, B, map } = res, p = map.pairs[res.track.k], ca = A.columns[p.a], cb = B.columns[p.b], pts = isPctPair(A, B, p), k = pts ? 100 : 1;
   const va = i => parseNumber(A.rows[i][p.a], ca.style), vb = i => parseNumber(B.rows[i][p.b], cb.style), eps = v => 1e-9 * Math.max(1, Math.abs(v));
@@ -1460,7 +1506,7 @@ export function rowFilter(res, raw) {
   };
   const out = { active: true, filter: f, changed: m => pass(va(m.a), vb(m.b), true), added: i => pass(null, vb(i), false), removed: i => pass(va(i), null, false), shown: 0, total, share: null };
   let part = 0, all = 0; const add = (ok, m) => { const w = Math.abs(m); all += w; if (ok) { out.shown++; part += w; } };
-  d.changed.forEach(m => add(out.changed(m), move(va(m.a), vb(m.b)))); d.added.forEach(i => add(out.added(i), move(null, vb(i)))); d.removed.forEach(i => add(out.removed(i), move(va(i), null)));
+  [...d.changed, ...d.moved].forEach(m => add(out.changed(m), move(va(m.a), vb(m.b)))); d.added.forEach(i => add(out.added(i), move(null, vb(i)))); d.removed.forEach(i => add(out.removed(i), move(va(i), null)));
   if (res.track.kind === 'sum' && all) out.share = part / all;
   return out;
 }

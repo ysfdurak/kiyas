@@ -68,11 +68,11 @@ test('bütünüyle yeniden numaralanan teklif listesinde numara değil içerik e
   const h = ['Teklif No', 'Müşteri', 'Ürün Kodu', 'Temsilci', 'Miktar'], A = []; for (let i = 0; i < 80; i++) A.push(['k' + i, ['TK-' + (3000 + i), 'Müşteri ' + (i % 20), 'U-' + (100 + (i / 20 | 0) * 10 + i % 7), ['Selin', 'Tolga', 'Umay'][i % 20 % 3], 3 + (i * 13) % 71]]);
   const B = A.filter((x, i) => i % 11 !== 4).map((x, i) => [x[0], ['TK-' + (3000 + i), ...x[1].slice(1)]]); const s = yanlis(h, A, B); assert.equal(s.n, 0); assert.ok(!adlar(s.r).includes('Teklif No'));
 });
-test('rafı değişen lot: ayarsız aynı lottur; eski ayar dosyasındaki raflı anahtar olduğu gibi çalışır, öneri çıkmaz', () => {
+test('rafı değişen lot: ayarsız aynı lottur; eski ayar dosyasındaki raflı anahtar olduğu gibi çalışır, raf söylenir', () => {
   const h = ['Depo', 'Raf', 'Stok Kodu', 'Stok Adı', 'Lot No', 'Miktar', 'Birim Fiyat'], a = [h]; for (let i = 0; i < 300; i++) a.push([i % 2 ? 'Gebze' : 'Aydın', `B-${10 + (i * 7) % 30}-${1 + i % 4}`, 'ST-' + (1000 + (i >> 1) % 50), 'Ürün ' + (i >> 1) % 50, 'L' + (200 + (i / 100 | 0) * 3), String(10 + (i * 37) % 400), String(5 + ((i >> 1) % 50) * 3)]);
   const b = a.map((r, i) => (i && i % 8 === 0 ? [r[0], 'C-' + (10 + i % 30) + '-1', ...r.slice(2)] : r.slice())); for (const i of [3, 53, 103]) b[i][5] = '999';
-  const r = compare(a, b); assert.deepEqual(adlar(r), ['Depo', 'Lot No', 'Stok Kodu']); assert.deepEqual(ozet(r), [0, 0, 40]);
-  const e = compare(a, b, { version: 1, pairs: h.map(x => [x, x]), key: ['Depo', 'Raf', 'Stok Kodu', 'Lot No'], source: 'file', keyFrom: 'file' }); assert.deepEqual(ozet(e), [37, 37, 3]); assert.equal(e.keyBetter, null);
+  const r = compare(a, b); assert.deepEqual(adlar(r), ['Depo', 'Lot No', 'Stok Kodu']); assert.deepEqual([...ozet(r), r.diff.moved.length], [0, 0, 3, 37]);
+  const e = compare(a, b, { version: 1, pairs: h.map(x => [x, x]), key: ['Depo', 'Raf', 'Stok Kodu', 'Lot No'], source: 'file', keyFrom: 'file' }); assert.deepEqual(ozet(e), [37, 37, 3]); assert.deepEqual([e.keyBetter.raf, e.keyBetter.n, ...e.keyBetter.yeni], [true, 37, 0, 0]);
 });
 test('sayı yazılı masraf yeri, satırlar başka türlü ayrılmıyorsa kod sayılır', () => {
   const h = ['Masraf Yeri', 'Hesap Kodu', 'Ay', 'Proje Kodu', 'Sorumlu', 'Tutar'], a = [h]; for (let m = 0; m < 4; m++) for (let k = 0; k < 3; k++) for (let y = 1; y <= 3; y++) for (let p = 0; p < 2; p++) a.push([String(1000 + m * 10), '77010' + k, String(y), 'PRJ-' + (10 + p), ['Selin', 'Umay'][m % 2], String(100 + a.length * 17)]);

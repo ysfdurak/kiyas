@@ -59,6 +59,13 @@ test('MCP: kiyasla, farklari_listele, farklari_kaydet; izinli klasör ve üzerin
   try {
     assert.deepEqual((await client.listTools()).tools.map(x => x.name).sort(), ['farklari_kaydet', 'farklari_listele', 'kiyasla', 'sayfalari_karsilastir', 'sicramalari_bul']);
     assert.match((await client.callTool({ name: 'sicramalari_bul', arguments: { dosyalar: [fa, fb] } })).content[0].text, /en az 4 ay/);
+    // Yeri değişen mal: özet, sayım ve listeler (28 Aralık 2026)
+    const st = Array.from({ length: 12 }, (_, i) => ['A-' + i, 'SK-' + (i % 5), 'L' + i, String(100 + i)]), H = ['Raf', 'Stok Kodu', 'Lot No', 'Miktar'], ra = path.join(dir, 'stok1.csv'), rb = path.join(dir, 'stok2.csv');
+    await writeFile(ra, csv([H, ...st])); await writeFile(rb, csv([H, ...st.map((r, i) => (i === 3 ? ['C-1', ...r.slice(1)] : i === 7 ? ['C-2', r[1], r[2], '50'] : r))]));
+    const cagir = async (name, e = {}) => (await client.callTool({ name, arguments: { eski: ra, yeni: rb, ...e } })).content[0].text;
+    const yk = await cagir('kiyasla'); assert.match(yk, /2 satırın yeri değişti \(Raf\); bunların 1 tanesinde/); assert.match(yk, /Değişen: 1 · Yalnız yeri değişen: 1 · Eklenen: 0 · Kalkan: 0/); assert.match(await cagir('kiyasla', { dil: 'en' }), /Changed: 1 · Moved only: 1 · Added: 0 · Removed: 0/);
+    assert.match(await cagir('farklari_listele', { tur: 'yeri_degisen' }), /^- L3: Raf A-3 → C-1$/); assert.match(await cagir('farklari_listele', { tur: 'degisen' }), /Miktar 107 → 50 \(−57\); yeri değişti$/);
+    assert.match(await cagir('kiyasla', { anahtar: ['Raf', 'Stok Kodu', 'Lot No'] }), /Eklenen: 2 · Kalkan: 2/);
     const hep = (await client.callTool({ name: 'sayfalari_karsilastir', arguments: { eski: fa, yeni: fb } })).content[0].text; assert.match(hep, /Değişen \d+/);
     const k = (await client.callTool({ name: 'kiyasla', arguments: { eski: fa, yeni: fb, boyut: 'Depo' } })).content[0].text;
     assert.match(k, /Tutar \(TL\) toplamı 6\.183\.810 → 6\.793\.120/); assert.match(k, /Satırlar Kalem No ile eşleştirildi\./); assert.match(k, /Tutar → Tutar \(TL\)/); assert.match(k, /Depo değerleri/);

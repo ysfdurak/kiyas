@@ -377,6 +377,7 @@ body.months-on .sides, body.months-on #hint, body.months-on #result, body.months
 .difftable tr.removed td:first-child { box-shadow: inset 3px 0 0 var(--dec) }
 /* Hücre tablo hücresi kalır: flex olunca satır yüksekliğini almaz, alt çizgisi öbür hücrelerden kayar */
 .difftable .chg { display: inline-block; margin-right: 14px; white-space: nowrap }
+.difftable .chg.yer { font-weight: 600 }
 .difftable s { color: var(--muted) }
 .difftable ins { text-decoration: none; background: color-mix(in srgb, var(--review) 18%, transparent); border-radius: 2px; padding: 0 2px }
 .difftable .delta { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums }
