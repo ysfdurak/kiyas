@@ -118,7 +118,7 @@ const e = guessWith(A, B, map, [...cost, ...l], [], false);
 if (tam(e) && fixedDims(A, B, map, e.cols, l)) return e;
 ```
 
-**Sayı ne zaman boyuttur?** "Dönem 9, 10, 11" ile "Puan 9, 10, 11" aynı görünür; ada güvenilmez. `dimColumn` değerleri yinelenen ve iki dosyada hemen hemen aynı kalan tam sayıyı aday yapar, `fixedDims` sınar: puan değişince aynı grupta eski değer kalkar, yerine yenisi gelir; dönemde bu olmaz. Tabloyu gerçekten bölmeyen (iki üç yinelenen satırı rastlantıyla ayıran) ve her belgede baştan sayılan numara elenir. **Sınırı:** iki dosyada farklı aylar varsa (9-11 ile 10-12) dönem sütunu bu sınavı geçemeyebilir; o zaman eskisi gibi uyarı çıkar.
+**Sayı ne zaman boyuttur?** "Dönem 9, 10, 11" ile "Puan 9, 10, 11" aynı görünür; ada güvenilmez. `dimColumn` değerleri yinelenen ve iki dosyada hemen hemen aynı kalan tam sayıyı aday yapar, `fixedDims` sınar: puan değişince aynı grupta eski değer kalkar, yerine yenisi gelir; dönemde bu olmaz. Tabloyu gerçekten bölmeyen (iki üç yinelenen satırı rastlantıyla ayıran) ve her belgede baştan sayılan numara elenir. Dosyadan bütünüyle kalkan ay ile yeni gelen ay (9-11 ile 10-12) değişiklik sayılmaz. `09.2026` ondalık sayı değil aydır; sütunun bütün değerleri böyleyse metin okunur.
 
 Satırları ayıran bütün makul adaylar `contest` içinde yarışır: her adayla eşlenen satırlarda aynı kalan hücrelerin payı toplanır (`keepScore`), en yükseği anahtar olur. Belge + kalem birleşimi ve adı kod/no olan tek sütun korunur; yerini ancak eşsiz kalan satırlarının en az yarısını (ve en az ikisini) bulan adaya bırakır. **Tahmin hiç kesin olmaz:** kural eklemek yanlış anahtarı azalttı ama bitirmedi, bu yüzden karar gösterilir. `keyRival` ikinci en iyi adayla kaç satırın sonucunun değişeceğini sayar, `keyLine` bunu ekran, Excel ve MCP için tek cümleye çevirir; fark yoksa söz yoktur. Yalnız belge/kod no, kalem ya da depo, lokasyon, lot üzerinde ayrışan aday söylenir; tarih, raf ya da (yeni eşleşme bulmuyorsa) malzeme ekleyen aday susar. Elle seçilen anahtar uygulanınca (panel kapanınca, sonuç indirilince ya da sıradaki dosya seçilince) başlık imzasıyla (`headSig`) tarayıcıda saklanır; satırları ayırmayan yarım seçim saklanmaz. `volatileColumn` durum, son hareket, termin ve saatli damga sütunlarını ilk aramada dışarıda bırakır; onlar yalnız satırlar başka türlü ayrılmıyorsa girer (ölçüm günlüğündeki "Zaman" gibi). `docColumn` "Teslimat", "Satınalma blg." gibi belge ve yer adlarını adın son sözcüğünden tanır; sayı sütununda değer de belge numarası gibi olmalıdır, "Sipariş" adet sütunu belge sayılmaz. **Bilinen sınır:** küçük tabloda rastlantıyla benzersiz olan bir kod ("Müdür No") ile gerçek anahtar arasında tek satırlık fark varsa kod kalır; bir satır kanıt sayılmaz.
 
@@ -132,11 +132,29 @@ Kazanan belli olunca `byContent` bir kez daha sorar: başka bir aday aynı satı
 
 **Sınırı:** iki satırı ayıran bilgi hiçbir sütunda yoksa (beden yalnız adda, ad da raporda yok) hangisinin silindiği bilinemez, satırlar notta yazar.
 
-**Aynı satır hem kalkan hem eklenendeyse söylenir (`sameRows`).** Sicili değişen kişide anahtar doğrudur ama satır "kalktı + eklendi" çıkar. Aynı ad kanıt sayılmaz, terazi yine odur (`duel`'deki ağırlık): seyrek değerin tutması kanıt, az değişen sütunun tutmaması karşı kanıttır. Üç kapı yersiz uyarıyı keser: eski kod yeni dosyada, yeni kod eski dosyada hiç geçmemeli (`yeniKod`); çok satırlı kod bir bütün olarak değişmiş olmalı; tutan sütunlar birlikte bir satırı tanıtmalı, aynı ürünün iki lotunu değil (`tavan`). Düğme, önerilen anahtar bugün eşlenen hiçbir satırı oynatmıyorsa çıkar. Anahtarın üstünde tek söz durur: ayar dosyası önerisi varsa o, yoksa bu, yoksa rakip anahtar. **Yanlış yol:** satırları kendiliğinden eşlemek. Adaş da olabilir; kararı kullanıcı verir. **Sınırı:** kodu ve adı birlikte değişen satır bulunmaz, raf değişikliği burada söylenmez.
+**Aynı satır hem kalkan hem eklenendeyse söylenir (`sameRows`).** Sicili değişen kişide anahtar doğrudur ama satır "kalktı + eklendi" çıkar. Aynı ad kanıt sayılmaz, terazi yine odur (`duel`'deki ağırlık): seyrek değerin tutması kanıt, az değişen sütunun tutmaması karşı kanıttır. Yersiz uyarıyı kesen kapılar:
+
+| Kapı | Neyi eler |
+|---|---|
+| Eski kod yeni dosyada, yeni kod eski dosyada geçmemeli (`yeniKod`) | Öteden beri var olan başka kayıt |
+| Çok satırlı kod bir bütün olarak değişmeli | Siparişin tek satırındaki rastlantı |
+| Tutan sütunlar bir satırı tanıtmalı (`tavan`) | Aynı ürünün iki lotu |
+| Aynı ad çok numarada geçiyor ve numara kaldığı yerden sürüyorsa yeni kayıttır (`olayli`, `devam`) | Aynen yinelenen sipariş, yeni arıza |
+| Hiç değişmeyen, satırdan satıra ayrışan bilgi tutmalı (`sabit`) | Giriş tarihi başka adaş |
+
+Düğme, önerilen anahtar bugün eşlenen hiçbir satırı oynatmıyorsa çıkar. Anahtarın üstünde tek söz durur: ayar dosyası önerisi varsa o, yoksa bu, yoksa rakip anahtar. **Yanlış yol:** satırları kendiliğinden eşlemek. **Sınırı:** başka bilgisi olmayan adaş ayırt edilemez, cümle bu yüzden "olabilir" der; düğmeye basılırsa iki kişi birleşir. Kodu ve adı birlikte değişen satır bulunmaz, raf değişikliği burada söylenmez.
 
 ### 6.2.1 Başlık satırı nasıl bulunur?
 
-`findHeader()` çoğu yazı olan ilk geniş satırı seçer. Puantajda bu ters döner: başlık sayıdır (1 … 30), veri yazıdır (X, HT). `headerInfo()` bu yüzden yazılı başlığın üstünde gün dizisi arar (`dayRun`: birbirini izleyen gün numaraları, ay sonunda bir kez başa dönebilir). Adlar bir üst satırdaysa iki satır birleşir, alttaki Pzt/Sal satırı veri sayılmaz, gün sütunları anahtara girmez. Doğru bulunan başlık değişmesin diye arama yalnız onun üstünde yapılır. Yine de yanlışsa kullanıcı satırı seçer: ayarda `headerA` ve `headerB` (0'dan sayılır, Excel'deki 5. satır 4'tür), MCP'de `baslik_satiri_eski` ve `baslik_satiri_yeni` (1'den). Ayardaki satır başka ayın dosyasında kaymışsa ve ayarın sütun adları kendiliğinden bulunan başlıkta daha çok tutuyorsa o kullanılır.
+`findHeader()` çoğu yazı olan ilk geniş satırı seçer. Puantajda bu ters döner: başlık sayıdır (1 … 30), veri yazıdır (X, HT). `headerInfo()` bu yüzden yazılı başlığın üstünde gün dizisi arar (`dayRun`). Altındaki satırlardan ikisi başlığın devamı olabilir: gün adları (`weekdayRow`) ve her günün altında yinelenen etiketler (`subDayRow`: "1 Giriş", "1 Çıkış"). Gün sütunları anahtara girmez.
+
+**Hata ve dersi:** ilk hâli, hücreleri `P` olan ilk kişiyi gün adı satırı sanıp sessizce atıyordu; `P` hem Pazartesi'nin hem "Present"in kısaltmasıdır. Harfe değil sıraya bakılmalı: gün adları ancak takvim sırasıyla ilerliyorsa gün adıdır. İkinci ders: veri sayılmayan her satır söylenmeli (`headMore` → notta, Excel'de, MCP'de); sessiz atlama hatayı da gizler.
+
+Doğru bulunan başlık değişmesin diye arama yalnız onun üstünde yapılır. Yine de yanlışsa kullanıcı satırı seçer: ayarda `headerA` ve `headerB` (0'dan sayılır, Excel'deki 5. satır 4'tür), MCP'de `baslik_satiri_eski` ve `baslik_satiri_yeni` (1'den). Başlık başka ayın dosyasında başka satırdaysa `tableFor` ayardaki sütun adlarını en çok taşıyan satırı bulur.
+
+### 6.2.2 Ayar neden başka rapora taşınmaz?
+
+Ekranda tek bir ayara dokununca o anki bütün durum (eşleştirme, anahtar, ölçü) ayara yazılıyordu. Başka rapor açılınca eski sütun adları aranıyor, hiçbiri bulunmuyor ve "satır farkı yok" deniyordu. Şimdi kullanıcının dokunmadığı kısım işaretlidir (`pairsAuto`, `keyAuto`, `measureAuto`) ve hesaba katılmaz. Dokunduğu kısım yeni dosyalara uymuyorsa `fitSettings` bırakır ve notta söyler; anahtarın bir sütunu eksikse kalan yarısıyla eşleme yapılmaz. MCP'de aynı hatanın türdeşi vardı: olmayan sütun adı sessizce atlanıyordu, artık hata döner.
 
 **Yeri değişen mal ayrı sınıftır (28 Aralık 2026 kararı).** Raf, göz, adres ve lokasyon malın kimliği değil o anki yeridir: ürün + lot (gerekirse depo) satırları ayırıyorsa raf anahtara girmez. Eşlenen satırda yalnız yer farkı varsa `splitMoved` onu `diff.moved`'a ayırır; başka bilgisi de değişen satır Değişenler'de kalır ve "yeri değişti" yazar. Aynı lot bir raporda birden çok rafta duruyorsa raf anahtarda kalır. Bedeli: biten malın aynı lotu başka göze yeni girerse taşınmış görünür. Raf anahtarda olsaydı raf raf sayımda hangi gözün boşaldığı görünürdü, ama taşınırken eksilen miktar gizlenirdi.
 
@@ -218,7 +236,7 @@ Hızlanma sonucu değiştirmesin diye eski ve yeni kod yan yana çalıştırıld
 - Hücre biçimi karşılaştırılmaz. Formül yerine elle yazılmış sayı uyarılır ama formülün kendisi karşılaştırılmaz.
 - Şifreli dosya açılmaz.
 - İki sürümde kod yazımı değişmişse ("1.1.1" → "V1.1.1") satırlar kendiliğinden eşleşmez.
-- Serbest biçimli, tablo olmayan sayfada başlık yanlış bulunabilir; "Karşılaştırma ayarları"ndan elle seçilir. Her günün altında ayrı "Giriş | Çıkış" sütunu olan puantaj denenmedi.
+- Serbest biçimli, tablo olmayan sayfada başlık yanlış bulunabilir; "Karşılaştırma ayarları"ndan elle seçilir.
 - Kodu değişen satır kendiliğinden eşlenmez, söylenir. Adı da değişmişse söylenmez.
 - Çok büyük dosyada sınır tarayıcının belleğidir.
 
@@ -267,7 +285,7 @@ Hızlanma sonucu değiştirmesin diye eski ve yeni kod yan yana çalıştırıld
 
 ## 15. Değişiklik günlüğü
 
-- **Sıradaki sürüm (yayımlanmadı):** Kodu değişen satır için cümle ve düğme; aylık puantajda başlık, başlık satırını elle seçme; sayı yazılmış boyutlar (dönem, masraf çeşidi) anahtara girer. Ders: yeni düğme, uygulandığında hangi satırların oynayacağı hesaplanmadan gösterilmemeli.
+- **Sıradaki sürüm (yayımlanmadı):** Kodu değişen satır için cümle ve düğme; aylık puantajda başlık, başlık satırını elle seçme; sayı yazılmış boyutlar (dönem, masraf çeşidi) anahtara girer; ayar başka rapora taşınmaz. Ders: yeni düğme, uygulandığında hangi satırların oynayacağı hesaplanmadan gösterilmemeli.
 - **28 Aralık 2026 · 0.7.0:** Kod ve anahtar sütunu metin; tarih yazımları genişledi, tanınmayan söylenir; kalemli siparişte doğru anahtar ve anahtarın ekranda yazması; bozuk CSV satırı bildirilir; sondaki eksi.
 - **24 Aralık 2026 · 0.6.2:** Hesap sürerken eski sonuç gizlenir, satır sayısı ve Vazgeç çıkar; sütun profili tek geçişte. Belge `PROJE_REHBERI.md` adından `PROJE.md`'ye geçti, bugünkü koda göre yeniden yazıldı.
 - **23 Aralık 2026 · 0.6.0, 0.6.1:** Aylar ekranı; başlıksız liste, hata hücresi, depo-gün anahtarı, `.xls` adlı web sayfası, birleşik hücre.

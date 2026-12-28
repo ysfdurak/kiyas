@@ -45,7 +45,7 @@ npm test        # isteğe bağlı
 
 `sayfalari_karsilastir`: iki kitabın bütün görünür sayfalarını birden karşılaştırır, sayfa başına bir satır verir (yalnız `eski`, `yeni`, `dil`).
 
-Kodu değişmiş görünen satır (aynı ad hem kalkan hem eklenende) yanıtın başında söylenir; düzelten bir anahtar varsa yeniden çağrılacak `anahtar` da yazar. Araç satırları kendiliğinden eşlemez.
+Kodu değişmiş görünen satır (aynı ad hem kalkan hem eklenende) yanıtın başında söylenir; düzelten bir anahtar varsa yeniden çağrılacak `anahtar` da yazar. Bu bir ipucudur, araç satırları kendiliğinden eşlemez. `anahtar`, `olcu` ya da `boyut`ta dosyada olmayan bir sütun yazılırsa hata ve sütun listesi döner.
 
 Ortak seçenekler: `sayfa_eski`, `sayfa_yeni`, `baslik_satiri_eski` ve `baslik_satiri_yeni` (sütun adlarının bulunduğu satır, Excel'deki gibi 1'den; boşsa kendiliğinden bulunur), `anahtar` (sütun adları), `olcu`, `olcu_turu` (`toplanir`: tutar, adet; `toplanmaz`: birim fiyat, oran; boşsa araç anlamaya çalışır), `boyut`, filtre için `en_az`, `en_cok`, `en_az_yuzde`, `yon` (`artan`/`azalan`), `suzgec_alani` (`fark`/`eski`/`yeni`; yalnız listeleme ve kaydetmede), `tolerans` (yüzde sütunlarında puan: 0.5 = 0,5 puan), `bastaki_sifir_yok` (anahtarda "00123" = 123; varsayılan kapalı), `sayi_yazimi` (iki anlamlı sayı sütununun yazımı, ör. `{ "Tutar": "en" }`; araç sorarsa kullanıcıya sorulup verilir), `dil` (`tr`/`en`).
 

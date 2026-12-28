@@ -110,7 +110,7 @@ export function diffSheets(t, lang, res, meta) {
     // Kullanılan ayar: aynı dosyalarla aynı sonucu yeniden üretmek ve sayıları denetlemek için
     [{ v: t('ex.k.tol'), s: 5 }, (res.opts && res.opts.tol) || 0], [{ v: t('ex.k.ci'), s: 5 }, t(res.opts && res.opts.ci ? 'ex.ci.on' : 'ex.ci.off')], [{ v: t('ex.k.zeros'), s: 5 }, t(res.opts && res.opts.zeros ? 'ex.ci.on' : 'ex.ci.off')],
     ...(colsText(t, res) ? [[{ v: t('ex.k.cols'), s: 5 }, colsText(t, res)]] : []),
-    ...resultNotes(t, res).filter(n => n.level === 'err' || n.code === 'totals' || n.code === 'fxLost' || n.code === 'zeroKeys' || (n.code === 'header' && (A.headerManual || B.headerManual)) || n.code.startsWith('numStyle') || n.code.startsWith('key') || n.code.startsWith('date')).map(n => { const x = noteText(t, n.code, n.args); return [{ v: x.title, s: 5 }, x.text]; }),
+    ...resultNotes(t, res).filter(n => n.level === 'err' || n.code === 'totals' || n.code === 'fxLost' || n.code === 'zeroKeys' || n.code === 'header2' || n.code.startsWith('setDrop') || (n.code === 'header' && (A.headerManual || B.headerManual)) || n.code.startsWith('numStyle') || n.code.startsWith('key') || n.code.startsWith('date')).map(n => { const x = noteText(t, n.code, n.args); return [{ v: x.title, s: 5 }, x.text]; }),
     ...(F.active ? [[{ v: t('fl.title'), s: 5 }, filterRule(t, lang, F.filter)], ['', filterText(t, lang, res, F)]] : []),
     [{ v: t('chip.changed'), s: 5 }, d.changed.length], ...(d.moved.length ? [[{ v: t('chip.moved'), s: 5 }, d.moved.length]] : []), [{ v: t('chip.added'), s: 5 }, d.added.length], [{ v: t('chip.removed'), s: 5 }, d.removed.length], [{ v: t('chip.same'), s: 5 }, d.unchanged.length], []];
   if (b) {

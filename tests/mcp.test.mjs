@@ -148,9 +148,10 @@ test('MCP: kodu değişen satır söylenir, düzelten anahtar verilir; başlık 
   const client = new Client({ name: 'test', version: '1.0.0' }); await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '../mcp/server.mjs'), dir] }));
   try {
     const sor = async (name, x) => client.callTool({ name, arguments: { eski: yol('a.csv'), yeni: yol('b.csv'), ...x } }), yaz = async (n, x) => (await sor(n, x)).content[0].text;
-    assert.match(await yaz('kiyasla', {}), /^! 1 satır hem kalktı hem eklendi görünüyor \(ör\. Ebru Demirci\): Sicil No değişmiş olabilir\. .*anahtar: \["Ad Soyad","Giriş"\]$/m); assert.match(await yaz('farklari_listele', { tur: 'kalkan', dil: 'en' }), /^! 1 row shows as both removed and added \(e\.g\. Ebru Demirci\): Sicil No may have changed\./m);
-    assert.match(await yaz('farklari_kaydet', { hedef: yol('f.xlsx') }), /hem kalktı hem eklendi/); assert.doesNotMatch(await yaz('kiyasla', { anahtar: ['Ad Soyad', 'Giriş'] }), /hem kalktı hem eklendi/);
+    assert.match(await yaz('kiyasla', {}), /^! 1 kayıt hem Kalkanlar'da hem Eklenenler'de \(ör\. Ebru Demirci\); "Sicil No" sütunu değişmiş olabilir\. .*anahtar: \["Ad Soyad","Giriş"\]$/m); assert.match(await yaz('farklari_listele', { tur: 'kalkan', dil: 'en' }), /^! 1 record is in both Removed and Added \(e\.g\. Ebru Demirci\); the "Sicil No" column may have changed\./m);
+    assert.match(await yaz('farklari_kaydet', { hedef: yol('f.xlsx') }), /hem Kalkanlar'da hem Eklenenler'de/); assert.doesNotMatch(await yaz('kiyasla', { anahtar: ['Ad Soyad', 'Giriş'] }), /hem Kalkanlar'da hem Eklenenler'de/);
     const x = { eski: yol('c.csv'), yeni: yol('d.csv'), baslik_satiri_eski: 3, baslik_satiri_yeni: 2 }; assert.match(await yaz('kiyasla', x), /Satırlar Sicil No ile eşleştirildi/);
+    for (const [ad, z] of [['farklari_listele', { tur: 'eklenen', anahtar: ['Sicil No', 'Yok Böyle'] }], ['kiyasla', { olcu: 'Yok Böyle' }], ['kiyasla', { boyut: 'Yok Böyle' }]]) { const e = await sor(ad, z); assert.ok(e.isError && /Yok Böyle.*Sicil No, Ad Soyad/.test(e.content[0].text), JSON.stringify(z)); }
     const bos = await sor('kiyasla', { ...x, baslik_satiri_eski: 900 }); assert.ok(bos.isError && /Başlık satırı boş ya da yok/.test(bos.content[0].text));
   } finally { await client.close(); }
 });

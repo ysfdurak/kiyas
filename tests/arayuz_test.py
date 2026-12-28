@@ -351,7 +351,7 @@ def main():
         for g in (1366, 360):
             page = yeni(); page.set_viewport_size({'width': g, 'height': 900}); page.goto(url); bekle(page); yukle(page, p('kod_a.csv'), p('kod_b.csv'))
             satir = metin(page, '#keyline')
-            kontrol(f'{g}px: kodu değişen satır tek cümleyle ve düğmesiyle söylenir', '1 satır hem kalktı hem eklendi görünüyor (ör. Ebru Demirci): Sicil No değişmiş olabilir.' in satir and 'bakılırsa' not in satir and metin(page, '#useSame') == 'Ad Soyad + Giriş ile eşleştir', satir)
+            kontrol(f'{g}px: kodu değişen satır tek cümleyle ve düğmesiyle söylenir', '1 kayıt hem Kalkanlar\'da hem Eklenenler\'de (ör. Ebru Demirci); "Sicil No" sütunu değişmiş olabilir.' in satir and 'bakılırsa' not in satir and metin(page, '#useSame') == 'Ad Soyad + Giriş ile eşleştir', satir)
             kontrol(f'{g}px: yana taşma yok', page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
             page.click('#useSame'); bekle(page)
             kontrol(f'{g}px: düğme eşleştirir, seçim hatırlanmaz', cip('added') == '1' and cip('removed') == '1' and page.query_selector('#useSame') is None and page.evaluate("localStorage.getItem('kiyas.keys')") is None, metin(page, '#keyline') + metin(page, '#chips'))
@@ -371,6 +371,29 @@ def main():
         kontrol('ayar dosyasındaki başlık satırı uygulanır', page.evaluate('[window.__kiyas.state.res.A.headerRow, window.__kiyas.state.res.B.headerRow]') == [2, 1] and 'Sicil No ile eşleştirildi' in metin(page, '#keyline'), metin(page, '#keyline') + metin(page, '#setMsg'))
         page.click('#swap'); bekle(page); kontrol('yer değiştirince başlık satırı da değişir', page.evaluate('[window.__kiyas.state.res.A.headerRow, window.__kiyas.state.res.B.headerRow]') == [1, 2])
         yukle(page, p('kod_a.csv'), p('kod_b.csv')); kontrol('ayardaki satır yeni dosyada kaymışsa başlık yeniden bulunur', page.evaluate('[window.__kiyas.state.res.A.headerRow, window.__kiyas.state.res.B.headerRow]') == [0, 0])
+        print('Ayar başka rapora taşınmaz (sürüm denemesi 11)')
+        pH = ['Personel', 'Bölüm'] + [str(d) for d in range(1, 31)]; pA = [[f'Emp {i}', 'Depo'] + ['P'] * 30 for i in range(9)]; pB = [list(r) for r in pA]; pB[0][5] = 'A'; pB[6][9] = 'A'
+        pW = ['', ''] + [['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'][d % 7] for d in range(30)]
+        for ad, s in (('pu_a.csv', [pH] + pA), ('pu_b.csv', [pH] + pB), ('puw_a.csv', [pH, pW] + pA), ('puw_b.csv', [pH, pW] + pB), ('ust3_a.csv', [ust, ust, ust] + [kH] + kA), ('ust3_b.csv', [ust, kH] + kB)):
+            with open(p(ad), 'w', encoding='utf-8') as f:
+                f.write('\n'.join(';'.join(map(str, r)) for r in s))
+        for ad, yap in (('tolerans', lambda: (page.fill('#setTol', '1'), page.press('#setTol', 'Tab'))), ('harf kutusu', lambda: page.check('#setCi')), ('izlenecek sütun', lambda: page.select_option('#setMeasure', 'Ücret')), ('sütun eşleştirme', lambda: page.select_option('[data-map="2"]', '-1')), ('ayar dosyası', lambda: page.set_input_files('#settingsInput', p('kayitli.json')))):
+            page = yeni(); page.goto(url); bekle(page); yukle(page, p('kod_a.csv'), p('kod_b.csv')); ayar_ac(page)
+            if ad == 'tolerans':
+                with page.expect_download() as dl:
+                    page.click('#saveSettings')
+                dl.value.save_as(p('kayitli.json'))
+                with open(p('kayitli.json'), encoding='utf-8') as f:
+                    kaydedilen = json.load(f)
+                kontrol('ayar dosyasına iç işaret yazılmaz', not {'pairsAuto', 'measureAuto', 'keyAuto', 'source'} & set(kaydedilen) and kaydedilen['key'] == ['Sicil No'], kaydedilen)
+            yap(); page.wait_for_timeout(300); bekle(page); yukle(page, p('pu_a.csv'), p('pu_b.csv'))
+            kontrol(f'{ad} değişip başka rapor açılınca sonuç doğru', [cip(k) for k in ('changed', 'added', 'removed', 'same')] == ['2', '0', '0', '7'] and 'Personel ile eşleştirildi' in metin(page, '#keyline'), metin(page, '#summary') + metin(page, '#keyline') + metin(page, '#chips'))
+            kontrol(f'{ad}: uymayan ayar söylenir', ('uymadı' in metin(page, '#notices')) == (ad in ('sütun eşleştirme', 'ayar dosyası')), metin(page, '#notices'))
+        yukle(page, p('puw_a.csv'), p('puw_b.csv')); kontrol('başlığın devamı sayılan satır söylenir', '2. satır (Pzt · Sal · Çar · Per) veri sayılmadı' in metin(page, '#notices') and cip('same') == '7', metin(page, '#notices'))
+        page = yeni(); page.goto(url); bekle(page); yukle(page, p('ust3_a.csv'), p('ust3_b.csv')); ayar_ac(page); page.set_input_files('#settingsInput', p('baslik.json')); page.wait_for_timeout(400); bekle(page)
+        kontrol('ayarın başlığı başka satırdaysa sütun adlarıyla bulunur', page.evaluate('[window.__kiyas.state.res.A.headerRow, window.__kiyas.state.res.B.headerRow]') == [3, 1] and 'Ayar uygulandı' in metin(page, '#setMsg') and cip('added') == '2', metin(page, '#setMsg') + metin(page, '#chips'))
+        page = yeni(); page.goto(url); bekle(page); yukle(page, p('pu_a.csv'), p('pu_b.csv')); ayar_ac(page); page.set_input_files('#settingsInput', p('baslik.json')); page.wait_for_timeout(400); bekle(page)
+        kontrol('uymayan başlıklı ayar doğru nedenle geri çevrilir', 'başlık satırı bulunamadı' in metin(page, '#setMsg') and 'şu sütunlar yok' not in metin(page, '#setMsg'), metin(page, '#setMsg'))
         page = yeni(); page.goto(url); bekle(page)
         yukle(page, p('yazim_a.csv'), p('yazim_en.csv'))
         kontrol('Karar: öbür dosya tek anlamlıysa soru yok, onun yazımıyla okunur', page.query_selector('#notices [data-numstyle]') is None and 'öbür dosya' in metin(page, '#notices') and '100,5' in metin(page, '#summary'), metin(page, '#summary') + ' / ' + metin(page, '#notices'))

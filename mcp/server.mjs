@@ -11,7 +11,7 @@ import { z } from 'zod';
 import JSZip from 'jszip';
 import { otherChangedSheets } from '../web/js/read.js';
 import { readFile, pickSheet } from './files.mjs';
-import { compare, rowFilter, cleanFilter, sheetPairs, sheetRow } from '../web/js/core.js';
+import { compare, norm, rowFilter, cleanFilter, sheetPairs, sheetRow } from '../web/js/core.js';
 import { makeT, summaryText, keyLine, noteText, fmt, resultNotes, pairName, cellChange, cellText, pctCol, kindText, filterText, filterRule, pvText } from '../web/js/i18n.js';
 import { seriesOf, findJumps, sortPeriods, periodSheets } from '../web/js/sicrama.js';
 import { jumpText, periodLabel } from '../web/js/aylar-metin.js';
@@ -81,6 +81,8 @@ async function run({ eski, yeni, sayfa_eski, sayfa_yeni, baslik_satiri_eski, bas
   // Excel'de yüzde biçimli hücreler (K58): "15%" metniyle %15 biçimli 0,15 aynı değer, aynı yüzde sütunu
   const meta = { pctA: sa.pct || [], pctB: sb.pct || [], fxA: sa.fx, fxB: sb.fx };
   let res = compare(sa.rows, sb.rows, settings, meta);
+  // Dosyada olmayan sütun adı sessizce yok sayılmaz: yarım anahtar ya da başka ölçüyle doğru görünen yanlış sonuç çıkardı
+  if (!res.blocked) for (const [alan, ad] of [...(anahtar || []).map(n => ['anahtar', n]), ['olcu', olcu], ['boyut', boyut]]) if (ad && !res.map.pairs.some(p => norm(res.A.columns[p.a].name) === norm(ad))) throw new Error(`${alan}: "${ad}" iki dosyada ortak bir sütun değil / not a column shared by both files. Sütunlar / columns: ${res.map.pairs.map(p => res.A.columns[p.a].name).slice(0, 40).join(', ')}`);
   if (anahtar && anahtar.length) res = compare(sa.rows, sb.rows, { ...settings, pairs: res.map.pairs.map(p => [res.A.columns[p.a].name, res.B.columns[p.b].name]), key: anahtar }, meta);
   return { res, fa, fb, sa, sb };
 }
@@ -148,9 +150,9 @@ server.registerTool('sicramalari_bul', {
   const lang = args.dil || 'tr', t = makeT(lang), W = []; for (const f of args.dosyalar) W.push(await oku(f, lang));
   const one = W.length === 1 ? periodSheets(W[0]) : null, O = sortPeriods(one ? one.map(s => ({ name: s.name, rows: s.rows, pct: s.pct })) : W.map(w => { const s = pickSheet(w); return { name: w.name, rows: s.rows, pct: s.pct }; }));
   if (O.list.length < 4) return text(t('mo.few', { n: O.list.length }));
-  const S = seriesOf(O.list, { measure: args.olcu }); if (!S.ok) return text(t('mo.bad.' + S.blocked)); const F = findJumps(S), lb = i => periodLabel(lang, S.periods[i]), out = [`## ${S.measure} · ${lb(0)} → ${lb(S.periods.length - 1)}`, ''];
+  const S = seriesOf(O.list, { measure: args.olcu }); if (!S.ok) return text(t('mo.bad.' + S.blocked)); if (!S.asked) throw new Error(`olcu: "${args.olcu}" bu dosyalarda sayı sütunu değil / not a numeric column in these files. Sütunlar / columns: ${S.options.join(', ')}`); const F = findJumps(S), lb = i => periodLabel(lang, S.periods[i]), out = [`## ${S.measure} · ${lb(0)} → ${lb(S.periods.length - 1)}`, ''];
   O.list.forEach(m => { const k = m.rows.okuma && m.rows.okuma.atlananlar.length; if (k) out.push('! ' + t('mo.skip', { name: m.name, n: k, r: m.rows.okuma.atlananlar[0].satir })); });
-  if (!O.sorted) out.push('! ' + t('mo.order')); S.badNums.forEach(x => out.push('! ' + t('mo.numBad', { ...x, col: S.measure }))); if (S.missing.length) out.push('! ' + t('mo.missing', { names: S.missing.join(', ') }));
+  S.heads.forEach(x => out.push('! ' + t('mo.headMore', x))); if (!O.sorted) out.push('! ' + t('mo.order')); S.badNums.forEach(x => out.push('! ' + t('mo.numBad', { ...x, col: S.measure }))); if (S.missing.length) out.push('! ' + t('mo.missing', { names: S.missing.join(', ') }));
   F.common.forEach(c => out.push(t(c.change > 0 ? 'mo.commonUp' : 'mo.commonDown', { p: lb(c.t), v: fmt(lang, Math.abs(c.change) * 100, false, 1) })));
   ['new', 'stay', 'back'].forEach(k => { const l = F.jumps.filter(j => j.tag === k); if (!l.length) return; out.push('', `### ${t('mo.tag.' + k)} (${l.length})`, ...l.slice(0, 50).map(j => `- ${j.it.label}${j.it.ctx ? ` (${j.it.ctx.replace(/\s+/g, ' ').slice(0, 80)})` : ''}: ${jumpText(t, lang, S, j)}`)); if (l.length > 50) out.push(`… +${l.length - 50}`); });
   out.push('', t('mo.rest', { n: F.normal.length, f: F.fresh.length, g: F.gone.length, u: F.unread.length })); return text(out.join('\n'));

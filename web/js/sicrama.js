@@ -37,13 +37,14 @@ export function seriesOf(periods, settings = {}) {
   const k = R.track ? R.track.k : R.askKind != null ? R.askKind : null; if (k == null) return { ok: false, blocked: 'noMeasure' };
   const B = R.B, kb = R.key.cols.map(c => R.map.pairs[c].b), mb = R.map.pairs[k].b, sum = R.track && R.track.kind === 'sum' && R.track.why !== 'picked';
   const ctx = B.columns.map((c, i) => i).filter(i => B.columns[i].type === 'text' && B.columns[i].distinct > 1 && !kb.includes(i)).slice(0, 4);   // kalemi tanıtan sütunlar (depo, grup, ad)
-  const items = new Map(); let dups = 0; const missing = [], badNums = [];
+  const items = new Map(); let dups = 0; const missing = [], badNums = [], heads = [];
   periods.forEach((p, t) => {
     let T = B, ki = kb, mi = mb, ci = ctx;
     if (t < n - 1) {
       const S = t === n - 2 ? R : compare(p.rows, last.rows, { key: undefined }, opt(p, last)), by = j => { const x = S.map.pairs.find(q => q.b === j); return x ? x.a : -1; };
       T = S.A; ki = kb.map(by); mi = by(mb); ci = ctx.map(by); if (mi < 0 || ki.some(x => x < 0)) { missing.push(p.name); return; }
     }
+    if (T.headMore.length) heads.push({ name: p.name, x: T.headMore.map(m => m.text).join(' / ') });
     const seen = new Set(), bad = [];
     T.rows.forEach(r => {
       if (ki.every(i => r[i] == null)) return; const key = ki.map(i => norm(r[i])).join('\u0001'), x = parseNumber(r[mi], T.columns[mi].style); if (x == null) { if (r[mi] != null && String(r[mi]).trim() && !isErr(r[mi]) && !isDash(r[mi])) bad.push(String(r[mi]).trim()); return; }
@@ -53,7 +54,7 @@ export function seriesOf(periods, settings = {}) {
     });
     if (bad.length) badNums.push({ name: p.name, n: bad.length, ex: bad[0] });
   });
-  return { ok: true, periods: periods.map(p => p.name), keyNames: kb.map(i => B.columns[i].name), measure: B.columns[mb].name, kind: R.track ? R.track.kind : 'unit', options: nums, pct: !!B.columns[mb].percent, items: [...items.values()], dups: sum ? 0 : dups, missing, badNums };
+  return { ok: true, periods: periods.map(p => p.name), keyNames: kb.map(i => B.columns[i].name), measure: B.columns[mb].name, kind: R.track ? R.track.kind : 'unit', options: nums, pct: !!B.columns[mb].percent, items: [...items.values()], dups: sum ? 0 : dups, missing, badNums, heads, asked: !settings.measure || [R.A, B].some(X => X.columns.some(c => norm(c.name) === norm(settings.measure))) };
 }
 
 /**

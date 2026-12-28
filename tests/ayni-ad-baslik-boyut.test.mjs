@@ -2,7 +2,7 @@
 // başlık sanılıyordu; (3) başında "Sıra" olan bütçe tablosunda (Masraf Yeri × Masraf Çeşidi × Dönem) satırlar yanlış eşleniyordu. Beklenen sayılar tablonun kurgusundan gelir.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compare, toTable, settingsOf, swapSettings } from '../web/js/core.js';
+import { compare, toTable, tableFor, missingNames, settingsOf, swapSettings } from '../web/js/core.js';
 import { makeT, keyLine, resultNotes } from '../web/js/i18n.js';
 import { diffSheets } from '../web/js/export.js';
 
@@ -21,15 +21,15 @@ test('sicil no\'su değişen kişi söylenir: sayı, örnek, sütun ve düzelten
   assert.deepEqual(adlar(r, r.key.cols), ['Sicil No']); assert.equal(r.sameName.n, 1); assert.deepEqual(adlar(r, r.sameName.cols), ['Sicil No']);
   assert.deepEqual([r.A.rows[r.sameName.pairs[0][0]][1], r.B.rows[r.sameName.pairs[0][1]][0]], [B[20][1], 88123]);
   const l = keyLine(tr, r), e = keyLine(en, r); assert.equal(l.rival + l.more + l.better, '');
-  assert.equal(l.same, `1 satır hem kalktı hem eklendi görünüyor (ör. ${B[20][1]}): Sicil No değişmiş olabilir.`); assert.equal(e.same, `1 row shows as both removed and added (e.g. ${B[20][1]}): Sicil No may have changed.`);
+  assert.equal(l.same, `1 kayıt hem Kalkanlar'da hem Eklenenler'de (ör. ${B[20][1]}); "Sicil No" sütunu değişmiş olabilir.`); assert.equal(e.same, `1 record is in both Removed and Added (e.g. ${B[20][1]}); the "Sicil No" column may have changed.`);
   assert.deepEqual(adlar(r, r.sameName.better), ['Ad Soyad', 'İşe Giriş'], 'adaş yüzünden ad yetmez, işe girişle birlikte'); assert.equal(l.useSame, 'Ad Soyad + İşe Giriş ile eşleştir'); assert.equal(e.useSame, 'Match by Ad Soyad + İşe Giriş');
-  for (const [T, d, x] of [[tr, 'tr', l.same], [en, 'en', e.same]]) assert.ok(JSON.stringify(diffSheets(T, d, r, { fileA: 'a', fileB: 'b', date: '2026-12-28' })).includes(x));
+  for (const [T, d, x] of [[tr, 'tr', l.same], [en, 'en', e.same]]) assert.ok(JSON.stringify(diffSheets(T, d, r, { fileA: 'a', fileB: 'b', date: '2026-12-28' })).includes(JSON.stringify(x).slice(1, -1)));
   const g = compare([H, ...A], [H, ...B], { ...settingsOf(r), key: adlar(r, r.sameName.better), source: 'manual' }); assert.deepEqual(sayi(g).slice(1), [1, 1]); assert.equal(g.sameName, null);
 });
 test('düzelten anahtar başka satırları bozacaksa düğme çıkmaz, cümle çıkar; boş kalan sicil de söylenir', () => {
   const A = bordro(), B = ay(A); for (const i of [5, 18, 33]) B[i][0] = 88000 + i; for (const i of [2, 12, 25, 50]) B[i][1] = B[i][1].toLocaleUpperCase('tr');
-  const r = compare([H, ...A], [H, ...B]); assert.deepEqual(adlar(r, r.key.cols), ['Sicil No']); assert.equal(r.sameName.n, 3); assert.equal(r.sameName.better, null); assert.match(keyLine(tr, r).same, /^3 satır .* Sicil No değişmiş olabilir\.$/); assert.equal(keyLine(tr, r).useSame, '');
-  const C = ay(A); C[20][0] = null; const b = compare([H, ...A], [H, ...C]); assert.equal(b.sameName.n, 1); assert.match(keyLine(tr, b).same, /Sicil No boş kalmış ya da değişmiş olabilir\.$/);
+  const r = compare([H, ...A], [H, ...B]); assert.deepEqual(adlar(r, r.key.cols), ['Sicil No']); assert.equal(r.sameName.n, 3); assert.equal(r.sameName.better, null); assert.match(keyLine(tr, r).same, /^3 kayıt .* "Sicil No" sütunu değişmiş olabilir\.$/); assert.equal(keyLine(tr, r).useSame, '');
+  const C = ay(A); C[20][0] = null; const b = compare([H, ...A], [H, ...C]); assert.equal(b.sameName.n, 1); assert.match(keyLine(tr, b).same, /"Sicil No" sütunu boş kalmış ya da değişmiş olabilir\.$/);
   // Birkaç sicil boşsa anahtar "Sicil No + Ad Soyad" olur; ad anahtarın içindeyken de görülür
   const D = kopya(A); for (const i of [20, 31, 44, 60]) D[i][0] = null; const k = compare([H, ...D], [H, ...ay(A)], { key: ['Sicil No', 'Ad Soyad'], source: 'manual' }); assert.equal(k.sameName.n, 4); assert.deepEqual(adlar(k, k.sameName.cols), ['Sicil No']);
 });
@@ -98,4 +98,62 @@ test('masraf yeri × masraf çeşidi × dönem: sayı yazılı boyutlar anahtar 
 test('değişen sayı boyut sanılmaz: puanı değişen satır değişmiş kalır, baştan sayılan koli no anahtara girmez', () => {
   const q = rng(4), A = [], K = ['Forklift', 'Yangın', 'İSG', '5S']; for (let i = 0; i < 60; i++) for (const e of K) if (q.p(0.7)) A.push([AD[i % 12] + ' ' + SOY[i % 10], e, q.n(1, 5), q.c(['Depo', 'Üretim'])]);
   const h = ['Çalışan', 'Eğitim', 'Seviye', 'Yer'], B = kopya(A); B.forEach((r, i) => { if (i % 4 === 0) r[2] = r[2] % 5 + 1; }); const r = compare([h, ...A], [h, ...B]); assert.ok(!adlar(r, r.key.cols).includes('Seviye')); assert.equal(sayi(r)[1], 0);
+});
+
+/* ---------- Sürüm denemesi 11 ---------- */
+test('ilk kişi düşmez: her hücresi P, S ya da M olan satır gün adı satırı değildir; elle seçilen başlıkta da', () => {
+  for (const harf of ['P', 'S', 'M', 'T', 'C']) for (const [bas, ne] of [[d => d, 'sayı'], [d => 'Day ' + d, 'Day 1'], [d => '2026-09-' + iki(d), 'Excel tarihi']]) for (const s of [{}, { headerA: 0, headerB: 0 }]) {
+    const h = ['Name', ...g30(bas)], A = Array.from({ length: 12 }, (_, i) => ['Emp ' + i, ...g30(() => harf)]), B = kopya(A); B[0][5] = 'A'; B[7][9] = 'A'; const r = compare([h, ...A], [h, ...B], s), no = `${harf} ${ne}`;
+    assert.equal(r.A.rows.length, 12, no); assert.deepEqual(sayi(r), [2, 0, 0], no); assert.deepEqual(r.A.headMore, [], no);
+  }
+});
+test('başlığın devamı sayılan satır hep söylenir: ekran, Excel ve MCP aynı notu kullanır (TR/EN)', () => {
+  const [A, B] = puantaj(q => q.c(['X', 'HT'])), h = ['Sicil No', 'Ad Soyad', 'Bölüm', ...g30(d => d), 'Toplam'], wk = [null, null, null, ...g30(d => GUN[d % 7]), null], r = compare([h, wk, ...A], [h, wk, ...B]);
+  assert.deepEqual(r.A.headMore, [{ no: 2, text: 'Sal · Çar · Per · Cum' }]);
+  for (const [T, d, x] of [[tr, 'tr', 'Eski sürümde 1., yeni sürümde 1. satır başlık olarak alındı. 2. satır (Sal · Çar · Per · Cum) veri sayılmadı.'], [en, 'en', 'Row 1 of the old version and row 1 of the new version were used as headers. Not counted as data: row 2 (Sal · Çar · Per · Cum).']]) {
+    assert.equal(T('n.header2', resultNotes(T, r).find(n => n.code === 'header2').args).split('|')[1], x); assert.ok(JSON.stringify(diffSheets(T, d, r, { fileA: 'a', fileB: 'b', date: '' })).includes(x));
+  }
+});
+test('günün altında Giriş | Çıkış, Mesai | FM; araya giren hafta toplamı; ay 31 günden 30 güne düşse de', () => {
+  const ad = ['Sicil No', 'Ad Soyad', 'Birim'], saat = (q, a) => iki(q.n(a, a + 2)) + ':' + iki(q.n(0, 59));
+  for (const f of [d => d, d => iki(d) + '.09']) for (const [e1, e2, sayili] of [['Giriş', 'Çıkış', false], ['Mesai', 'FM', true], ['In', 'Out', false]]) for (const n of [8, 14, 60]) for (const [D1, D2] of [[30, 30], [31, 30]]) {
+    const q = rng(n + D1), h = D => [[...ad, ...Array.from({ length: D }, (_, i) => [f(i + 1), null]).flat()], [null, null, null, ...Array.from({ length: D }, () => [e1, e2]).flat()]], kisi = Array.from({ length: n }, (_, i) => [1000 + i * 3, 'Kişi ' + i, 'Depo']), gun = D => Array.from({ length: D }, () => (sayili ? [q.n(6, 9), q.n(0, 3)] : [saat(q, 7), saat(q, 16)])).flat();
+    const A = kisi.map(k => [...k, ...gun(D1)]), B = (D1 === D2 ? kopya(A) : kisi.map(k => [...k, ...gun(D2)])).filter((x, i) => i !== 3), r = compare([...h(D1), ...A], [...h(D2), ...B]), no = `${f(1)} ${e1} ${n} ${D1}`;
+    assert.deepEqual(r.A.columns.slice(0, 5).map(c => c.name), [...ad, `${f(1)} ${e1}`, `${f(1)} ${e2}`], no); assert.equal(r.A.rows.length, n, no); assert.deepEqual(adlar(r, r.key.cols), ['Sicil No'], no); assert.deepEqual([r.diff.added.length, r.diff.removed.length], [0, 1], no); if (D1 === D2) assert.equal(r.diff.changed.length, 0, no);
+  }
+  const [A, B] = puantaj(q => q.c(['X', 'X', 'HT', 'İ'])), ekle = (l, v) => l.flatMap((x, i) => (i > 3 && (i - 2) % 7 === 0 && i < 33 ? [x, v((i - 2) / 7)] : [x])), h = ekle([...ad, ...g30(d => d), 'Toplam'], w => `${w}. Hafta Top.`), r = compare([h, ...A.map(x => ekle(x, () => 5))], [h, ...B.map(x => ekle(x, () => 5))]);
+  assert.equal(r.A.headerRow, 0); assert.equal(r.A.rows.length, 40); assert.ok(r.A.columns.some(c => c.name === '1. Hafta Top.')); assert.deepEqual(sayi(r), [3, 0, 0]);
+});
+test('asıl başlığın altındaki ya da üstündeki 1, 2, 3 başlık sanılmaz', () => {
+  const v = [['Ali', 'Depo', 11, 71, 52, 72, 7], ['Ece', 'Depo', 1, 2, 3, 4, 5], ['Can', 'Depo', 63, 97, 67, 73, 65], ['Nil', 'Depo', 4, 17, 6, 3, 5]];
+  assert.equal(toTable([['Ad', 'Bölüm', 'Puan', null, null, null, null], ...v]).headerRow, 0); const w = toTable([['Personel', ...GUN], ['Ali', 1, 2, 3, 4, 5, 6, 7], ['Ece', 6, 8, 5, 5, 3, 5, 0], ['Can', 6, 6, 0, 3, 0, 7, 6]]); assert.deepEqual([w.headerRow, w.rows.length], [0, 3]);
+  assert.equal(toTable([['Öncelik ölçeği', 1, 2, 3, 4, 5], ['İş', 'Sahip', 'A', 'B', 'C', 'D'], ['İş 1', 'Ali', 'x', 'y', 'x', 'x'], ['İş 2', 'Ece', 'y', 'y', 'x', 'y'], ['İş 3', 'Can', 'x', 'x', 'y', 'x']]).headerRow, 1);
+});
+test('bütçe: dönem "09.2026", "9/2026", 9 yazılı; aynı aylar ve 9-11 ile 10-12; "Sıra"lı ve "Sıra"sız', () => {
+  for (const [ne, y] of [['9', a => a], ['09.2026', a => iki(a) + '.2026'], ['9.2026', a => a + '.2026'], ['9/2026', a => a + '/2026']]) for (const kay of [0, 1]) for (const sira of [0, 1]) for (const s of [1, 2, 3, 4]) {
+    const q = rng(s * 7), h = [...(sira ? ['Sıra'] : []), 'Masraf Yeri', 'Masraf Çeşidi', 'Dönem', 'Bütçe', 'Fiili'], A = [], B = []; let deg = 0;
+    for (let m = 0; m < q.n(8, 30); m++) for (let c = 0; c < 6; c++) { if (q.p(0.15)) continue; const x = [1000 + m * 10, 770100 + c * 10], w = {}; for (const a of [9, 10, 11, 12]) w[a] = [q.n(1, 900) * 1000, q.n(1e4, 9e7) / 100]; for (const a of [9, 10, 11]) A.push([...x, y(a), ...w[a]]); for (const a of kay ? [10, 11, 12] : [9, 10, 11]) { const z = [...w[a]]; if (q.p(0.4)) { z[1] = Math.round(z[1] * 100 + 100) / 100; if (a < 12) deg++; } B.push([...x, y(a), ...z]); } }
+    const no = L => [h, ...L.map((r, i) => (sira ? [i + 1, ...r] : r))], r = compare(no(A), no(B)), e = kay ? A.length / 3 : 0; assert.deepEqual(sayi(r), [deg, e, e], `${ne} kay ${kay} sıra ${sira} ${s}: ${adlar(r, r.key.cols)}`);
+  }
+  assert.equal(toTable([['Ürün', 'Kur'], ...Array.from({ length: 20 }, (_, i) => ['Ü' + i, i % 2 ? '1.2034' : '9.2026'])]).columns[1].type, 'number', 'dört ondalıklı sayı ay sanılmaz');
+});
+test('ayar başka rapora taşınmaz: dokunulmayan eşleştirme kullanılmaz, uymayan ayar bırakılıp söylenir, yarım anahtar kurulmaz', () => {
+  const S = [['Kod', 'Ad', 'Tutar'], ['A1', 'Kira', 10], ['A2', 'Enerji', 20], ['A3', 'Bakım', 30]], P = [['Personel', 'Bölüm', 'Saat'], ['Ali', 'Depo', 8], ['Ece', 'Ofis', 7], ['Can', 'Depo', 6]], P2 = kopya(P); P2[2][2] = 5;
+  const ayar = { ...settingsOf(compare(S, S)), measure: 'Tutar' };
+  for (const s of [{ ...ayar, source: 'manual', keyAuto: true, pairsAuto: true, measureAuto: true, tol: 0.5 }, { ...ayar, source: 'manual' }, { ...ayar, source: 'file', keyFrom: 'file' }]) { const r = compare(P, P2, s); assert.deepEqual(sayi(r), [1, 0, 0]); assert.deepEqual(adlar(r, r.key.cols), ['Personel']); assert.equal(r.setDrop, s.pairsAuto ? null : 'all'); assert.equal(resultNotes(tr, r).some(n => n.code === 'setDrop'), !s.pairsAuto); }
+  const Q = [['Sipariş No', 'Kalem', 'Miktar'], ['S1', 10, 5], ['S1', 20, 6], ['S2', 10, 7]], Z = Q.map(r => [r[0], r[2]]), y = compare(Z, Z, { pairs: Z[0].map(x => [x, x]), key: ['Sipariş No', 'Kalem'], source: 'manual' }); assert.equal(y.setDrop, 'key');
+});
+test('elle başlıklı ayar, başlığı başka satırda olan dosyada da bulunur; sütun adları hiç yoksa eksik söylenir', () => {
+  const v = Array.from({ length: 12 }, (_, i) => ['SK' + i, 'Ürün ' + i, i * 3 + 1, i * 12.5 + 9]), h = ['Stok Kodu', 'Stok Adı', 'Miktar', 'Tutar'], A = [['Rapor', 'x', 'y', 'z'], ['kod', 'ad', 'miktar', 'tutar'], h, ...v], s = { pairs: h.map(x => [x, x]), key: ['Stok Kodu'], headerA: 2, headerB: 2, source: 'file' }, C = [['a', 'b', 'c', 'd'], ['e', 'f', 'g', 'h'], ['ı', 'j', 'k', 'l'], ...A];
+  assert.deepEqual([tableFor(A, s, 0).headerRow, tableFor(C, s, 1).headerRow], [2, 5]); assert.deepEqual(missingNames(tableFor(A, s, 0), tableFor(C, s, 1), s), []); assert.deepEqual(sayi(compare(A, C, s)), [0, 0, 0]);
+  const D = [['x', 'y'], [1, 2], [3, 4]]; assert.equal(missingNames(tableFor(D, s, 0), tableFor(D, s, 1), s).length, 4);
+});
+test('uyarının örneği kaydın adıdır; numarası süren listede yeni kayıt ve giriş tarihi başka adaş söylenmez', () => {
+  const q = rng(12), M = Array.from({ length: 60 }, (_, i) => 'Makine ' + i), T = ['Fatma', 'Emre', 'Cem', 'Banu', 'Ahmet', 'Deniz'], h = ['Demirbaş No', 'Makine Adı', 'Sorumlu', 'Alış', 'Bedel'], A = M.map((m, i) => ['D' + (100 + i * 7), m, q.c(T) + ' ' + i, `${q.n(10, 28)}.${q.n(10, 12)}.20${q.n(10, 25)}`, q.n(1, 900) * 100]), B = kopya(A); B[9][0] = 'D9000'; B[30][1] += ' (rev)'; B[31][1] += ' (rev)'; B[32][1] += ' (rev)'; B[40][2] = 'Başka';
+  const r = compare([h, ...A], [h, ...B], { key: ['Demirbaş No'], source: 'manual' }); assert.equal(r.sameName.n, 1); assert.equal(r.sameName.ex, 'Makine 9');
+  for (let s = 0; s < 30; s++) {
+    const q = rng(500 + s), S = [['Sipariş No', 'Kalem', 'Müşteri', 'Stok Kodu', 'Stok Adı', 'Miktar']]; let no = 5e4; while (S.length < 200) { no++; const m = 'Müşteri ' + q.n(1, 30); for (let k = 1; k <= q.n(1, 4); k++) { const u = q.n(1, 80); S.push([no, k * 10, m, 'SK' + u, 'Ürün ' + u, q.n(1, 200)]); } }
+    const biten = new Set([5e4 + 3, 5e4 + 9, 5e4 + 20]), S2 = S.filter(r => !biten.has(r[0])).map(r => r.slice()); let y = no; for (const b of biten) { y++; S.filter(r => r[0] === b).forEach(r => S2.push([y, ...r.slice(1)])); } assert.equal(compare(S, S2).sameName, null, 'aynen yinelenen sipariş ' + s);
+    const K = bordro(80, q), L = ay(K, q); L[L.length - 1][1] = K[7][1]; L[L.length - 1][2] = K[7][2]; assert.equal(compare([H, ...K], [H, ...L]).sameName, null, 'adaş ' + s);
+  }
 });
