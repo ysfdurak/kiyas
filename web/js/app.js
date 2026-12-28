@@ -211,7 +211,7 @@ function render() {
   if (!R) return;
   $('#summary').textContent = summaryText(t, lang, R);
   const kl = keyLine(t, R);
-  $('#keyline').innerHTML = `${esc(kl.by)} <button class="link" type="button" id="changeKey">${esc(t('key.change'))}</button>${kl.rival ? ' ' + esc(kl.rival) : ''}${kl.more ? ` <span class="muted">${esc(kl.more)}</span>` : ''}`;
+  $('#keyline').innerHTML = `${esc(kl.by)} <button class="link" type="button" id="changeKey">${esc(t('key.change'))}</button>${kl.better ? ` <span class="better">${esc(kl.better)}</span> <button class="link" type="button" id="useBetter">${esc(t('key.useBetter'))}</button>` : ''}${kl.rival ? ' ' + esc(kl.rival) : ''}${kl.more ? ` <span class="muted">${esc(kl.more)}</span>` : ''}`;
   $('#settingsBody').innerHTML = settingsHtml(R);
   if (R.blocked) { $('#settings').open = true; $('#chips').innerHTML = ''; $('#bridge').innerHTML = ''; $('#byDim').innerHTML = ''; return; }
   const d = R.diff, chip = (k, n) => `<button class="chip" type="button" data-tab="${k}" data-k="${k}" aria-pressed="${state.tab === k}"><b>${esc(fmt(lang, n))}</b> ${esc(t('chip.' + k))}</button>`;
@@ -428,9 +428,9 @@ function renderTable() {
 function currentSettings() {
   const R = state.res, auto = !['saved', 'manual'].includes(R.key.reason);
   // Anahtara dokunulmadıysa (otomatik önerildiyse) ölçü ya da tolerans değişince anahtar "elle seçildi" sayılmaz, yeniden önerilir
-  return settingsOf(R, { tol: state.settings.tol || 0, ci: !!state.settings.ci, zeros: !!state.settings.zeros, measure: R.track ? colName(R.A, R.map.pairs[R.track.k].a) : null, ...(state.settings.measureKind ? { measureKind: state.settings.measureKind } : {}), ...(state.settings.filter ? { filter: state.settings.filter } : {}), dim: R.bridge && R.bridge.dim != null ? colName(R.A, R.map.pairs[R.bridge.dim].a) : null, source: 'manual', ...(state.settings.styles ? { styles: state.settings.styles } : {}), ...(auto ? { keyAuto: true } : {}) });
+  return settingsOf(R, { tol: state.settings.tol || 0, ci: !!state.settings.ci, zeros: !!state.settings.zeros, measure: R.track ? colName(R.A, R.map.pairs[R.track.k].a) : null, ...(state.settings.measureKind ? { measureKind: state.settings.measureKind } : {}), ...(state.settings.filter ? { filter: state.settings.filter } : {}), dim: R.bridge && R.bridge.dim != null ? colName(R.A, R.map.pairs[R.bridge.dim].a) : null, source: 'manual', ...(state.settings.keyFrom ? { keyFrom: state.settings.keyFrom } : {}), ...(state.settings.styles ? { styles: state.settings.styles } : {}), ...(auto ? { keyAuto: true } : {}) });
 }
-function onSettingsChange(fn, msg = '') { const s = currentSettings(); fn(s); state.settings = s; state.setMsg = msg; run(); }
+function onSettingsChange(fn, msg = '') { const s = currentSettings(); fn(s); state.settings = s; state.setMsg = msg; return run(); }
 
 /* ---------- İndirme ---------- */
 async function download(blob, name) {
@@ -452,11 +452,12 @@ async function exportXlsx() {
 
 /* ---------- Olaylar ---------- */
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#swap,#langSwitch,#zerosOn,#flClear,#allSheets,#cancelRun,#runAgain,#changeKey,[data-sheet-open],[data-numstyle],[data-kind]'); if (!el) return;
+  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#swap,#langSwitch,#zerosOn,#flClear,#allSheets,#cancelRun,#runAgain,#changeKey,#useBetter,[data-sheet-open],[data-numstyle],[data-kind]'); if (!el) return;
   if (el.id === 'allSheets') { compareAll().catch(() => { /* satırlar tek tek yakalanır */ }); return; }
   if (el.id === 'cancelRun') { cancelRun(); return; }
   if (el.id === 'runAgain') { run(); return; }
   if (el.id === 'changeKey') { $('#settings').open = true; const c = document.querySelector('#settingsBody input[data-key]:checked') || document.querySelector('#settingsBody input[data-key]'); if (c) { c.scrollIntoView({ block: 'center' }); c.focus({ preventScroll: true }); } return; }
+  if (el.id === 'useBetter') { const R = state.res; onSettingsChange(s => { s.key = R.keyBetter.cols.map(k => colName(R.A, R.map.pairs[k].a)); delete s.keyFrom; state.keyPick = true; }).then(() => $('#changeKey').focus()); return; }   // elle seçimle aynı yol: sonraki aylarda da hatırlanır
   if (el.dataset.sheetOpen) { const [ia, ib] = el.dataset.sheetOpen.split(',').map(Number); state.sheet = { a: ia, b: ib }; state.settings = {}; state.setMsg = ''; renderFiles(); run(); $('#summary').scrollIntoView({ block: 'center' }); return; }
   if (el.id === 'flClear') { delete state.settings.filter; state.limit = PAGE; renderFilter(); renderTable(); $('#flClear').focus(); return; }
   if (el.dataset.kind) { onSettingsChange(s => { s.measure = el.dataset.col; s.measureKind = el.dataset.kind; }); return; }
@@ -466,7 +467,7 @@ document.addEventListener('click', e => {
   if (el.dataset.tab) { state.tab = el.dataset.tab; state.limit = PAGE; renderTable(); const b = document.querySelector(`#tabs [data-tab="${state.tab}"]`); if (b && el.closest('#tabs')) b.focus(); if (el.closest('#chips')) document.querySelector('.rows').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
   if (el.id === 'showMore') { state.limit += PAGE; renderTable(); return; }
   if (el.id === 'export') { exportXlsx(); return; }
-  if (el.id === 'saveSettings') { const s = currentSettings(); delete s.keyAuto; delete s.source; download(new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' }), (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + '.kiyas.json'); return; }
+  if (el.id === 'saveSettings') { const s = currentSettings(); delete s.keyAuto; delete s.source; delete s.keyFrom; download(new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' }), (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + '.kiyas.json'); return; }
   if (el.id === 'loadSettings') { $('#settingsInput').click(); return; }
   if (el.id === 'resetSettings') { if (state.res && !state.sample) rememberKey(state.res.A, null); state.keyPick = false; state.settings = {}; state.setMsg = ''; run(); return; }
   if (el.id === 'reset') { loadSample(); return; }
@@ -482,7 +483,7 @@ document.addEventListener('change', e => {
   const el = e.target;
   if (el.id === 'inputA' || el.id === 'inputB') { const f = el.files[0]; if (f) load(el.id === 'inputA' ? 'a' : 'b', f); el.value = ''; return; }
   if (el.dataset.sheet) { state.sheet[el.dataset.sheet] = +el.value; run(); return; }
-  if (el.dataset.key != null) { onSettingsChange(s => { const R = state.res, ks = new Set(R.key.cols); el.checked ? ks.add(+el.dataset.key) : ks.delete(+el.dataset.key); s.key = [...ks].map(k => colName(R.A, R.map.pairs[k].a)); delete s.keyAuto; if (!state.sample) state.keyPick = true; }); return; }
+  if (el.dataset.key != null) { onSettingsChange(s => { const R = state.res, ks = new Set(R.key.cols); el.checked ? ks.add(+el.dataset.key) : ks.delete(+el.dataset.key); s.key = [...ks].map(k => colName(R.A, R.map.pairs[k].a)); delete s.keyAuto; delete s.keyFrom; if (!state.sample) state.keyPick = true; }); return; }
   if (el.dataset.map != null) {
     const R = state.res, a = +el.dataset.map, bj = +el.value, an = colName(R.A, a), bn = bj >= 0 ? colName(R.B, bj) : null;
     // Yeni sütun başka bir eski sütuna eşliyse o eşleşme kalkar: bunu sessizce yapma, söyle
@@ -515,7 +516,7 @@ document.addEventListener('change', e => {
       let s = null; try { s = JSON.parse(txt); } catch (x) { s = null; }
       const ok = s && s.version === 1 && Array.isArray(s.pairs) && Array.isArray(s.key) && s.pairs.every(p => Array.isArray(p) && p.length === 2 && p.every(v => typeof v === 'string'));
       if (!ok) { state.setMsg = t('set.bad'); $('#setMsg').textContent = state.setMsg; return; }
-      const next = { version: 1, pairs: s.pairs, key: s.key.filter(k => typeof k === 'string'), tol: Math.max(0, Number(s.tol) || 0), ci: !!s.ci, zeros: s.zeros === true, measure: typeof s.measure === 'string' ? s.measure : null, dim: typeof s.dim === 'string' ? s.dim : null, source: 'file' };
+      const next = { version: 1, pairs: s.pairs, key: s.key.filter(k => typeof k === 'string'), tol: Math.max(0, Number(s.tol) || 0), ci: !!s.ci, zeros: s.zeros === true, measure: typeof s.measure === 'string' ? s.measure : null, dim: typeof s.dim === 'string' ? s.dim : null, source: 'file', keyFrom: 'file' };
       if (next.measure && (s.measureKind === 'sum' || s.measureKind === 'unit')) next.measureKind = s.measureKind;
       const fl = cleanFilter(s.filter); if (fl) next.filter = fl;
       // Sayı yazımı seçimi (19 Aralık 2026): yalnız 'tr' / 'en' değerleri alınır

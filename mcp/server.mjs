@@ -95,6 +95,7 @@ server.registerTool('kiyasla', {
   const lang = args.dil || 'tr', t = makeT(lang), { res, fa, fb, sa, sb } = await run(args), { A, B, map, diff: d, bridge: b } = res;
   const out = [`## ${fa.name} (${sa.name}) → ${fb.name} (${sb.name})`, '', summaryText(t, lang, res), ''];
   const kl = keyLine(t, res); out.push([kl.by, kl.rival, kl.more].filter(Boolean).join(' '));
+  if (kl.better) out.push(`! ${kl.better} ${lang === 'en' ? 'Tell the user; if they did not choose this key on purpose, call again with' : 'Kullanıcıya söyle; bu anahtarı bilerek seçmediyse yeniden çağır:'} anahtar: ${JSON.stringify(res.keyBetter.cols.map(k => A.columns[map.pairs[k].a].name))}`);
   if (!res.blocked) out.push(`${t('chip.changed')}: ${d.changed.length} · ${t('chip.added')}: ${d.added.length} · ${t('chip.removed')}: ${d.removed.length} · ${t('chip.same')}: ${d.unchanged.length} (${t('sum.rows', { o: A.rows.length, n: B.rows.length })})`);
   const notes = [...resultNotes(t, res)];
   if (!res.blocked && sa.name.toLocaleLowerCase('tr') !== sb.name.toLocaleLowerCase('tr') && (fa.sheets.length > 1 || fb.sheets.length > 1)) notes.push({ code: 'sheets', args: { a: sa.name, b: sb.name } });

@@ -62,6 +62,11 @@ test('MCP: kiyasla, farklari_listele, farklari_kaydet; izinli klasör ve üzerin
     const hep = (await client.callTool({ name: 'sayfalari_karsilastir', arguments: { eski: fa, yeni: fb } })).content[0].text; assert.match(hep, /Değişen \d+/);
     const k = (await client.callTool({ name: 'kiyasla', arguments: { eski: fa, yeni: fb, boyut: 'Depo' } })).content[0].text;
     assert.match(k, /Tutar \(TL\) toplamı 6\.183\.810 → 6\.793\.120/); assert.match(k, /Satırlar Kalem No ile eşleştirildi\./); assert.match(k, /Tutar → Tutar \(TL\)/); assert.match(k, /Depo değerleri/);
+    // Verilen anahtardan belirgin iyi öneri varsa yanıtta söylenir (28 Aralık 2026)
+    const DU = ['Hazır', 'Yolda', 'Teslim'], h = ['Sipariş No', 'Kalem', 'Ürün', 'Durum', 'Miktar'], s1 = Array.from({ length: 80 }, (_, i) => [4500100 + (i >> 1), 10 * (1 + i % 2), 'Ürün ' + i % 13, DU[i % 2], 5 + i]), s2 = s1.map((r, i) => (i < 30 ? [r[0], r[1], r[2], DU[DU.indexOf(r[3]) + 1], r[4]] : r));
+    const ka = path.join(path.dirname(fa), 'sip-a.csv'), kb = path.join(path.dirname(fa), 'sip-b.csv'); await writeFile(ka, csv([h, ...s1])); await writeFile(kb, csv([h, ...s2]));
+    const sor = async (anahtar, dil) => (await client.callTool({ name: 'kiyasla', arguments: { eski: ka, yeni: kb, anahtar, dil } })).content[0].text;
+    assert.match(await sor(['Sipariş No', 'Durum']), /önerilen anahtar Sipariş No \+ Kalem: onunla 30 satır .*anahtar: \["Sipariş No","Kalem"\]/); assert.match(await sor(['Sipariş No', 'Durum'], 'en'), /suggested key for these files is .*call again with anahtar/); assert.doesNotMatch(await sor(['Sipariş No', 'Kalem']), /önerilen anahtar/);
     const l = (await client.callTool({ name: 'farklari_listele', arguments: { eski: fa, yeni: fb, tur: 'eklenen' } })).content[0].text;
     assert.equal(l.trim().split('\n').length, 4, 'başlık + 3 eklenen satır');
     const hedef = path.join(dir, 'farklar.xlsx');

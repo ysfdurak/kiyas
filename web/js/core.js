@@ -637,15 +637,41 @@ function sameApartFrom(A, B, pairs, wide, narrow) {
  */
 function keyRival(A, B, map, d, rivals) {
   if (!rivals || !rivals.length) return null;
-  const mate = new Int32Array(A.rows.length).fill(-1); d.changed.forEach(m => { mate[m.a] = m.b; }); d.unchanged.forEach(m => { mate[m.a] = m.b; });
+  const mate = matesOf(A, d);
   for (const cols of rivals) {
     if (cols.mute) continue;
-    const ia = cols.map(k => map.pairs[k].a), ib = cols.map(k => map.pairs[k].b), at = new Map(); B.rows.forEach((r, i) => at.set(keyOf(B, r, ib), i));
-    let na = 0, won = 0; const used = new Set(); for (let i = 0; i < A.rows.length; i++) { const j = at.get(keyOf(A, A.rows[i], ia)); if (j !== undefined) { used.add(j); if (mate[i] < 0) won++; } if ((j === undefined ? -1 : j) !== mate[i]) na++; }
-    const mine = new Set(); mate.forEach(j => { if (j >= 0) mine.add(j); }); let nb = 0; used.forEach(j => { if (!mine.has(j)) nb++; }); mine.forEach(j => { if (!used.has(j)) nb++; });
-    const n = Math.max(na, nb); if (n && !cols.mute && (!cols.weak || won)) return { cols: [...cols], n };
+    const { n, won } = moved(mate, matesBy(A, B, map, cols)); if (n && !cols.mute && (!cols.weak || won)) return { cols: [...cols], n };
   }
   return null;
+}
+/** Eski dosyanın her satırının yenide eşlendiği satır (-1: eşsiz): sonuçtan (matesOf) ya da bir anahtardan (matesBy). */
+function matesOf(A, d) { const m = new Int32Array(A.rows.length).fill(-1); d.changed.forEach(x => { m[x.a] = x.b; }); d.unchanged.forEach(x => { m[x.a] = x.b; }); return m; }
+function matesBy(A, B, map, cols, o = {}) {
+  const ia = cols.map(k => map.pairs[k].a), ib = cols.map(k => map.pairs[k].b), at = new Map(); B.rows.forEach((r, i) => at.set(keyOf(B, r, ib, o), i));
+  return Int32Array.from(A.rows, r => at.get(keyOf(A, r, ia, o)) ?? -1);
+}
+/** İki eşleştirme arasında sonucu değişen satır sayısı (n) ve ikincide karşılık bulan eşsiz satırlar (won) */
+function moved(m1, m2) {
+  let na = 0, won = 0, nb = 0; const s1 = new Set(), s2 = new Set();
+  m1.forEach((j, i) => { if (j >= 0) s1.add(j); if (m2[i] >= 0) { s2.add(m2[i]); if (j < 0) won++; } if (m2[i] !== j) na++; });
+  s2.forEach(j => { if (!s1.has(j)) nb++; }); s1.forEach(j => { if (!s2.has(j)) nb++; });
+  return { n: Math.max(na, nb), won };
+}
+/**
+ * Ayar dosyasından gelen anahtar bugünkü öneriden farklı ve öneri gerçekten daha iyi mi? { cols, n } ya da null. Anahtar kendiliğinden değişmez, yalnız söylenir:
+ * eski sürüm "Sipariş No + Durum" yazmış olabilir, durumu değişen satır "kalktı + eklendi" görünür (28 Aralık 2026).
+ * Kullanıcı anahtarı bilerek seçmiş olabilir; söylenmesi için hepsi gerekir: öneri satırları ayırır, en az eskisi kadar satır eşler, eşlediği satırlarda daha
+ * çok hücre aynı kalır ve kayıtlı anahtarı bozan sütun kod/no, kalem ya da depo değildir. Sipariş no'su değişen satır yeni sipariş olabilir, bilinemez; söylenmez.
+ */
+function keyBetter(A, B, map, d, key, o) {
+  if (key.reason !== 'saved' || !key.cols.length) return null;
+  const g = guessKey(A, B, map); if (!g.unique || !g.cols.length || (g.cols.length === key.cols.length && g.cols.every(k => key.cols.includes(k)))) return null;
+  const m1 = matesOf(A, d), m2 = matesBy(A, B, map, g.cols, o), { n, won } = moved(m1, m2); if (!n) return null;
+  const eq = (i, j, p) => { const ca = A.columns[p.a]; return normValue(A.rows[i][p.a], ca.type, ca.style) === normValue(B.rows[j][p.b], ca.type, B.columns[p.b].style); };
+  const same = m => { let s = 0; m.forEach((j, i) => { if (j >= 0) s += map.pairs.filter(p => eq(i, j, p)).length / map.pairs.length; }); return s; };
+  const name = k => A.columns[map.pairs[k].a].name, kimlik = key.cols.filter(k => A.columns[map.pairs[k].a].type !== 'date' && (keyName(name(k)) || LINE_NAME.test(name(k)) || isWord(DOC_WORD, lastWord(name(k))) || isWord(SPOT_WORD, lastWord(name(k))) || siteName(name(k)))).map(k => map.pairs[k]);
+  let lost = 0, fark = 0, no = 0; m1.forEach((j, i) => { if (j >= 0 && m2[i] < 0) lost++; if (m2[i] >= 0 && m2[i] !== j) { fark++; if (!kimlik.every(p => eq(i, m2[i], p))) no++; } });
+  return won >= lost && no <= 0.1 * fark && same(m2) > same(m1) + 0.5 ? { cols: g.cols, n } : null;
 }
 function pickKey(A, B, map, skip) {
   const pairs = map.pairs;
@@ -1159,7 +1185,7 @@ export function compare(rawA, rawB, settings = {}, meta = {}) {
   const dates = dateIssues(A, B, map);
   // meta.keys: kullanıcının aynı başlıklı raporlarda elle seçtiği anahtarlar [[başlık imzası, [sütun adları]]]; bütün sütunları eşliyse kullanılır
   const kept = meta.keys && meta.keys.length ? (meta.keys.find(x => x[0] === headSig(A)) || [])[1] : null, last = kept && namesToKey(A, map, kept, 'remembered');
-  const key = settings.key && !settings.keyAuto ? namesToKey(A, map, settings.key, settings.source) : last && last.cols.length === kept.length ? last : guessKey(A, B, map);
+  const key = settings.key && !settings.keyAuto ? namesToKey(A, map, settings.key, settings.keyFrom === 'file' ? 'saved' : settings.source) : last && last.cols.length === kept.length ? last : guessKey(A, B, map);
   const tol = settings.tol || 0, ci = !!settings.ci, zeros = !!settings.zeros;
   const farkla = () => diffTables(A, B, map, { key: key.cols, tol, ci, zeros, skip: sequencePairs(A, B, map) }); let d = farkla();
   const ok = [rawA.okuma, rawB.okuma], tA = unreadTwins(A, 'a', B, map, key.cols, d.removed, ok[1], { ci, zeros }), tB = unreadTwins(B, 'b', A, map, key.cols, d.added, ok[0], { ci, zeros });
@@ -1179,7 +1205,7 @@ export function compare(rawA, rawB, settings = {}, meta = {}) {
   // Yalnız değer benzerliğiyle tahmin edilmiş eşleşme (ör. "Tutar" ↔ "Maaş") iki dosyayı ilişkili kılmaz.
   // Kullanıcı ayara dokunduysa (eşleştirmeyi elle onayladıysa) durdurulmaz.
   const blocked = !settings.pairs && !map.pairs.some(p => p.how !== 'similar') ? 'noCommon' : null;
-  return { A, B, map, key, diff: d, bridge: br, track, unit, pv: br && track ? priceVolume(A, B, map, d, kinds, measure) : null, fxLoss: formulaLoss(A, B, map, d, meta.fxA, meta.fxB), askKind: ask ?? null, opts: { tol, ci, zeros }, blocked, styleAsk, zeroKeys: zeros ? [] : zeroKeyPairs(A, B, map, d, key.cols), spellKeys: spellKeyPairs(A, B, map, d, key.cols), okuma, dates, keyShown: keyShown(A, B, map, d, key), keyRival: keyRival(A, B, map, d, key.rivals) };
+  return { A, B, map, key, diff: d, bridge: br, track, unit, pv: br && track ? priceVolume(A, B, map, d, kinds, measure) : null, fxLoss: formulaLoss(A, B, map, d, meta.fxA, meta.fxB), askKind: ask ?? null, opts: { tol, ci, zeros }, blocked, styleAsk, zeroKeys: zeros ? [] : zeroKeyPairs(A, B, map, d, key.cols), spellKeys: spellKeyPairs(A, B, map, d, key.cols), okuma, dates, keyShown: keyShown(A, B, map, d, key), keyRival: keyRival(A, B, map, d, key.rivals), keyBetter: blocked ? null : keyBetter(A, B, map, d, key, { ci, zeros }) };
 }
 /** Raporun başlık imzası: sütun adları, sırasız; adlardaki ay ve yıl sayılmaz ("Kasım 2026 Tutar" ile "Aralık 2026 Tutar" aynı rapordur). */
 export const headSig = T => T.columns.map(c => periodless(c.name) || norm(c.name)).sort().join('|');

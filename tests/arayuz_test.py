@@ -305,6 +305,23 @@ def main():
         with open(dl.value.path(), encoding='utf-8') as f:
             kaydedilen = json.load(f)
         kontrol('Karar: seçilen yazım ayar dosyasına yazılır', kaydedilen.get('styles') == {'Tutar': 'en'}, kaydedilen)
+        print('Ayar dosyasındaki eski anahtar (28 Aralık 2026)')
+        DUR = ['Hazır', 'Yolda', 'Teslim']
+        eskiS = [[4500100 + i // 2, 10 * (1 + i % 2), f'Ürün {i % 13}', DUR[i % 2], 5 + i] for i in range(80)]
+        yeniS = [[r[0], r[1], r[2], DUR[DUR.index(r[3]) + 1] if i < 30 else r[3], r[4]] for i, r in enumerate(eskiS)]
+        for ad, s in (('sip_a.csv', eskiS), ('sip_b.csv', yeniS)):
+            with open(p(ad), 'w', encoding='utf-8') as f:
+                f.write('\n'.join(';'.join(map(str, r)) for r in [['Sipariş No', 'Kalem', 'Ürün', 'Durum', 'Miktar']] + s))
+        with open(p('eski_anahtar.json'), 'w', encoding='utf-8') as f:
+            json.dump({'version': 1, 'pairs': [[h, h] for h in ('Sipariş No', 'Kalem', 'Ürün', 'Durum', 'Miktar')], 'key': ['Sipariş No', 'Durum']}, f)
+        page = yeni(); page.goto(url); bekle(page); yukle(page, p('sip_a.csv'), p('sip_b.csv')); ayar_ac(page)
+        page.set_input_files('#settingsInput', p('eski_anahtar.json')); page.wait_for_timeout(400); bekle(page)
+        satir = metin(page, '#keyline')
+        kontrol('ayardan gelen anahtar yerinde, öneri tek satırda', 'Sipariş No + Durum ile eşleştirildi' in satir and 'önerilen anahtar Sipariş No + Kalem: onunla 30 satır' in satir and metin(page, '#chips [data-k=added] b') == '15', satir)
+        ayar_ac(page); page.fill('#setTol', '1'); page.press('#setTol', 'Tab'); bekle(page)
+        kontrol('başka ayar değişince öneri kaybolmaz', page.query_selector('#useBetter') is not None, metin(page, '#keyline'))
+        page.click('#useBetter'); bekle(page)
+        kontrol('tek tıkla öneriye geçer, öteki ayar kalır', 'Sipariş No + Kalem ile eşleştirildi' in metin(page, '#keyline') and page.query_selector('#useBetter') is None and metin(page, '#chips [data-k=added] b') == '0' and page.evaluate('window.__kiyas.state.settings.tol') == 1, metin(page, '#keyline'))
         page = yeni(); page.goto(url); bekle(page)
         yukle(page, p('yazim_a.csv'), p('yazim_en.csv'))
         kontrol('Karar: öbür dosya tek anlamlıysa soru yok, onun yazımıyla okunur', page.query_selector('#notices [data-numstyle]') is None and 'öbür dosya' in metin(page, '#notices') and '100,5' in metin(page, '#summary'), metin(page, '#summary') + ' / ' + metin(page, '#notices'))
