@@ -173,3 +173,9 @@ test('pozisyonu sabit reçetede kodu ve adı birlikte değişen bileşen aynı p
     const { r, n } = yanlis(h, A, B); assert.equal(n, 0, `tablo ${t}: ${n} satır, ${adlar(r)}`);
   }
 });
+test('sütunların hiçbiri satırları ayırmıyorsa hane sayısı sabit sayı sütunu belge no gibi denenir: büyük iş emri listesi', () => {
+  const x = uret(77), R = k => Math.floor(x() * k), A = [], gun = () => `${10 + R(18)}.${10 + R(3)}.2026`; let no = 1000000, id = 0;
+  while (A.length < 6000) { no++; const m = 'M' + R(200), n = 2 + R(5); for (let q = 1; q <= n; q++) A.push([id++, [no, 10 * q, 'İş ' + q, m, 1 + R(500), DU[R(4)], gun()]]); }
+  const B = A.filter(() => x() > 0.04).map(([k, r]) => { const y = r.slice(); if (x() < 0.4) y[5] = DU[R(4)]; if (x() < 0.1) y[6] = gun(); return [k, y]; }), { r, n } = yanlis(['İş Emri', 'Op', 'İşlem', 'Mamul', 'Plan', 'Drm', 'Bitiş'], A, B);
+  assert.equal(n, 0, `${n} satır, ${adlar(r)}`); assert.deepEqual(adlar(r), ['İş Emri', 'İşlem']);
+});

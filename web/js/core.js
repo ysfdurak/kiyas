@@ -561,12 +561,12 @@ export function guessKey(A, B, map) {
   return c && c.unique && c.cols.length ? c : r;
 }
 function guessWith(A, B, map, cost, moved = []) {
-  const r = guessCalm(A, B, map, cost, moved); if (!r.moving?.length || moved.length > 5) return r;
+  const r = guessCalm(A, B, map, cost, moved), oynak = r.moving || []; if ((!oynak.length && (r.sure || moved.length)) || moved.length > 5) return r;
   // Değişen bilgi taşıyan sütun (adı tanınmasa da durum, bitiş tarihi) anahtar olamaz: onsuz yeniden aranır. Satırlar yine ayrılmıyorsa değerleri belge numarası gibi duran
   // sayı sütunu (hane sayısı aynı, yinelenen) kod sayılır; o da yetmezse yinelenen satırlar içerikle eşlenir ve notta yazar
-  const skip = [...moved, ...r.moving], likeDoc = map.pairs.map((p, k) => k).filter(k => !cost.includes(k) && digitsLikeDoc(A, map.pairs[k].a) && digitsLikeDoc(B, map.pairs[k].b));
-  const c = [guessWith(A, B, map, cost, skip), ...(likeDoc.length ? [guessWith(A, B, map, [...cost, ...likeDoc], skip)] : [])].filter(x => x.cols.length), tut = x => keepScore(A, B, x.cols.map(k => map.pairs[k]), map.pairs).s;
-  const s = tut(r); return c.find(x => x.unique && tut(x) > s) || c.filter(x => !x.unique).sort((x, y) => tut(y) - tut(x))[0] || r;
+  const skip = [...moved, ...oynak], likeDoc = map.pairs.map((p, k) => k).filter(k => !cost.includes(k) && digitsLikeDoc(A, map.pairs[k].a) && digitsLikeDoc(B, map.pairs[k].b));
+  const c = [...(oynak.length ? [guessWith(A, B, map, cost, skip)] : []), ...(likeDoc.length ? [guessWith(A, B, map, [...cost, ...likeDoc], skip)] : [])].filter(x => x.cols.length), tut = x => { const k = keepScore(A, B, x.cols.map(z => map.pairs[z]), map.pairs); return k.m ? k.s / k.m * k.mate.reduce((n, j) => n + (j >= 0), 0) : 0; };   // yinelenen anahtarda bir satır bir kez sayılır
+  if (!c.length) return r; const s = tut(r); return c.find(x => x.unique && tut(x) > s) || (oynak.length && c.filter(x => !x.unique).sort((x, y) => tut(y) - tut(x))[0]) || r;
 }
 const digitsLikeDoc = (T, i) => {
   const c = T.columns[i]; if (c.type !== 'number' || !c.integer) return false; let n = 0;
