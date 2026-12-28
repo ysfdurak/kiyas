@@ -1,0 +1,84 @@
+// 28 Aralık 2026, dördüncü yarış ve sürüm denemesi: anahtar yalnız adına ve benzersizliğine bakılarak seçilince eskinin doğru bildiği tablolar yanlış çıkıyordu.
+// İki aday aynı satırı başka satırlarla eşliyorsa satırların geri kalan hücreleri karar verir. Beklenen sayılar tabloların kurgusundan gelir (hangi satır hangisidir bilinir).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { compare, parseNumber } from '../web/js/core.js';
+
+const adlar = r => r.key.cols.map(k => r.A.columns[r.map.pairs[k].a].name).sort();
+const ozet = r => [r.diff.added.length, r.diff.removed.length, r.diff.changed.length];
+const uret = s => () => { s = (Math.imul(s, 1103515245) + 12345) >>> 0; return (s >>> 8) / 16777216; };
+/** A, B: [kimlik, satır]. Sonuç kurgudaki kimlikle birebir aynı mı? */
+const yanlis = (h, A, B, ayar = {}) => {
+  const r = compare([h, ...A.map(x => x[1].map(String))], [h, ...B.map(x => x[1].map(String))], ayar), es = new Map([...r.diff.changed, ...r.diff.unchanged].map(x => [x.a, x.b])), bi = new Map(B.map((x, i) => [x[0], i]));
+  return { r, n: A.filter((x, i) => (es.get(i) ?? -1) !== (bi.get(x[0]) ?? -1)).length };
+};
+const DU = ['Açık', 'Onaylandı', 'Hazırlanıyor', 'Toplandı', 'Sevk edildi', 'Kapandı'];
+
+test('parça kodu "no" ile bitse de belge değildir: küçük fişte Fiş Numarası + Satır seçilir', () => {
+  for (const [bas, sat, prc] of [['Fiş Numarası', 'Satır', 'Part No'], ['İrsaliye No', 'Kalem', 'Ürün No'], ['Belge No', 'Sıra', 'Malzeme No'], ['Order No', 'Line', 'Item No']]) {
+    const a = [[bas, sat, prc, 'Miktar', 'Şoför'], ['180001', '1', 'E-101', '40', 'Kurt'], ['180001', '2', 'E-205', '12', 'Kurt'], ['180001', '3', 'E-330', '7', 'Kurt'], ['180002', '1', 'E-412', '90', 'Şen'], ['180002', '2', 'E-518', '33', 'Şen'], ['180003', '1', 'E-600', '21', 'Ünal'], ['180003', '2', 'E-731', '64', 'Ünal'], ['180003', '3', 'E-845', '58', 'Ünal'], ['180003', '4', 'E-902', '15', 'Ünal']];
+    // 180002 / 2 kalktı; aynı parça yeni bir fişle (180417 / 2) geldi
+    const b = a.map(r => r.slice()); b[5] = ['180417', '2', 'E-518', '33', 'Şen']; b[1][3] = '45';
+    const r = compare(a, b); assert.deepEqual(adlar(r), [bas, sat].sort()); assert.deepEqual(ozet(r), [1, 1, 1]);
+  }
+});
+test('dört sütunlu göz stoğu: aynı gözde aynı ürünün başka partisi ayrı kayıttır', () => {
+  const h = ['Depo Kodu', 'Göz', 'SKU', 'Ürün', 'Parti No', 'Eldeki', 'Rezerve', 'Statü'], a = [h];
+  for (let i = 0; i < 60; i++) a.push([['100', '200', '310'][i % 3], `${'ABCD'[i % 4]}-${10 + (i % 20)}-${1 + (i % 5)}`, 'E-' + (300 + i % 25), 'Ürün ' + (i % 25), 'L26' + (100 + (i * 7) % 31), String(20 + i * 3), String(i % 9), i % 5 ? 'Serbest' : 'Bloke']);
+  const b = a.map(r => r.slice()); b[11][4] = 'L26900'; b[11][5] = '512'; b[30][5] = '777';
+  const r = compare(a, b); assert.ok(adlar(r).includes('Parti No')); assert.deepEqual(ozet(r), [1, 1, 1]);
+});
+test('aynı adı taşıyan iki stok kodu tek satır sayılmaz: anahtara ad değil kod girer', () => {
+  const h = ['Raf', 'Stok Kodu', 'Ürün', 'Lot No', 'Miktar'], a = [h]; for (let i = 0; i < 80; i++) a.push([`A-${10 + i % 16}`, 'P-' + (100 + i % 40), 'Ürün ' + i % 20, 'L' + (300 + (i / 16 | 0)), String(30 + i * 7)]);
+  const b = a.map(r => r.slice()); b[7][1] = 'P-126'; b[7][4] = '4';   // P-106 kalktı, aynı adlı P-126 aynı rafa aynı lotla geldi
+  const r = compare(a, b); assert.ok(adlar(r).includes('Stok Kodu') && !adlar(r).includes('Ürün'), adlar(r).join()); assert.deepEqual(ozet(r), [1, 1, 0]);
+});
+test('aynı gözde aynı partinin başka ürünü ayrı kayıttır; gözün ürünü değişen tabloda göz satırı aynı kalır', () => {
+  const h = ['Depo Kodu', 'Göz', 'SKU', 'Lot No', 'Eldeki', 'Rezerve'], a = [h]; for (let i = 0; i < 48; i++) a.push([['100', '200'][i % 2], `C-${10 + i % 12}-1`, 'E-' + (300 + (i / 24 | 0)), 'L26' + (100 + (i / 12 | 0) + i % 3), String(20 + i * 3), String(i % 11)]);
+  const b = a.map(r => r.slice()); b[9][2] = 'E-777'; b[9][4] = '640'; const r = compare(a, b); assert.ok(adlar(r).includes('SKU') && adlar(r).includes('Lot No'), adlar(r).join()); assert.deepEqual(ozet(r), [1, 1, 0]);
+  const g = ['Depo', 'Göz', 'Malzeme Kodu', 'Adet'], c = [g]; for (let i = 0; i < 40; i++) c.push(['D' + (1 + i % 2), 'R' + (10 + (i >> 1)), 'MZ-' + (100 + i % 31), String(5 + i * 7)]);
+  const e = c.map((r, i) => (i % 5 === 2 ? [r[0], r[1], 'MZ-9' + i, String(900 + i)] : r.slice())), q = compare(c, e); assert.deepEqual(adlar(q), ['Depo', 'Göz']); assert.deepEqual(ozet(q), [0, 0, 8]);
+});
+test('depo + stok tablosunda son lot bilgidir: lotu değişen satır değişmiş görünür', () => {
+  const h = ['Depo', 'Stok Kodu', 'Stok Adı', 'Son Lot', 'Miktar'], a = [h]; for (let i = 0; i < 60; i++) a.push([['Gebze', 'Aydın', 'İzmit'][i % 3], 'ST-' + (100 + (i / 3 | 0)), 'Ürün ' + (i / 3 | 0), 'L' + (500 + (i * 11) % 37), String(40 + i)]);
+  const b = a.map((r, i) => (i && i % 9 === 0 ? [r[0], r[1], r[2], 'L9' + i, r[4]] : r.slice())); const r = compare(a, b);
+  assert.deepEqual(adlar(r), ['Depo', 'Stok Kodu']); assert.deepEqual(ozet(r), [0, 0, 6]);
+});
+test('sipariş × durum özeti: satır numarası yeniden verilmişse anahtar Sipariş + Durum olur (40 tablo)', () => {
+  for (let t = 1; t <= 40; t++) {
+    const x = uret(t * 991), R = n => Math.floor(x() * n), A = [], B = [], no = ['Sıra', 'Kalem', 'Satır No'][t % 3], n = 30 + R(80);
+    for (let i = 0; i < n; i++) { let j = 0, k = 0; const ilk = R(6), adet = 1 + R(4); for (let q = 0; q < adet; q++) { const d = DU[(ilk + q * 5) % 6], v = [1 + R(400), R(9000)]; A.push([i + d, [7000 + i, ++j, d, ...v]]); if (x() > 0.15) B.push([i + d, [7000 + i, ++k, d, ...(x() < 0.4 ? [1 + R(400), R(9000)] : v)]]); } }
+    const { r, n: y } = yanlis(['Sipariş No', no, 'Durum', 'Adet', 'Tutar'], A, B); assert.equal(y, 0, `tablo ${t}: ${adlar(r)}`); assert.equal(r.keyRival, null);
+  }
+});
+test('durumu ilerleyen sipariş kalemlerinde anahtar Sipariş + Kalem kalır (40 tablo)', () => {
+  for (let t = 1; t <= 40; t++) {
+    const x = uret(t * 577), R = n => Math.floor(x() * n), A = [], B = [], n = [4, 8, 20, 60][t % 4];
+    for (let i = 0; i < n; i++) { const adet = 1 + R(3), ilk = R(2); for (let q = 0; q < adet; q++) { const s = ilk + q, r = [4500 + i, 10 * (q + 1), 'MZ-' + R(300), DU[s], 1 + R(300)], b = r.slice(); if (x() < 0.7) b[3] = DU[s + 1]; if (x() < 0.2) b[4] = 1 + R(300); A.push([i + '/' + q, r]); B.push([i + '/' + q, b]); } }
+    const { r, n: y } = yanlis(['Sipariş No', 'Kalem', 'Malzeme Kodu', 'Durum', 'Miktar'], A, B); assert.equal(y, 0, `tablo ${t}: ${adlar(r)}`);
+  }
+});
+test('kalem silinince yeniden numaralanan siparişte satır malzemeyle eşlenir; malzemesi düzeltilen kalem yine aynı kalemdir', () => {
+  const h = ['Sipariş No', 'Kalem', 'Malzeme Kodu', 'Miktar', 'Birim Fiyat'], A = []; for (let i = 0; i < 50; i++) for (let q = 0; q < 3; q++) A.push([i + '/' + q, [4500 + i, 10 * (q + 1), 'MZ-' + (100 + (i * 3 + q) % 140), 5 + (i * 7 + q * 31) % 97, 11 + (i * 5 + q * 17) % 83]]);
+  const B = A.filter((x, i) => i % 15 !== 3).map(x => [x[0], x[1].slice()]), say = {}; B.forEach(x => { say[x[1][0]] = (say[x[1][0]] || 0) + 10; x[1][1] = say[x[1][0]]; });
+  const s = yanlis(h, A, B); assert.equal(s.n, 0); assert.deepEqual(adlar(s.r), ['Malzeme Kodu', 'Sipariş No']); assert.deepEqual([s.r.diff.added.length, s.r.diff.removed.length], [0, 10]);
+  const C = A.map((x, i) => [x[0], i % 15 === 3 ? [x[1][0], x[1][1], 'MZ-9' + i, x[1][3], x[1][4]] : x[1]]), d = yanlis(h, A, C); assert.equal(d.n, 0); assert.deepEqual(adlar(d.r), ['Kalem', 'Sipariş No']); assert.deepEqual(ozet(d.r), [0, 0, 10]);
+});
+test('bütünüyle yeniden numaralanan teklif listesinde numara değil içerik eşlenir', () => {
+  const h = ['Teklif No', 'Müşteri', 'Ürün Kodu', 'Temsilci', 'Miktar'], A = []; for (let i = 0; i < 80; i++) A.push(['k' + i, ['TK-' + (3000 + i), 'Müşteri ' + (i % 20), 'U-' + (100 + (i / 20 | 0) * 10 + i % 7), ['Selin', 'Tolga', 'Umay'][i % 20 % 3], 3 + (i * 13) % 71]]);
+  const B = A.filter((x, i) => i % 11 !== 4).map((x, i) => [x[0], ['TK-' + (3000 + i), ...x[1].slice(1)]]); const s = yanlis(h, A, B); assert.equal(s.n, 0); assert.ok(!adlar(s.r).includes('Teklif No'));
+});
+test('rafı değişen lot: ayarsız aynı lottur; eski ayar dosyasındaki raflı anahtar olduğu gibi çalışır, öneri çıkmaz', () => {
+  const h = ['Depo', 'Raf', 'Stok Kodu', 'Stok Adı', 'Lot No', 'Miktar', 'Birim Fiyat'], a = [h]; for (let i = 0; i < 300; i++) a.push([i % 2 ? 'Gebze' : 'Aydın', `B-${10 + (i * 7) % 30}-${1 + i % 4}`, 'ST-' + (1000 + (i >> 1) % 50), 'Ürün ' + (i >> 1) % 50, 'L' + (200 + (i / 100 | 0) * 3), String(10 + (i * 37) % 400), String(5 + ((i >> 1) % 50) * 3)]);
+  const b = a.map((r, i) => (i && i % 8 === 0 ? [r[0], 'C-' + (10 + i % 30) + '-1', ...r.slice(2)] : r.slice())); for (const i of [3, 53, 103]) b[i][5] = '999';
+  const r = compare(a, b); assert.deepEqual(adlar(r), ['Depo', 'Lot No', 'Stok Kodu']); assert.deepEqual(ozet(r), [0, 0, 40]);
+  const e = compare(a, b, { version: 1, pairs: h.map(x => [x, x]), key: ['Depo', 'Raf', 'Stok Kodu', 'Lot No'], source: 'file', keyFrom: 'file' }); assert.deepEqual(ozet(e), [37, 37, 3]); assert.equal(e.keyBetter, null);
+});
+test('sayı yazılı masraf yeri, satırlar başka türlü ayrılmıyorsa kod sayılır', () => {
+  const h = ['Masraf Yeri', 'Hesap Kodu', 'Ay', 'Proje Kodu', 'Sorumlu', 'Tutar'], a = [h]; for (let m = 0; m < 4; m++) for (let k = 0; k < 3; k++) for (let y = 1; y <= 3; y++) for (let p = 0; p < 2; p++) a.push([String(1000 + m * 10), '77010' + k, String(y), 'PRJ-' + (10 + p), ['Selin', 'Umay'][m % 2], String(100 + a.length * 17)]);
+  const b = a.map((r, i) => (i % 10 === 5 ? [...r.slice(0, 5), '5'] : r.slice())), r = compare(a, b); assert.equal(r.key.unique, true); assert.deepEqual(adlar(r), ['Ay', 'Hesap Kodu', 'Masraf Yeri', 'Proje Kodu']); assert.deepEqual(ozet(r), [0, 0, 7]);
+});
+test('yalnız rakamdan oluşan sayı her yazımda aynı okunur; yazımı bilinmeyen sütunda kesin okuma yine istemez', () => {
+  for (const s of ['tr', 'en']) { assert.equal(parseNumber('0094', s), 94); assert.equal(parseNumber('4500001234', s, true), 4500001234); }
+  assert.equal(parseNumber('268376', undefined), 268376); assert.equal(parseNumber('268376', undefined, true), null); assert.equal(parseNumber('9'.repeat(400), 'tr'), null);
+});
