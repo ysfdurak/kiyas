@@ -712,8 +712,11 @@ function byContent(A, B, pairs, win, rank, { cands, big, vol, stock, single, sco
     }
   }
   let best = null; for (const ks of [...other, ...near.keys()]) { const t = against(ks) * (near.has(ks) ? 0.8 : 1); if (t > 0 && (!best || t > best.t)) best = { t, ks }; }
+  // Az değerli sütun (Onay, Safha, GBSTA) satırları rastlantıyla tam ayırabilir ama ilerleyen durumdur; onsuz birleşim de kanıtlıysa anahtara girmez
+  const few = k => !named(k) && [A.columns[pairs[k].a], B.columns[pairs[k].b]].every(c => c.type === 'text' && c.distinct <= 12) && A.rows.length >= 10 * A.columns[pairs[k].a].distinct;
+  if (numara === 'yeni' && best && !near.has(best.ks)) for (const ks of near.keys()) if (ks.every(k => best.ks.includes(k)) && best.ks.every(k => ks.includes(k) || few(k))) { const t = against(ks); if (t > 0) { best = { t, ks }; break; } }
   // Ad ile kod aynı ürünü gösterir: kodla kurulan birleşim de kanıtlıysa o seçilir (iki ürün aynı adı taşıyabilir, adın yazımı değişebilir)
-  if (best && near.has(best.ks) && !best.ks.every(k => named(k) || win.ks.includes(k))) for (const ks of near.keys()) if (ks.length === best.ks.length && ks.every(k => named(k) || win.ks.includes(k))) { const t = against(ks); if (t > 0.5 * best.t) { best = { t, ks }; break; } }
+  if (best && !best.ks.every(k => named(k) || win.ks.includes(k))) for (const ks of [...near.keys(), ...other]) if (ks.length === best.ks.length && ks.every(k => named(k) || win.ks.includes(k))) { const t = against(ks); if (t > (numara === 'yeni' ? 0 : 0.5 * best.t)) { best = { t, ks }; break; } }
   if (best && near.has(best.ks) && near.get(best.ks).a + near.get(best.ks).b) return { win: { ks: best.ks, ...score(best.ks) }, beaten: win.ks, dup: near.get(best.ks) };
   // Numara yeniden veriliyor, kalem anahtarda kaldı ama aynı numaralı bazı satırlarda malzeme başka: kanıt yetmedi, sonuç yine de kuşkuludur; sessiz kalınmaz (keyRival)
   let doubt = null; if (!best && numara === 'yeni') for (const [ks, r] of near) { const own = ks.filter(k => !win.ks.includes(k)); if (score(win.ks).mate.some((j, q) => j >= 0 && r.mate[q] !== j && r.mate[q] !== -2 && !own.every(k => eq(q * step, j, k)))) { doubt = { ks, mate: r.mate }; break; } }

@@ -105,3 +105,16 @@ test('sayı yazılı "Sicil", "PERNR", "TCKN" kişiyi tanıtır; toplanmaz', () 
     const B = A.filter(x => x[0] !== 1).map(([i, r]) => [i, i === 39 ? [r[0], r[1], 'Uzman', r[3]] : r]), { r, n } = yanlis(h, A, B); assert.deepEqual(adlar(r), [ad]); assert.equal(n, 0);
   }
 });
+// Yedinci deneme: ad da satırları tam ayırınca "kod varsa ad yerine kod" kuralı atlanıyor, adı değişen ürün "kalktı + eklendi" çıkıyordu
+test('yeniden numaralanan siparişte ürün adı değişse de satır adla değil kodla eşlenir (30 tablo)', () => {
+  for (let t = 1; t <= 30; t++) {
+    const [h, A, B] = numaralı(t + 900, { tekrar: 0, n: 50, katalog: 150 }), x = uret(t * 97 + 3), ad = r => 'Ürün ' + r[2].slice(1);
+    const [r, n] = (o => [o.r, o.n])(yanlis([...h, 'Malzeme Adı'], A.map(([k, r]) => [k, [...r, ad(r)]]), B.map(([k, r]) => [k, [...r, ad(r) + (x() < 0.15 ? ' (yeni model)' : '')]])));
+    assert.deepEqual(adlar(r), ['Malzeme Kodu', 'Sipariş No'], `tablo ${t}`); assert.ok(n <= 2, `tablo ${t}: ${n} satır`);
+  }
+});
+test('adı tanınmayan durum sütunu (Onay, Safha, GBSTA) yeniden numaralanan siparişte anahtara girmez (30 tablo)', () => {
+  for (let t = 1; t <= 30; t++) {
+    const [h, A, B] = numaralı(t + 1500, { tekrar: 1 + t % 3, n: 50 }); h[5] = ['Onay', 'Safha', 'GBSTA'][t % 3]; const { r } = yanlis(h, A, B); assert.deepEqual(adlar(r), ['Malzeme Kodu', 'Sipariş No'], `tablo ${t}: ${h[5]}`);
+  }
+});
