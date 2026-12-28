@@ -658,10 +658,12 @@ function moved(m1, m2) {
   return { n: Math.max(na, nb), won };
 }
 /**
- * Ayar dosyasından gelen anahtar bugünkü öneriden farklı ve öneri gerçekten daha iyi mi? { cols, n } ya da null. Anahtar kendiliğinden değişmez, yalnız söylenir:
- * eski sürüm "Sipariş No + Durum" yazmış olabilir, durumu değişen satır "kalktı + eklendi" görünür (28 Aralık 2026).
+ * Ayar dosyasından gelen anahtar bugünkü öneriden farklı ve öneri gerçekten daha iyi mi? null ya da { cols, n, bozan, eski, yeni }. Anahtar kendiliğinden
+ * değişmez, yalnız söylenir: eski sürüm "Sipariş No + Durum" yazmış olabilir, durumu değişen satır "kalktı + eklendi" görünür (28 Aralık 2026).
+ * n: sonucu değişen satır · bozan: değeri değiştiği için satırı ayıran anahtar sütunları · eski, yeni: [kalkan, eklenen] şimdi ve öneriyle.
  * Kullanıcı anahtarı bilerek seçmiş olabilir; söylenmesi için hepsi gerekir: öneri satırları ayırır, en az eskisi kadar satır eşler, eşlediği satırlarda daha
- * çok hücre aynı kalır ve kayıtlı anahtarı bozan sütun kod/no, kalem ya da depo değildir. Sipariş no'su değişen satır yeni sipariş olabilir, bilinemez; söylenmez.
+ * çok hücre aynı kalır, önerinin yeniden eşlediği satırlar gerçekten aynı satıra benzer (benzer) ve kayıtlı anahtarı bozan sütun kod/no, kalem ya da depo,
+ * raf değildir. Sipariş no'su değişen satır yeni sipariş, rafı değişen lot ayrı kayıt sayılıyor olabilir; bilinemez, söylenmez.
  */
 function keyBetter(A, B, map, d, key, o) {
   if (key.reason !== 'saved' || !key.cols.length) return null;
@@ -671,7 +673,22 @@ function keyBetter(A, B, map, d, key, o) {
   const same = m => { let s = 0; m.forEach((j, i) => { if (j >= 0) s += map.pairs.filter(p => eq(i, j, p)).length / map.pairs.length; }); return s; };
   const name = k => A.columns[map.pairs[k].a].name, kimlik = key.cols.filter(k => A.columns[map.pairs[k].a].type !== 'date' && (keyName(name(k)) || LINE_NAME.test(name(k)) || isWord(DOC_WORD, lastWord(name(k))) || isWord(SPOT_WORD, lastWord(name(k))) || siteName(name(k)))).map(k => map.pairs[k]);
   let lost = 0, fark = 0, no = 0; m1.forEach((j, i) => { if (j >= 0 && m2[i] < 0) lost++; if (m2[i] >= 0 && m2[i] !== j) { fark++; if (!kimlik.every(p => eq(i, m2[i], p))) no++; } });
-  return won >= lost && no <= 0.1 * fark && same(m2) > same(m1) + 0.5 ? { cols: g.cols, n } : null;
+  if (won < lost || no > 0.1 * fark || same(m2) <= same(m1) + 0.5 || !benzer(A, map, key.cols, g.cols, m1, m2, eq)) return null;
+  const say = k => m2.reduce((t, j, i) => t + (j >= 0 && j !== m1[i] && !eq(i, j, map.pairs[k]) ? 1 : 0), 0), kalkan = m2.filter(j => j < 0).length;
+  const bozan = key.cols.filter(k => !g.cols.includes(k)).map(k => ({ k, n: say(k) })).filter(x => x.n).sort((x, y) => y.n - x.n).map(x => x.k);
+  return { cols: g.cols, n, bozan, eski: [d.removed.length, d.added.length], yeni: [kalkan, B.rows.length - (A.rows.length - kalkan)] };
+}
+/**
+ * Önerinin başka satırla eşlediği satırların geri kalanı da aynı satıra mı benziyor? "Sipariş × durum" özetinde satır numarası her ay yeniden verilir: 2. satır
+ * geçen ay "Toplandı", bu ay "Kapandı"dır; numaraya göre eşlemek adet ve tutarı ilgisiz satırları eşler. Ölçü: iki anahtarın aynı eşlediği satırlarda değişmeyen
+ * hücre payı; yeniden eşlenenlerde bunun en az yarısı ve en az %10 aranır. Belgenin bütün satırlarında aynı olan sütun (müşteri) kanıt sayılmaz; kanıt yoksa false.
+ */
+function benzer(A, map, eskiK, yeniK, m1, m2, eq) {
+  const ortak = yeniK.filter(k => eskiK.includes(k)).map(k => map.pairs[k].a), grup = new Map(); if (ortak.length) A.rows.forEach((r, i) => { const k = keyOf(A, r, ortak); if (grup.has(k)) grup.get(k).push(i); else grup.set(k, [i]); });
+  const cok = [...grup.values()].filter(l => l.length > 1), sabit = p => cok.length > 0 && cok.filter(l => l.every(i => keyOf(A, A.rows[i], [p.a]) === keyOf(A, A.rows[l[0]], [p.a]))).length >= 0.9 * cok.length;
+  const rest = map.pairs.filter((p, k) => !eskiK.includes(k) && !yeniK.includes(k) && !sabit(p)); if (!rest.length) return false;
+  let ay = 0, an = 0, by = 0, bn = 0; m2.forEach((j, i) => { if (j < 0) return; const c = rest.filter(p => eq(i, j, p)).length; if (j === m1[i]) { ay += c; an++; } else { by += c; bn++; } });
+  return bn > 0 && by / bn >= Math.max(0.1 * rest.length, 0.5 * (an ? ay / an : rest.length));
 }
 function pickKey(A, B, map, skip) {
   const pairs = map.pairs;

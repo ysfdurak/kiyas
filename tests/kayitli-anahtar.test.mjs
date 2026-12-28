@@ -19,9 +19,9 @@ test('eski ayar dosyasının "Sipariş No + Durum" anahtarı söylenir, kendili�
     const a = siparis(60, h), b = ilerle(a, 20), r = dosyadan(a, b, [a[0][0], a[0][3]]);
     assert.deepEqual(adlar(r, r.key.cols), [a[0][0], a[0][3]]); assert.deepEqual(say(r), [20, 20]);
     assert.deepEqual(adlar(r, r.keyBetter.cols), [a[0][0], a[0][1]]); assert.equal(r.keyBetter.n, 40);
-    const l = keyLine(T, r), beklenen = h ? 'The suggested key for these files is Order No + Line: with it, 40 rows would pair with a different row.' : 'Bu dosyalar için önerilen anahtar Sipariş No + Kalem: onunla 40 satır başka satırla eşleşir.';
+    const l = keyLine(T, r), beklenen = h ? 'Rows whose "Status" changed may be showing as "removed + added" (20 / 20); with Order No + Line that becomes 0 / 0.' : '"Durum" sütunu değişen satırlar "kalktı + eklendi" görünüyor olabilir (20 / 20); Sipariş No + Kalem ile 0 / 0 olur.';
     assert.equal(l.better, beklenen); assert.equal(l.more + l.rival, '');
-    const oz = JSON.stringify(diffSheets(T, h ? 'en' : 'tr', r, { fileA: 'a', fileB: 'b', date: '2026-12-28' })); assert.ok(oz.includes(l.by) && oz.includes(beklenen));
+    const oz = JSON.stringify(diffSheets(T, h ? 'en' : 'tr', r, { fileA: 'a', fileB: 'b', date: '2026-12-28' })); assert.ok(oz.includes(l.by) && oz.includes(JSON.stringify(beklenen).slice(1, -1)));
     const g = compare(a, b, { version: 1, pairs: a[0].map(x => [x, x]), key: adlar(r, r.keyBetter.cols), source: 'manual' }); assert.deepEqual(say(g), [0, 0]); assert.equal(g.keyBetter, null);
   }
 });
@@ -50,4 +50,22 @@ test('bilerek seçilmiş doğru anahtarda satır çıkmaz (16 kurgu)', () => {
     [...kur(['Müşteri', 'Ürün', 'Fiyat', 'Güncelleme'], 48, i => [M[i % 4], 'U' + (i >> 2), 10 + i, `${String(1 + i % 28).padStart(2, '0')}.10.2026`], (r, i) => [r[0], r[1], 90 - i, `${String(1 + (i * 5) % 28).padStart(2, '0')}.11.2026`]), ['Müşteri', 'Ürün']]
   ];
   assert.equal(V.length, 16); V.forEach(([a, b, k]) => { const r = dosyadan(a, b, k); assert.deepEqual(adlar(r, r.key.cols).sort(), k.slice().sort()); assert.equal(r.keyBetter, null, `${a[0]}: ${k}`); assert.equal(keyLine(tr, r).better, undefined); });
+});
+test('sayılar gerçek veriden: gerçekten kalkan ve eklenen satır öneriyle de kalır', () => {
+  const a = siparis(), b = ilerle(a, 20).filter((r, i) => i !== 90 && i !== 95).concat([['4600001', '10', 'Yeni', 'Toplandı', '7']]), r = dosyadan(a, b, ['Sipariş No', 'Durum']);
+  assert.equal(keyLine(tr, r).better, '"Durum" sütunu değişen satırlar "kalktı + eklendi" görünüyor olabilir (22 / 21); Sipariş No + Kalem ile 2 / 1 olur.');
+});
+test('"sipariş × durum" özetinde satır numarası her ay yeniden verilir: doğru anahtar sorgulanmaz (müşterili ve müşterisiz)', () => {
+  // Her siparişin ilk durumu ay sonunda kapanmış, yerine sona yeni durum gelmiş: sıra no 1, 2, 3 kayar; ölçüler her ay değişir
+  for (const musteri of [false, true]) {
+    const h = ['Sipariş No', 'Sıra', 'Durum', ...(musteri ? ['Müşteri'] : []), 'Adet', 'Tutar'], D = ['Bekliyor', 'Hazır', 'Yolda', 'Teslim'];
+    const ay = (kay, k) => [h, ...Array.from({ length: 180 }, (_, i) => { const s = (i / 3) | 0, q = i % 3; return [String(80000 + s), String(q + 1), D[q + (s % 2 ? kay : 0)], ...(musteri ? ['M' + (s % 7)] : []), String(3 + (i * k) % 389), String(11 + (i * k * 7) % 8999)]; })];
+    const r = dosyadan(ay(0, 5), ay(1, 11), ['Sipariş No', 'Durum']); assert.deepEqual(say(r), [30, 30]); assert.equal(r.keyBetter, null);
+  }
+});
+test('rafı değişen stok raporu ve numarası yenilenen teklif: uyarı çıkmaz (sürüm notunda yazılı)', () => {
+  const stok = [['Depo', 'Raf', 'Stok Kodu', 'Lot No', 'Miktar'], ...Array.from({ length: 90 }, (_, i) => [['Tuzla', 'Gebze'][i % 2], 'A-' + (i % 30), 'GD' + (100 + (i >> 1)), 'L' + (i % 9), String(5 + i)])];
+  assert.equal(dosyadan(stok, stok.map((r, i) => (i && i % 8 === 0 ? [r[0], 'B-' + i, ...r.slice(2)] : r)), ['Raf', 'Stok Kodu', 'Lot No']).keyBetter, null);
+  const tek = [['Teklif No', 'Müşteri', 'Ürün', 'Fiyat'], ...Array.from({ length: 60 }, (_, i) => ['TK-' + (3000 + i), 'M' + (i % 6), 'U' + ((i / 6) | 0), String(10 + i)])];
+  assert.equal(dosyadan(tek, tek.map((r, i) => (i ? ['TK-' + (6000 + i), ...r.slice(1)] : r)), ['Teklif No']).keyBetter, null);
 });

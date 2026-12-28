@@ -186,6 +186,7 @@ Hızlanma sonucu değiştirmesin diye eski ve yeni kod yan yana çalıştırıld
 |---|---|---|
 | "Ortak sütun yok" | Sütun adları tamamen farklı ya da yanlış sayfa seçili | Sayfayı değiştir ya da ayardan elle eşle |
 | Her satır "kalktı ve eklendi" | Anahtar iki dosyada farklı yazılmış ("001" ve "1") | Uyarıdaki "Bu ayarı aç" |
+| Ayar dosyasıyla çok sayıda "kalkan" ve "eklenen" çıkıyor | Eski sürümün yazdığı anahtarda değişen bir sütun var (Durum, Raf) | Durum gibi sütunda sonucun üstünde uyarı ve "Öneriye geç" çıkar. Belge no'su yenilenen listede ve rafı ya da lokasyonu değişen stok raporunda çıkmaz: "Değiştir" ile bak |
 | Toplam yazmıyor, soru soruyor | Sütunun tutar mı fiyat mı olduğu anlaşılamadı | Düğmeyle söyle; ayar dosyasına girer |
 | Özet "Kesin değil" diye başlıyor | Dosyada #YOK ya da #BAŞV! var | Kaynak dosyada o hücreleri düzelt |
 | Uzun süre "karşılaştırılıyor" | Yüz binlerce satır ya da yüzlerce sütun | Bekle ya da Vazgeç; gereksiz sütunları sil |

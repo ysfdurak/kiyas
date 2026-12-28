@@ -317,7 +317,7 @@ def main():
         page = yeni(); page.goto(url); bekle(page); yukle(page, p('sip_a.csv'), p('sip_b.csv')); ayar_ac(page)
         page.set_input_files('#settingsInput', p('eski_anahtar.json')); page.wait_for_timeout(400); bekle(page)
         satir = metin(page, '#keyline')
-        kontrol('ayardan gelen anahtar yerinde, öneri tek satırda', 'Sipariş No + Durum ile eşleştirildi' in satir and 'önerilen anahtar Sipariş No + Kalem: onunla 30 satır' in satir and metin(page, '#chips [data-k=added] b') == '15', satir)
+        kontrol('ayardan gelen anahtar yerinde, öneri tek satırda', 'Sipariş No + Durum ile eşleştirildi' in satir and '"Durum" sütunu değişen satırlar' in satir and '(15 / 15); Sipariş No + Kalem ile 0 / 0 olur' in satir and metin(page, '#chips [data-k=added] b') == '15', satir)
         ayar_ac(page); page.fill('#setTol', '1'); page.press('#setTol', 'Tab'); bekle(page)
         kontrol('başka ayar değişince öneri kaybolmaz', page.query_selector('#useBetter') is not None, metin(page, '#keyline'))
         page.click('#useBetter'); bekle(page)

@@ -31,7 +31,7 @@ const D = {
     'n.askKind': 'Bu sütun toplanır mı?|"{col}" bir tutar mı, birim fiyat mı anlaşılamadı; bu yüzden toplamı yazılmadı.',
     'sum.rows': '{o} satır → {n} satır', 'sum.noChange': 'İki sürüm aynı: anahtara göre eklenen, kalkan ya da değişen satır yok.',
     'chip.added': 'Eklenen', 'chip.removed': 'Kalkan', 'chip.changed': 'Değişen', 'chip.same': 'Aynı',
-    'key.by': 'Satırlar {cols} ile eşleştirildi.', 'key.byNone': 'Satırlar anahtarsız, sırasıyla eşleştirildi.', 'key.change': 'Değiştir', 'key.only': 'Yalnız {cols}', 'key.rival': '{cols} ile bakılırsa {n} satır başka satırla eşleşir.', 'key.better': 'Bu dosyalar için önerilen anahtar {cols}: onunla {n} satır başka satırla eşleşir.', 'key.useBetter': 'Öneriye geç', 'key.remembered': 'Bu başlıktaki raporlar için geçen seçimin.',
+    'key.by': 'Satırlar {cols} ile eşleştirildi.', 'key.byNone': 'Satırlar anahtarsız, sırasıyla eşleştirildi.', 'key.change': 'Değiştir', 'key.only': 'Yalnız {cols}', 'key.rival': '{cols} ile bakılırsa {n} satır başka satırla eşleşir.', 'key.better': '{b} sütunu değişen satırlar "kalktı + eklendi" görünüyor olabilir ({r} / {a}); {cols} ile {r2} / {a2} olur.', 'key.betterSwap': 'Bazı satırlar yanlış eşleşmiş olabilir: {cols} ile {n} satır başka satırla eşleşir.', 'key.useBetter': 'Öneriye geç', 'key.remembered': 'Bu başlıktaki raporlar için geçen seçimin.',
     'key.title': 'Anahtar', 'key.lead': 'Satırları eşleştiren sütun(lar). Önerilen: {cols}.',
     'key.single': '"{cols}" iki dosyada da her satır için benzersiz.', 'key.combo': '{cols} birlikte her satırı benzersiz kılıyor.',
     'key.notUnique': 'Hiçbir sütun kombinasyonu satırları benzersiz kılmıyor; "{cols}" ile eşleştirildi. Eski dosyada {a}, yeni dosyada {b} yinelenen anahtar var; bunlar içeriğine ve sırasına göre eşlendi.',
@@ -118,7 +118,7 @@ const D = {
     'n.askKind': 'Can this column be summed?|It is unclear whether "{col}" is an amount or a unit price, so its total is not shown.',
     'sum.rows': 'Rows: {o} → {n}', 'sum.noChange': 'The two versions are the same: no rows added, removed or changed by key.',
     'chip.added': 'Added', 'chip.removed': 'Removed', 'chip.changed': 'Changed', 'chip.same': 'Same',
-    'key.by': 'Rows were matched by {cols}.', 'key.byNone': 'Rows were matched in order, without a key.', 'key.change': 'Change', 'key.only': '{cols} alone', 'key.rival': 'Matched by {cols}, {n} rows would pair with a different row.', 'key.rival.one': 'Matched by {cols}, 1 row would pair with a different row.', 'key.better': 'The suggested key for these files is {cols}: with it, {n} rows would pair with a different row.', 'key.better.one': 'The suggested key for these files is {cols}: with it, 1 row would pair with a different row.', 'key.useBetter': 'Use the suggestion', 'key.remembered': 'Your last choice for reports with these columns.',
+    'key.by': 'Rows were matched by {cols}.', 'key.byNone': 'Rows were matched in order, without a key.', 'key.change': 'Change', 'key.only': '{cols} alone', 'key.rival': 'Matched by {cols}, {n} rows would pair with a different row.', 'key.rival.one': 'Matched by {cols}, 1 row would pair with a different row.', 'key.better': 'Rows whose {b} changed may be showing as "removed + added" ({r} / {a}); with {cols} that becomes {r2} / {a2}.', 'key.betterSwap': 'Some rows may be paired wrongly: with {cols}, {n} rows would pair with a different row.', 'key.betterSwap.one': 'Some rows may be paired wrongly: with {cols}, 1 row would pair with a different row.', 'key.useBetter': 'Use the suggestion', 'key.remembered': 'Your last choice for reports with these columns.',
     'key.title': 'Key', 'key.lead': 'The column(s) that match rows. Suggested: {cols}.',
     'key.single': '"{cols}" is unique for every row in both files.', 'key.combo': '{cols} together make every row unique.',
     'key.notUnique': 'No column combination makes rows unique; matched on "{cols}". Duplicate keys: {a} in the old file, {b} in the new file; they were matched by content and order.',
@@ -343,7 +343,8 @@ export function keyLine(t, res) {
   const by = key.cols.length ? t('key.by', { cols: names(key.cols) }) : t('key.byNone');
   // Benzersizlik olağandır, söylenmez; söylenmesi gerekenler: benzersiz olmayan, elle ya da ayardan gelen, ortak değeri az olan anahtar
   const low = key.cols.length && key.overlap < 0.3, more = ['single', 'combo'].includes(key.reason) ? (low ? t('key.lowOverlap', { p: Math.round(key.overlap * 100) }) : '') : keyText(t, res);
-  if (res.keyBetter) return { by: by.replace(/\.\.$/, '.'), more: '', rival: '', better: t('key.better', { cols: names(res.keyBetter.cols), n: res.keyBetter.n }) };
+  const q = res.keyBetter, f = x => fmt(t.lang, x);
+  if (q) return { by: by.replace(/\.\.$/, '.'), more: '', rival: '', better: q.bozan.length && q.yeni[0] + q.yeni[1] < q.eski[0] + q.eski[1] ? t('key.better', { b: q.bozan.map(k => `"${pairName(res, k)}"`).join(', '), cols: names(q.cols), r: f(q.eski[0]), a: f(q.eski[1]), r2: f(q.yeni[0]), a2: f(q.yeni[1]) }) : t('key.betterSwap', { cols: names(q.cols), n: q.n }) };
   const cols = v ? names(v.cols) : '', only = v && v.cols.length < key.cols.length && v.cols.every(k => key.cols.includes(k));
   return { by: by.replace(/\.\.$/, '.'), more, rival: v ? t('key.rival', { cols: only ? t('key.only', { cols }) : cols, n: v.n }) : '' };
 }
