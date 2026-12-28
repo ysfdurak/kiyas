@@ -1,7 +1,7 @@
 // Kıyas · tarayıcı arayüzü. Dosyaları okur (read.js), karşılaştırmayı Worker'a yaptırır (core.js), sonucu çizer.
 // Modelden ya da dosyadan gelen HER değer esc() ile kaçışlanır.
 import { readWorkbook, otherChangedSheets } from './read.js';
-import { headSig, compare, settingsOf, swapSettings, missingNames, parseNumber, norm, unlikePair, UNIT_BINS, rowFilter, cleanFilter, sheetPairs, sheetRow } from './core.js';
+import { headSig, compare, toTable, settingsOf, swapSettings, missingNames, parseNumber, norm, unlikePair, UNIT_BINS, rowFilter, cleanFilter, sheetPairs, sheetRow } from './core.js';
 import { makeT, LANGS, summaryText, keyLine, noteText, fmt, fmtFixed, measureDigits, pairName, fmtDate, resultNotes, cellChange, cellText, pctCol, unitChange, kindText, filterText, filterRule, pvText } from './i18n.js';
 import { sampleRows, sampleNames } from './sample.js';
 import { katla } from './ortak-metin.js';
@@ -119,7 +119,8 @@ function cancelRun() {
 async function load(side, file) {
   // Yarım kalan anahtar seçimi sıradaki dosyaya taşınmaz, anahtar yeniden önerilir
   if (state.keyPick && !commitKey()) state.settings = { ...state.settings, keyAuto: true };
-  state.keyPick = false;
+  if (state.sameKey) state.settings = state.sameKey;   // kodu değişen satır için bir kez ada göre eşleştirildi; sonraki dosyada önceki ayara dönülür, anahtar yeniden önerilir
+  state.keyPick = false; state.sameKey = null; dropHeader(side);
   state.notes = state.notes.filter(n => n.side !== side); state.setMsg = '';
   $('#file' + side.toUpperCase()).textContent = t('drop.busy');
   try {
@@ -144,7 +145,7 @@ async function load(side, file) {
 }
 function loadSample() {
   const S = sampleRows(lang), N = sampleNames(lang);
-  state.sample = true; state.all = null; state.settings = {}; state.notes = []; state.setMsg = '';
+  state.sample = true; state.all = null; state.sameKey = null; state.settings = {}; state.notes = []; state.setMsg = '';
   state.wb = { a: { sheets: [{ name: 'Rapor', rows: S.a }] }, b: { sheets: [{ name: 'Rapor', rows: S.b }] } };
   state.sheet = { a: 0, b: 0 }; state.name = { a: N.a, b: N.b };
   renderFiles(); run();
@@ -154,7 +155,7 @@ function loadSample() {
 function swapSides() {
   for (const k of ['wb', 'sheet', 'name']) state[k] = { a: state[k].b, b: state[k].a };
   state.notes = state.notes.map(n => (n.side ? { ...n, side: n.side === 'a' ? 'b' : 'a' } : n));
-  state.settings = swapSettings(state.settings); state.setMsg = ''; state.all = null;
+  state.settings = swapSettings(state.settings); if (state.sameKey) state.sameKey = swapSettings(state.sameKey); state.setMsg = ''; state.all = null;
   renderFiles(); if (state.wb.a && state.wb.b) run(); else render();
 }
 
@@ -195,6 +196,7 @@ function notesHtml() {
   // Bazı notlar tek tıkla çözülebilir (ör. baştaki sıfır → "Bu ayarı aç"); düğme yalnız web arayüzünde
   const act = n => (n.action === 'zerosOn' ? `<span><button class="btn" type="button" id="zerosOn">${esc(t('n.zerosBtn'))}</button></span>`
     : n.action === 'numStyle' ? `<span class="btns">${['tr', 'en'].map(st => `<button class="btn" type="button" data-numstyle="${st}" data-col="${esc(n.args.col)}">${esc(t(st === 'tr' ? 'n.numStyleTr' : 'n.numStyleEn'))}</button>`).join('')}</span>`
+    : n.action === 'pickHeader' ? `<span><button class="btn" type="button" data-pick-header>${esc(t('n.headerBtn'))}</button></span>`
     : n.code === 'stopped' ? `<span><button class="btn" type="button" id="runAgain">${esc(t('calc.again'))}</button></span>`
     : n.code === 'otherSheets' ? `<span><button class="btn" type="button" id="allSheets">${esc(t('sh.btn'))}</button></span>`
     : n.action === 'askKind' ? `<span class="btns">${['sum', 'unit'].map(x => `<button class="btn" type="button" data-kind="${x}" data-col="${esc(n.args.name)}">${esc(t('kind.' + x))}</button>`).join('')}</span>` : '');
@@ -211,7 +213,7 @@ function render() {
   if (!R) return;
   $('#summary').textContent = summaryText(t, lang, R);
   const kl = keyLine(t, R);
-  $('#keyline').innerHTML = `${esc(kl.by)} <button class="link" type="button" id="changeKey">${esc(t('key.change'))}</button>${kl.better ? ` <span class="better">${esc(kl.better)}</span> <button class="link" type="button" id="useBetter">${esc(t('key.useBetter'))}</button>` : ''}${kl.rival ? ' ' + esc(kl.rival) : ''}${kl.more ? ` <span class="muted">${esc(kl.more)}</span>` : ''}`;
+  $('#keyline').innerHTML = `${esc(kl.by)} <button class="link" type="button" id="changeKey">${esc(t('key.change'))}</button>${kl.better ? ` <span class="better">${esc(kl.better)}</span> <button class="link" type="button" id="useBetter">${esc(t('key.useBetter'))}</button>` : ''}${kl.same ? ` <span class="better">${esc(kl.same)}</span>${kl.useSame ? ` <button class="link" type="button" id="useSame">${esc(kl.useSame)}</button>` : ''}` : ''}${kl.rival ? ' ' + esc(kl.rival) : ''}${kl.more ? ` <span class="muted">${esc(kl.more)}</span>` : ''}`;
   $('#settingsBody').innerHTML = settingsHtml(R);
   if (R.blocked) { $('#settings').open = true; $('#chips').innerHTML = ''; $('#bridge').innerHTML = ''; $('#byDim').innerHTML = ''; return; }
   const d = R.diff, chip = (k, n) => `<button class="chip" type="button" data-tab="${k}" data-k="${k}" aria-pressed="${state.tab === k}"><b>${esc(fmt(lang, n))}</b> ${esc(t('chip.' + k))}</button>`;
@@ -284,6 +286,22 @@ function byDimHtml(R) {
   const dn = pairName(R, b.dim), dp = measureDigits(R), v = (x, sg) => fmtFixed(lang, x, sg, dp);
   return `<h3>${esc(t('br.dimTitle', { dim: dn }))}</h3><div class="tablewrap"><table class="dtable"><caption class="sr">${esc(t('br.dimTitle', { dim: dn }))}</caption><thead><tr><th scope="col">${esc(dn)}</th><th scope="col" class="num">${esc(t('br.added'))}</th><th scope="col" class="num">${esc(t('br.changed'))}</th><th scope="col" class="num">${esc(t('br.removed'))}</th><th scope="col" class="num">${esc(t('br.net'))}</th></tr></thead><tbody>${b.byDim.slice(0, 10).map(x => `<tr><td>${esc(x.label == null ? t('br.blank') : x.label)}</td><td class="num">${esc(v(x.added, true))}</td><td class="num">${esc(v(x.changed, true))}</td><td class="num">${esc(v(-x.removed, true))}</td><td class="num"><b>${esc(v(x.net, true))}</b></td></tr>`).join('')}</tbody></table></div>`;
 }
+/** Başlık satırı seçimi: otomatik bulunan satır ve dosyanın ilk dolu satırları. Örnekte de durur, seçilmedikçe hiçbir şey değişmez. */
+function headerPick(R, side) {
+  const T = side === 'a' ? R.A : R.B, rows = rowsOf(side) || [], S = side.toUpperCase(), sel = T.headerManual ? T.headerRow : null, list = [];
+  for (let i = 0; i < rows.length && (list.length < 25 || i <= sel); i++) { const c = (rows[i] || []).filter(v => v != null && String(v).trim()); if (c.length && (list.length < 25 || i === sel)) { const x = c.slice(0, 6).map(v => String(v).trim().replace(/\s+/g, ' ')).join(' · '); list.push([i, x.length > 60 ? x.slice(0, 59) + '…' : c.length > 6 ? x + ' …' : x]); } }
+  const oto = sel != null ? t('set.headerAuto0') : T.noHeader ? t('set.headerAutoNo') : t('set.headerAuto', { n: T.headerRow + 1 });
+  return `<label>${esc(t('set.header' + S))}<select id="setHeader${S}" data-header="${side}"><option value="">${esc(oto)}</option>${list.map(([i, x]) => `<option value="${i}"${i === sel ? ' selected' : ''}>${esc(t('set.headerRow', { n: i + 1, ex: x }))}</option>`).join('')}</select></label>`;
+}
+/** Başlık satırı değişince sütun adları da değişir: eşleştirme, anahtar ve ölçü yeniden bulunur; tolerans ve yazım seçimleri kalır. */
+function setHeader(side, v) {
+  const s = state.settings, k = 'header' + side.toUpperCase(), next = { tol: s.tol || 0, ci: !!s.ci, zeros: !!s.zeros };
+  for (const x of ['headerA', 'headerB']) if (Number.isInteger(s[x])) next[x] = s[x];
+  if (v == null) delete next[k]; else next[k] = v;
+  state.keyPick = false; state.sameKey = null; state.settings = next; state.setMsg = ''; return run();
+}
+/** Başka dosya ya da sayfa gelince o tarafta elle seçilen başlık satırı düşer; ayar dosyasından gelen kalır. */
+function dropHeader(side) { const s = state.settings, k = 'header' + side.toUpperCase(); if (Number.isInteger(s[k]) && s.headerFrom !== 'file') { const n = { ...s }; delete n[k]; state.settings = n; } }
 function settingsHtml(R) {
   const { A, B, map, key } = R, inKey = new Set(key.cols), mBy = new Map(map.pairs.map((p, k) => [p.a, { ...p, k }]));
   const rows = A.columns.map((c, i) => {
@@ -297,7 +315,7 @@ function settingsHtml(R) {
   const dims = map.pairs.map((p, k) => k).filter(k => { const c = A.columns[map.pairs[k].a]; return (c.type !== 'number' || inKey.has(k)) && !(c.unique >= 0.999 && c.distinct > 1); });
   const b = R.bridge, opt = (k, sel) => `<option value="${esc(colName(A, map.pairs[k].a))}" ${sel ? 'selected' : ''}>${esc(colName(A, map.pairs[k].a))}</option>`;
   const onlyB = map.added.map(j => B.columns[j].name), onlyA = map.removed.map(i => A.columns[i].name);
-  return `<div class="tablewrap"><table class="dtable maptable"><caption class="sr">${esc(t('set.pairs'))}</caption><thead><tr><th scope="col">${esc(t('key.title'))}</th><th scope="col">${esc(t('set.colA'))}</th><th scope="col">${esc(t('set.colB'))}</th><td></td></tr></thead><tbody>${rows}</tbody></table></div>
+  return `<div class="formgrid">${['a', 'b'].map(side => headerPick(R, side)).join('')}</div><div class="tablewrap"><table class="dtable maptable"><caption class="sr">${esc(t('set.pairs'))}</caption><thead><tr><th scope="col">${esc(t('key.title'))}</th><th scope="col">${esc(t('set.colA'))}</th><th scope="col">${esc(t('set.colB'))}</th><td></td></tr></thead><tbody>${rows}</tbody></table></div>
     ${onlyA.length ? `<p class="muted fs13">${esc(t('set.onlyA', { names: onlyA.join(', ') }))}</p>` : ''}${onlyB.length ? `<p class="muted fs13">${esc(t('set.onlyB', { names: onlyB.join(', ') }))}</p>` : ''}
     <div class="formgrid">
       <label>${esc(t('set.measure'))}<select id="setMeasure">${(R.track ? '' : `<option value="" selected>—</option>`) + nums.map(k => opt(k, R.track && R.track.k === k)).join('')}</select></label>
@@ -308,7 +326,7 @@ function settingsHtml(R) {
       <label class="check"><input id="setZeros" type="checkbox" aria-describedby="zerosHint" ${state.settings.zeros ? 'checked' : ''}> ${esc(t('set.zeros'))}</label>
       <small class="muted zhint" id="zerosHint">${esc(t('set.zerosHint'))}</small>
     </div>
-    <div class="btns"><button class="btn" type="button" id="saveSettings">${esc(t('set.save'))}</button><button class="btn" type="button" id="loadSettings">${esc(t('set.load'))}</button>${state.settings.pairs || key.reason === 'remembered' ? `<button class="btn" type="button" id="resetSettings">${esc(t('set.reset'))}</button>` : ''}<span class="copied" id="setMsg" role="status">${esc(state.setMsg)}</span></div>`;
+    <div class="btns"><button class="btn" type="button" id="saveSettings">${esc(t('set.save'))}</button><button class="btn" type="button" id="loadSettings">${esc(t('set.load'))}</button>${state.settings.pairs || key.reason === 'remembered' || R.A.headerManual || R.B.headerManual ? `<button class="btn" type="button" id="resetSettings">${esc(t('set.reset'))}</button>` : ''}<span class="copied" id="setMsg" role="status">${esc(state.setMsg)}</span></div>`;
 }
 /** Arama için Türkçe harfleri katlar: "hadimkoy" "Hadımköy"ü bulur. */
 const fold = katla;
@@ -431,7 +449,7 @@ function renderTable() {
 function currentSettings() {
   const R = state.res, auto = !['saved', 'manual'].includes(R.key.reason);
   // Anahtara dokunulmadıysa (otomatik önerildiyse) ölçü ya da tolerans değişince anahtar "elle seçildi" sayılmaz, yeniden önerilir
-  return settingsOf(R, { tol: state.settings.tol || 0, ci: !!state.settings.ci, zeros: !!state.settings.zeros, measure: R.track ? colName(R.A, R.map.pairs[R.track.k].a) : null, ...(state.settings.measureKind ? { measureKind: state.settings.measureKind } : {}), ...(state.settings.filter ? { filter: state.settings.filter } : {}), dim: R.bridge && R.bridge.dim != null ? colName(R.A, R.map.pairs[R.bridge.dim].a) : null, source: 'manual', ...(state.settings.keyFrom ? { keyFrom: state.settings.keyFrom } : {}), ...(state.settings.styles ? { styles: state.settings.styles } : {}), ...(auto ? { keyAuto: true } : {}) });
+  return settingsOf(R, { tol: state.settings.tol || 0, ci: !!state.settings.ci, zeros: !!state.settings.zeros, measure: R.track ? colName(R.A, R.map.pairs[R.track.k].a) : null, ...(state.settings.measureKind ? { measureKind: state.settings.measureKind } : {}), ...(state.settings.filter ? { filter: state.settings.filter } : {}), dim: R.bridge && R.bridge.dim != null ? colName(R.A, R.map.pairs[R.bridge.dim].a) : null, source: 'manual', ...(state.settings.keyFrom ? { keyFrom: state.settings.keyFrom } : {}), ...(state.settings.styles ? { styles: state.settings.styles } : {}), ...(Number.isInteger(state.settings.headerA) ? { headerA: state.settings.headerA } : {}), ...(Number.isInteger(state.settings.headerB) ? { headerB: state.settings.headerB } : {}), ...(state.settings.headerFrom ? { headerFrom: state.settings.headerFrom } : {}), ...(auto ? { keyAuto: true } : {}) });
 }
 function onSettingsChange(fn, msg = '') { const s = currentSettings(); fn(s); state.settings = s; state.setMsg = msg; return run(); }
 
@@ -455,13 +473,15 @@ async function exportXlsx() {
 
 /* ---------- Olaylar ---------- */
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#swap,#langSwitch,#zerosOn,#flClear,#allSheets,#cancelRun,#runAgain,#changeKey,#useBetter,[data-sheet-open],[data-numstyle],[data-kind]'); if (!el) return;
+  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#swap,#langSwitch,#zerosOn,#flClear,#allSheets,#cancelRun,#runAgain,#changeKey,#useBetter,#useSame,[data-pick-header],[data-sheet-open],[data-numstyle],[data-kind]'); if (!el) return;
   if (el.id === 'allSheets') { compareAll().catch(() => { /* satırlar tek tek yakalanır */ }); return; }
   if (el.id === 'cancelRun') { cancelRun(); return; }
   if (el.id === 'runAgain') { run(); return; }
   if (el.id === 'changeKey') { $('#settings').open = true; const c = document.querySelector('#settingsBody input[data-key]:checked') || document.querySelector('#settingsBody input[data-key]'); if (c) { c.scrollIntoView({ block: 'center' }); c.focus({ preventScroll: true }); } return; }
   if (el.id === 'useBetter') { const R = state.res; onSettingsChange(s => { s.key = R.keyBetter.cols.map(k => colName(R.A, R.map.pairs[k].a)); delete s.keyFrom; state.keyPick = true; }).then(() => $('#changeKey').focus()); return; }   // elle seçimle aynı yol: sonraki aylarda da hatırlanır
-  if (el.dataset.sheetOpen) { const [ia, ib] = el.dataset.sheetOpen.split(',').map(Number); state.sheet = { a: ia, b: ib }; state.settings = {}; state.setMsg = ''; renderFiles(); run(); $('#summary').scrollIntoView({ block: 'center' }); return; }
+  if (el.id === 'useSame') { const R = state.res, once = state.settings; onSettingsChange(s => { s.key = R.sameName.better.map(k => colName(R.A, R.map.pairs[k].a)); delete s.keyFrom; delete s.keyAuto; state.keyPick = false; state.sameKey = once; }).then(() => $('#changeKey').focus()); return; }
+  if (el.dataset.pickHeader != null) { $('#settings').open = true; const R = state.res, c = $(R && !R.A.noHeader && (R.B.noHeader || !R.A.headerRow) ? '#setHeaderB' : '#setHeaderA'); if (c) { c.scrollIntoView({ block: 'center' }); c.focus({ preventScroll: true }); } return; }
+  if (el.dataset.sheetOpen) { const [ia, ib] = el.dataset.sheetOpen.split(',').map(Number); state.sheet = { a: ia, b: ib }; state.sameKey = null; state.settings = {}; state.setMsg = ''; renderFiles(); run(); $('#summary').scrollIntoView({ block: 'center' }); return; }
   if (el.id === 'flClear') { delete state.settings.filter; state.limit = PAGE; renderFilter(); renderTable(); $('#flClear').focus(); return; }
   if (el.dataset.kind) { onSettingsChange(s => { s.measure = el.dataset.col; s.measureKind = el.dataset.kind; }); return; }
   if (el.id === 'zerosOn') { onSettingsChange(s => { s.zeros = true; }); return; }
@@ -470,9 +490,9 @@ document.addEventListener('click', e => {
   if (el.dataset.tab) { state.tab = el.dataset.tab; state.limit = PAGE; renderTable(); const b = document.querySelector(`#tabs [data-tab="${state.tab}"]`); if (b && el.closest('#tabs')) b.focus(); if (el.closest('#chips')) document.querySelector('.rows').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
   if (el.id === 'showMore') { state.limit += PAGE; renderTable(); return; }
   if (el.id === 'export') { exportXlsx(); return; }
-  if (el.id === 'saveSettings') { const s = currentSettings(); delete s.keyAuto; delete s.source; delete s.keyFrom; download(new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' }), (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + '.kiyas.json'); return; }
+  if (el.id === 'saveSettings') { const s = currentSettings(); delete s.keyAuto; delete s.source; delete s.keyFrom; delete s.headerFrom; download(new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' }), (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + '.kiyas.json'); return; }
   if (el.id === 'loadSettings') { $('#settingsInput').click(); return; }
-  if (el.id === 'resetSettings') { if (state.res && !state.sample) rememberKey(state.res.A, null); state.keyPick = false; state.settings = {}; state.setMsg = ''; run(); return; }
+  if (el.id === 'resetSettings') { if (state.res && !state.sample) rememberKey(state.res.A, null); state.keyPick = false; state.sameKey = null; state.settings = {}; state.setMsg = ''; run(); return; }
   if (el.id === 'reset') { loadSample(); return; }
   if (el.id === 'swap') { swapSides(); return; }
   if (el.id === 'langSwitch') {
@@ -485,8 +505,9 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.id === 'inputA' || el.id === 'inputB') { const f = el.files[0]; if (f) load(el.id === 'inputA' ? 'a' : 'b', f); el.value = ''; return; }
-  if (el.dataset.sheet) { state.sheet[el.dataset.sheet] = +el.value; run(); return; }
-  if (el.dataset.key != null) { onSettingsChange(s => { const R = state.res, ks = new Set(R.key.cols); el.checked ? ks.add(+el.dataset.key) : ks.delete(+el.dataset.key); s.key = [...ks].map(k => colName(R.A, R.map.pairs[k].a)); delete s.keyAuto; delete s.keyFrom; if (!state.sample) state.keyPick = true; }); return; }
+  if (el.dataset.sheet) { state.sheet[el.dataset.sheet] = +el.value; dropHeader(el.dataset.sheet); run(); return; }
+  if (el.dataset.header) { const id = el.id; setHeader(el.dataset.header, el.value === '' ? null : +el.value).then(() => { const x = $('#' + id); if (x) x.focus({ preventScroll: true }); }); return; }
+  if (el.dataset.key != null) { onSettingsChange(s => { const R = state.res, ks = new Set(R.key.cols); el.checked ? ks.add(+el.dataset.key) : ks.delete(+el.dataset.key); s.key = [...ks].map(k => colName(R.A, R.map.pairs[k].a)); delete s.keyAuto; delete s.keyFrom; state.sameKey = null; if (!state.sample) state.keyPick = true; }); return; }
   if (el.dataset.map != null) {
     const R = state.res, a = +el.dataset.map, bj = +el.value, an = colName(R.A, a), bn = bj >= 0 ? colName(R.B, bj) : null;
     // Yeni sütun başka bir eski sütuna eşliyse o eşleşme kalkar: bunu sessizce yapma, söyle
@@ -524,10 +545,12 @@ document.addEventListener('change', e => {
       const fl = cleanFilter(s.filter); if (fl) next.filter = fl;
       // Sayı yazımı seçimi (19 Aralık 2026): yalnız 'tr' / 'en' değerleri alınır
       if (s.styles && typeof s.styles === 'object' && !Array.isArray(s.styles)) { const st = Object.fromEntries(Object.entries(s.styles).filter(([k, v]) => typeof k === 'string' && (v === 'tr' || v === 'en')).slice(0, 200)); if (Object.keys(st).length) next.styles = st; }
+      // Elle seçilmiş başlık satırı (0'dan sayılır); eski ayar dosyasında yoktur, başlık o zaman kendiliğinden bulunur
+      for (const k of ['headerA', 'headerB']) if (Number.isInteger(s[k]) && s[k] >= 0 && s[k] < 100000) { next[k] = s[k]; next.headerFrom = 'file'; }
       // Ayardaki sütunlar bu dosyalarda yoksa uygulanmaz: eskiden "Ayar uygulandı" deyip bütün eşleştirmeyi kaldırıyordu
-      const miss = state.res ? missingNames(state.res.A, state.res.B, next) : [];
+      const T = (side, h, x) => (Number.isInteger(h) || x.headerManual ? toTable(rowsOf(side), { headerRow: h }) : x), miss = state.res ? missingNames(T('a', next.headerA, state.res.A), T('b', next.headerB, state.res.B), next) : [];
       if (miss.length) { state.setMsg = t('set.mismatch', { names: miss.map(n => `"${n}"`).join(', ') }); $('#setMsg').textContent = state.setMsg; return; }
-      state.settings = next; state.setMsg = t('set.loaded', { name: f.name });
+      state.sameKey = null; state.settings = next; state.setMsg = t('set.loaded', { name: f.name });
       run();
     });
   }

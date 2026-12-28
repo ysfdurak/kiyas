@@ -209,6 +209,49 @@ function headless(rows, h) {
   return s;
 }
 
+/* Puantaj ve gün takvimi: gün başlıkları sayıdır (1 … 30, 01.09 … 30.09), hücreler ise yazı (X, HT, 08-16). Yazısı çok olan satır başlık sanılınca bir personel satırı başlık oluyordu. */
+const WEEKDAY = new Set('pazartesi salı çarşamba perşembe cuma cumartesi pazar pzt pts pt pa p sal sl sa s çar çrş çrs çş ça ç per prş pş pe cum cu cm c cmt cts ct paz pzr pz monday tuesday wednesday thursday friday saturday sunday mon mo m tue tues tu t wed we w thu thur th fri fr f sat sun su'.split(' '));
+const isWeekday = v => typeof v === 'string' && WEEKDAY.has(norm(v).replace(/i\u0307/g, 'i').replace(/\.$/, ''));
+/** Satırdaki gün dizisi: birbirini izleyen gün (ya da hafta) numaraları, öteki dolu hücreler yazı. Dönüş: { from, to } ya da null. */
+function dayRun(r) {
+  if (!r) return null; const at = [], v = [], w = [];
+  for (let c = 0; c < r.length; c++) {
+    const x = r[c]; if (isBlank(x)) continue;
+    const m = /^\s*(\d{1,2})(?:[./-](\d{1,2})(?:[./-]\d{2,4})?)?\.?\s*$/.exec(typeof x === 'number' ? String(x) : typeof x === 'string' ? x : ''); if (!m) {
+      if (typeof x !== 'string' || parseNumber(x) != null) return null;
+      const g = /^\s*\d{4}-(\d{2})-(\d{2})(?:[ T].*)?$/.exec(x), y = !g && /^\s*(?:(\d{1,2})[. ]\s*\p{L}+\.?|\p{L}+\.?\s(\d{1,2}))\s*$/u.exec(x);   // Excel tarihi, "1 Pzt", "1 Eyl", "Gün 1"
+      if (g || y) { at.push(c); v.push(+(g ? g[2] : y[1] ?? y[2])); w.push(g ? +g[1] : NaN); } continue;
+    }
+    at.push(c); v.push(+m[1]); w.push(m[2] == null ? NaN : +m[2]);
+  }
+  if (at.length < 3) return null; const from = at[0], to = at[at.length - 1];
+  for (let c = from; c <= to; c++) if (!isBlank(r[c]) && !at.includes(c)) return null;
+  // Gün atlanabilir (hafta sonu yazılmamış), ay sonunda bir kez başa dönebilir (21 … 30, 1 … 20); kısa dizide adım hep 1'dir
+  const ok = l => { let bir = 0, don = 0; for (let i = 0; i < l.length; i++) { if (!(l[i] >= 1 && l[i] <= 53)) return false; if (!i) continue; const f = l[i] - l[i - 1]; if (f === 1) bir++; else if (f < 0 && l[i] <= 4 && l[i - 1] >= 26) { don++; bir++; } else if (f < 1 || f > 4) return false; } return don < 2 && (l.length < 5 ? bir === l.length - 1 : bir >= 0.6 * (l.length - 1)); };
+  return ok(v) || ok(w) ? { from, to, n: at.length } : null;
+}
+/** Gün adı satırı: gün sütunlarında Pzt, Sal …, öteki sütunlar (en çok bir etiket dışında) boş. */
+const weekdayRow = (r, g) => { if (!r) return false; let n = 0, k = 0, o = 0; for (let c = 0; c < r.length; c++) { if (isBlank(r[c])) continue; if (c < g.from || c > g.to) { o++; continue; } n++; if (isWeekday(r[c])) k++; } return o <= 1 && k >= 3 && k >= 0.8 * n && n >= 0.5 * (g.to - g.from + 1); };
+/** i. satır gün başlığıysa: { h, names, skip }. names: ad hücreleri bir üst satırdaysa (Sicil No | Ad Soyad | Eylül 2026) birleşik başlık; skip: altındaki gün adı satırı. */
+function dayHeader(rows, i) {
+  const r = rows[i], g = dayRun(r); if (!g) return null;
+  const skip = weekdayRow(rows[i + 1], g) ? 1 : 0, body = rows.slice(i + 1 + skip, i + 21 + skip).filter(x => x && x.some(v => !isBlank(v))); if (!body.length || body.slice(0, 5).some(dayRun)) return null;
+  const width = Math.max(r.length, ...body.map(x => x.length)), dis = []; for (let c = 0; c < width; c++) if ((c < g.from || c > g.to) && body.filter(x => !isBlank(x[c])).length >= 0.5 * body.length) dis.push(c);
+  if (!dis.length) return null; const yazi = v => typeof v === 'string' && v.trim() && parseNumber(v) == null, has = l => dis.filter(c => l && yazi(l[c])).length;
+  if (has(r) >= 0.5 * dis.length) return { h: i, names: null, skip, g };
+  const up = rows[i - 1] && weekdayRow(rows[i - 1], g) ? rows[i - 2] : rows[i - 1]; if (has(up) < Math.max(1, 0.5 * dis.length)) return null;
+  const names = []; for (let c = 0; c < width; c++) names.push(!isBlank(r[c]) ? r[c] : (c < g.from || c > g.to) && up && !isBlank(up[c]) ? String(up[c]).trim() : null);
+  return { h: i, names, skip, g };
+}
+/** Başlık kararı tek yerde: { h, names, skip, first }. first: başlıksız listede verinin başladığı satır, yoksa null. */
+function headerInfo(rows) {
+  const h = findHeader(rows), full = r => (r || []).filter(v => !isBlank(v)).length, wide = Math.max(1, ...rows.slice(0, 500).map(full));
+  // Yazılı başlık bulunduysa yalnız onun üstündeki satırlara (ve başlık sanılan gün adı satırının altına) bakılır: doğru bulunan başlık değişmez
+  const son = full(rows[h]) < Math.max(2, Math.ceil(wide * 0.6)) ? 29 : h + ((rows[h] || []).filter(isWeekday).length >= 0.5 * full(rows[h]) ? 1 : 0);
+  for (let i = 0; i <= Math.min(son, 29, rows.length - 1); i++) { if (full(rows[i]) < Math.max(3, wide * 0.5)) continue; const g = dayHeader(rows, i); if (g) return { ...g, first: null }; }
+  return { h, names: null, skip: 0, first: headless(rows, h) };
+}
+
 // Excel hata hücresi: dosyada İngilizce kodla durur, CSV'de Türkçe de yazılabilir. Boş sayılmaz: toplamın eksik olduğu söylenir.
 const ERR_TR = { '#YOK': '#N/A', '#BAŞV!': '#REF!', '#DEĞER!': '#VALUE!', '#AD?': '#NAME?', '#SAYI/0!': '#DIV/0!', '#SAYI!': '#NUM!', '#BOŞ!': '#NULL!' }, ERR_EN = new Set(Object.values(ERR_TR));
 export const isErr = v => typeof v === 'string' && v.charCodeAt(0) === 35 && ERR_EN.has(v);
@@ -216,7 +259,7 @@ export const errName = (code, lang) => (lang === 'en' ? code : Object.keys(ERR_T
 const errCells = r => (r.some(v => typeof v === 'string' && v.charCodeAt(0) === 35 && ERR_TR[v.trim()]) ? r.map(v => (typeof v === 'string' && ERR_TR[v.trim()]) || v) : r);
 
 /** CSV'de alan sayısı denetimi için: başlığın satır indisi ve başlıksız listede verinin başladığı satır (toTable ile aynı karar). */
-export function headerAt(rows) { const h = findHeader(rows), first = headless(rows, h); return first != null ? { head: -1, start: first } : { head: h, start: h + 1 }; }
+export function headerAt(rows) { const x = headerInfo(rows); return x.first != null ? { head: -1, start: x.first } : { head: x.h, start: x.h + 1 + x.skip }; }
 
 /** Dikey birleştirilmiş hücrenin yazısını altındaki boş hücrelere de yazar (rows.merges okuyucudan gelir). Kaynak satırlar değişmez. */
 function fillMerged(rows, start) {
@@ -275,11 +318,11 @@ const VERSION_NAME = /(^|[^\p{L}])(sürüm\p{L}{0,2}|surum|versiyon\p{L}{0,2}|ve
  * opts.pct: ham sütun indisine göre Excel'de yüzde biçimli sayı hücresi sayısı (read.js, sayfanın pct alanı).
  */
 export function toTable(rawRows, opts = {}) {
-  let h = opts.headerRow != null ? opts.headerRow : findHeader(rawRows);
-  const first = opts.headerRow != null ? null : headless(rawRows, h), noHeader = first != null;   // başlıksız liste: ilk satır da veridir
-  if (noHeader) h = first - 1;
-  const merged = opts.headerRow != null || noHeader ? null : subHeader(rawRows, h);
-  const head = noHeader ? [] : merged || rawRows[h] || [], start = h + (merged ? 2 : 1);
+  // opts.headerRow: kullanıcının seçtiği başlık satırı (0'dan). Dosyada öyle dolu bir satır yoksa yok sayılır, başlık yeniden aranır
+  const elle = Number.isInteger(opts.headerRow) && (rawRows[opts.headerRow] || []).some(v => !isBlank(v)) ? opts.headerRow : null;
+  const info = elle == null ? headerInfo(rawRows) : dayHeader(rawRows, elle) || { h: elle, names: null, skip: 0, first: null }, noHeader = info.first != null;   // başlıksız liste: ilk satır da veridir
+  const h = noHeader ? info.first - 1 : info.h, merged = noHeader || info.names || info.skip ? null : subHeader(rawRows, h);
+  const head = noHeader ? [] : merged || info.names || rawRows[h] || [], start = h + (merged ? 2 : 1) + info.skip;
   const fill = fillMerged(rawRows, start); rawRows = fill.rows;
   const body = [];
   // Yazdırma düzenindeki ayırıcı çizgi ("-----", "=====") kayıt değildir
@@ -291,7 +334,7 @@ export function toTable(rawRows, opts = {}) {
     let name = isBlank(head[c]) ? null : String(head[c]).trim().replace(/\s+/g, ' ');
     if (name == null) { if (!body.some(x => !isBlank(x.r[c]))) continue; name = `#${c + 1}`; }
     const k = norm(name); const n = (seen.get(k) || 0) + 1; seen.set(k, n);
-    columns.push({ name: n > 1 ? `${name} (${n})` : name, src: c });
+    columns.push({ name: n > 1 ? `${name} (${n})` : name, src: c, ...(info.g && info.g.n >= 5 && c >= info.g.from && c <= info.g.to ? { day: true } : {}) });
   }
   const totals = [], rows = [], rowNo = [];
   // Sayfa başlarında yinelenen başlık (yazdırılmak için hazırlanmış cetvel) veri değildir; hemen üstündeki tek hücrelik sayfa numarası da
@@ -324,7 +367,7 @@ export function toTable(rawRows, opts = {}) {
     if (col.type === 'text' && KEY_NAME.test(col.name)) col.unique = col.distinct / Math.max(1, rows.filter(r => r[i] != null).length);
   });
   const errs = []; rows.forEach((r, i) => r.forEach((v, c) => { if (isErr(v)) errs.push({ row: rowNo[i], c, code: v }); }));
-  return { headerRow: h, headerRows: noHeader ? 0 : merged ? 2 : 1, noHeader, merged: fill.n, errs, columns, rows, rowNo, skippedTotals: totals.length, totals, pageHeads };
+  return { headerRow: h, headerRows: noHeader ? 0 : merged ? 2 : 1 + info.skip, headerManual: elle != null, noHeader, merged: fill.n, errs, columns, rows, rowNo, skippedTotals: totals.length, totals, pageHeads };
 }
 
 /**
@@ -555,35 +598,71 @@ const notAdditive = name => KEY_NAME.test(name) || norm(name).split(/[^\p{L}\p{N
  * Dönüş: { cols: [eşleşme indisi], unique, dupA, dupB, overlap, reason }
  */
 export function guessKey(A, B, map) {
-  const r = guessWith(A, B, map, []); if (r.sure && r.cols.length) return r;
+  // Sıra numarası (1, 2, 3 …) satırı tanımaz: önce onsuz, sonra sayı yazılmış kod ve boyut sütunlarıyla aranır; numaraya ancak hiçbiri satırları ayırmıyorsa dönülür
+  const seq = sequencePairs(A, B, map), sirali = x => x.cols.some(k => seq.includes(k)), tam = x => x && x.unique && x.cols.length > 0 && !sirali(x), son = seq.length === 0;
+  const r = guessWith(A, B, map, [], [], son); if (r.sure && r.cols.length && !sirali(r) && (r.unique || son)) return r;
   // Sayı yazılı masraf yeri kod sayılmadan satırlar ayrılmıyorsa kod sayılır (Masraf Yeri + Hesap + Ay + Proje); ayrılıyorsa sonuç değişmez
-  const cost = map.pairs.map((p, k) => k).filter(k => costColumn(A, map.pairs[k].a) && costColumn(B, map.pairs[k].b)), c = cost.length ? guessWith(A, B, map, cost) : null;
-  return c && c.unique && c.cols.length ? c : r;
+  const cost = map.pairs.map((p, k) => k).filter(k => costColumn(A, map.pairs[k].a) && costColumn(B, map.pairs[k].b)), c = cost.length ? guessWith(A, B, map, cost, [], son) : null; if (tam(c)) return c;
+  const boyut = map.pairs.map((p, k) => k).filter(k => !cost.includes(k) && !seq.includes(k) && dimColumn(A, B, map.pairs[k]));
+  // Önce az değerli boyutlar (Dönem, Masraf Çeşidi), yetmezse ötekiler: çok değerli sütun (Plan) rastlantıyla satırları ayırabilir
+  const az = boyut.filter(k => A.columns[map.pairs[k].a].distinct <= 2 * Math.sqrt(A.rows.length));
+  for (const l of [az, boyut]) {
+    if (!l.length || (l === boyut && az.length === boyut.length)) continue;
+    const e = guessWith(A, B, map, [...cost, ...l], [], false); if (tam(e) && fixedDims(A, B, map, e.cols, l)) return e;
+  }
+  if (son) return r;
+  const eski = guessWith(A, B, map, []); if (eski.sure && eski.cols.length) return eski;
+  const ec = cost.length ? guessWith(A, B, map, cost) : null; return ec && ec.unique && ec.cols.length ? ec : eski;
 }
-function guessWith(A, B, map, cost, moved = []) {
-  const r = guessCalm(A, B, map, cost, moved), oynak = r.moving || []; if ((!oynak.length && (r.sure || moved.length)) || moved.length > 5) return r;
+/**
+ * Sayı yazılmış boyut sütunu (Dönem 9, 10, 11 · Masraf Çeşidi 770100): eksisiz tam sayı, değerleri dosyada yineleniyor ve iki dosyada hemen hemen aynı; adı da tutar ya da
+ * adet demiyor. Adına güvenilmez: değerin satırla birlikte sabit kaldığı fixedDims ile ayrıca denenir.
+ */
+function dimColumn(A, B, p) {
+  const ca = A.columns[p.a], cb = B.columns[p.b]; if (ca.type !== 'number' || cb.type !== 'number' || !ca.integer || !cb.integer || ca.percent || ca.flag || ca.blank >= 0.02 || cb.blank >= 0.02 || nameKind(ca.name)) return false;
+  if (ca.distinct < 2 || ca.distinct > A.rows.length / 2 || cb.distinct > B.rows.length / 2) return false;
+  if ([[A, p.a, ca], [B, p.b, cb]].some(([T, i, c]) => T.rows.some(r => parseNumber(r[i], c.style) < 0))) return false;
+  return columnKeep(A, B, p) >= 0.8 && columnKeep(B, A, { a: p.b, b: p.a }) >= 0.8;
+}
+/** Anahtardaki sayı yazılı boyutlar satırla birlikte sabit mi? Değişen bir değerse (adet, puan) aynı grupta eski değer kalkar, yerine yenisi gelir; bu olay eşlenen satırların %5'ini aşmaz. */
+function fixedDims(A, B, map, cols, boyut) {
+  const G = cols.filter(k => !boyut.includes(k)); if (G.length === cols.length) return false;   // boyutsuz da bulunan anahtar buranın işi değil
+  // Boyut tabloyu gerçekten bölüyor olmalı (her masraf yerinin birkaç dönemi): iki üç yinelenen satırı rastlantıyla ayıran sayı anahtar değildir
+  const boy = new Map(); A.rows.forEach(r => { const k = keyOf(A, r, G.map(k => map.pairs[k].a)); boy.set(k, (boy.get(k) || 0) + 1); }); let cok = 0; boy.forEach(n => { if (n > 1) cok += n; }); if (cok < 0.5 * A.rows.length) return false;
+  const at = (l, side) => l.map(k => map.pairs[k][side]), D = cols.filter(k => boyut.includes(k)), ka = at(cols, 'a'), kb = at(cols, 'b'), va = new Set(A.rows.map(r => keyOf(A, r, ka))), vb = new Set(B.rows.map(r => keyOf(B, r, kb)));
+  const ea = A.rows.filter(r => !vb.has(keyOf(A, r, ka))), eb = B.rows.filter(r => !va.has(keyOf(B, r, kb))), es = A.rows.length - ea.length; if (!es) return false;
+  // Her belgede baştan sayılan numara (koli 1, 2, 3) boyut değildir: satır silinince altındakiler kayar. Yeni ay eklenen dönem ise yalnız uzar, kısalmaz
+  const kisalir = l => { const n = (T, side) => { const m = new Map(); T.rows.forEach(r => { const k = keyOf(T, r, at(l, side)); m.set(k, (m.get(k) || 0) + 1); }); return m; }, y = n(B, 'b'); return [...n(A, 'a')].some(([k, v]) => y.get(k) < v); };
+  const bastan = d => { let en = Infinity; for (const r of A.rows) { const x = parseNumber(r[map.pairs[d].a], A.columns[map.pairs[d].a].style); if (x != null && x < en) en = x; } return en <= 1 || en === 10; };
+  if (D.some(d => { const l = cols.filter(k => k !== d); return bastan(d) && reissued(A, B, l.map(k => map.pairs[k]), map.pairs[d]) === 'yeni' && kisalir(l); })) return false;
+  return D.every(d => { const l = cols.filter(k => k !== d), m = new Map(); ea.forEach(r => { const k = keyOf(A, r, at(l, 'a')); m.set(k, (m.get(k) || 0) + 1); }); let yer = 0; eb.forEach(r => { const k = keyOf(B, r, at(l, 'b')), n = m.get(k) || 0; if (n) { yer++; m.set(k, n - 1); } }); return yer <= 0.05 * es; });
+}
+// seqOk: satırlar başka türlü ayrılmıyorsa sıra numarasına dönülür mü
+function guessWith(A, B, map, cost, moved = [], seqOk = true) {
+  const r = guessCalm(A, B, map, cost, moved, seqOk), oynak = r.moving || []; if ((!oynak.length && (r.sure || moved.length)) || moved.length > 5) return r;
   // Değişen bilgi taşıyan sütun (adı tanınmasa da durum, bitiş tarihi) anahtar olamaz: onsuz yeniden aranır. Satırlar yine ayrılmıyorsa değerleri belge numarası gibi duran
   // sayı sütunu (hane sayısı aynı, yinelenen) kod sayılır; o da yetmezse yinelenen satırlar içerikle eşlenir ve notta yazar
-  const skip = [...moved, ...oynak], likeDoc = map.pairs.map((p, k) => k).filter(k => !cost.includes(k) && digitsLikeDoc(A, map.pairs[k].a) && digitsLikeDoc(B, map.pairs[k].b));
-  const c = [...(oynak.length ? [guessWith(A, B, map, cost, skip)] : []), ...(likeDoc.length ? [guessWith(A, B, map, [...cost, ...likeDoc], skip)] : [])].filter(x => x.cols.length), tut = x => { const k = keepScore(A, B, x.cols.map(z => map.pairs[z]), map.pairs); return k.m ? k.s / k.m * k.mate.reduce((n, j) => n + (j >= 0), 0) : 0; };   // yinelenen anahtarda bir satır bir kez sayılır
+  const skip = [...moved, ...oynak], likeDoc = !seqOk ? [] : map.pairs.map((p, k) => k).filter(k => !cost.includes(k) && digitsLikeDoc(A, map.pairs[k].a) && digitsLikeDoc(B, map.pairs[k].b));
+  const c = [...(oynak.length ? [guessWith(A, B, map, cost, skip, seqOk)] : []), ...(likeDoc.length ? [guessWith(A, B, map, [...cost, ...likeDoc], skip, seqOk)] : [])].filter(x => x.cols.length), tut = x => { const k = keepScore(A, B, x.cols.map(z => map.pairs[z]), map.pairs); return k.m ? k.s / k.m * k.mate.reduce((n, j) => n + (j >= 0), 0) : 0; };   // yinelenen anahtarda bir satır bir kez sayılır
   if (!c.length) return r; const s = tut(r); return c.find(x => x.unique && tut(x) > s) || (oynak.length && c.filter(x => !x.unique).sort((x, y) => tut(y) - tut(x))[0]) || r;
 }
 const digitsLikeDoc = (T, i) => {
   const c = T.columns[i]; if (c.type !== 'number' || !c.integer) return false; let n = 0;
   for (const r of T.rows) { const x = parseNumber(r[i], c.style); if (x == null) continue; const k = x < 0 ? 0 : String(x).length; if (k < 4 || (n && k !== n)) return false; n = k; } return n > 0;
 };
-function guessCalm(A, B, map, cost, moved) {
+function guessCalm(A, B, map, cost, moved, seqOk) {
   // Sıra numarası (1, 2, 3 …) satırı tanımaz: araya satır girince hepsi kayar. Önce onsuz denenir; satırların çoğunu
   // eşleyen başka bir anahtar yoksa sıra numarasına dönülür.
   const seq = [...sequencePairs(A, B, map), ...moved];
   // Önce değeri zamanla değişen sütunlar (durum, son hareket, zaman damgası) olmadan aranır; onlar ancak satırlar başka türlü ayrılmıyorsa ve
   // onlarla kurulan anahtar satırları daha iyi eşliyorsa girer
   const vol = map.pairs.map((p, k) => k).filter(k => volatileColumn(A, map.pairs[k].a) || volatileColumn(B, map.pairs[k].b));
-  const calm = vol.length ? pickKey(A, B, map, new Set([...seq, ...vol]), vol.filter(k => !seq.includes(k)), cost) : null;
+  const kapali = l => { const x = new Set(l); x.kesin = !seqOk; return x; };   // kesin: sıra numarası belge satırı (Kalem) yerine de geçemez
+  const calm = vol.length ? pickKey(A, B, map, kapali([...seq, ...vol]), vol.filter(k => !seq.includes(k)), cost) : null;
   if (calm && calm.sure && calm.cols.length) return calm;
-  let r = pickKey(A, B, map, new Set(seq), [], cost);
+  let r = pickKey(A, B, map, kapali(seq), [], cost);
   if (calm && calm.cols.length && r.cols.length && keepScore(A, B, calm.cols.map(k => map.pairs[k]), map.pairs).s > keepScore(A, B, r.cols.map(k => map.pairs[k]), map.pairs).s) r = { ...calm, moving: r.moving };
-  if (!seq.length || (r.sure && r.cols.length)) return r;
+  if (!seq.length || !seqOk || (r.sure && r.cols.length)) return r;
   const n = (T, side) => T.rows.filter(x => !r.cols.every(k => x[map.pairs[k][side]] == null)).length;
   if (r.cols.length && matchedOnce(A, B, r.cols.map(k => map.pairs[k])) >= 0.8 * Math.min(n(A, 'a'), n(B, 'b'))) return r;
   return pickKey(A, B, map, new Set(moved), [], cost);
@@ -900,7 +979,8 @@ function pickKey(A, B, map, skip, vol, cost) {
   const pairs = map.pairs;
   // Sayısal sütun yalnız adı anahtar belirtiyorsa aday: tutar gibi bir değer sütunu anahtara girerse değişen satır "silindi + eklendi" görünür
   const docs = new Set(pairs.map((p, k) => k).filter(k => cost.includes(k) || (docColumn(A, pairs[k].a) && docColumn(B, pairs[k].b)))), isDocs = k => docs.has(k) && isWord(DOC_WORD, lastWord(A.columns[pairs[k].a].name));
-  const ok = p => { const k = pairs.indexOf(p), ca = A.columns[p.a], cb = B.columns[p.b]; return !skip.has(k) && ca.blank < 0.02 && cb.blank < 0.02 && ca.distinct > 1 && (ca.type !== 'number' || (ca.integer && (KEY_NAME.test(ca.name) || isPeriodName(ca.name) || docs.has(k)))); };
+  const gun = p => !!(A.columns[p.a].day && B.columns[p.b].day);   // puantajın gün sütunu satırı tanıtmaz: günü düzeltilen kişi aynı kişidir
+  const ok = p => { const k = pairs.indexOf(p), ca = A.columns[p.a], cb = B.columns[p.b]; return !skip.has(k) && !gun(p) && ca.blank < 0.02 && cb.blank < 0.02 && ca.distinct > 1 && (ca.type !== 'number' || (ca.integer && (KEY_NAME.test(ca.name) || isPeriodName(ca.name) || docs.has(k)))); };
   const cands = pairs.map((p, k) => ({ k, p })).filter(x => ok(x.p))
     .map(x => ({ ...x, u: Math.min(A.columns[x.p.a].unique, B.columns[x.p.b].unique), named: keyName(A.columns[x.p.a].name) || isDocs(x.k) ? 1 : 0 }))
     .sort((x, y) => y.u - x.u || y.named - x.named || x.k - y.k);
@@ -912,7 +992,7 @@ function pickKey(A, B, map, skip, vol, cost) {
   const choose = list => { for (const ks of list) if (single(ks)) return { ks, r: none }; return null; };
   // Kimlik sütunları: adı kod/no olanlar ve belge satırını sayanlar; satır sütunu yalnız bir kod/no ile birlikte girer
   const isNamed = k => keyName(A.columns[pairs[k].a].name) || docs.has(k), solid = k => { const ca = A.columns[pairs[k].a], cb = B.columns[pairs[k].b]; return ca.blank < 0.02 && cb.blank < 0.02 && ca.distinct > 1 && (ca.type !== 'number' || ca.integer) && ca.type !== 'date'; };
-  const lines = pairs.map((p, k) => k).filter(k => !isNamed(k) && LINE_NAME.test(A.columns[pairs[k].a].name) && solid(k)), idCols = [...cands.filter(c => c.named).map(c => c.k), ...lines, ...cands.filter(c => !c.named && docs.has(c.k)).map(c => c.k)].slice(0, 8), isId = ks => ks.every(k => idCols.includes(k));
+  const lines = pairs.map((p, k) => k).filter(k => !isNamed(k) && !(skip.kesin && skip.has(k)) && LINE_NAME.test(A.columns[pairs[k].a].name) && solid(k)), idCols = [...cands.filter(c => c.named).map(c => c.k), ...lines, ...cands.filter(c => !c.named && docs.has(c.k)).map(c => c.k)].slice(0, 8), isId = ks => ks.every(k => idCols.includes(k));
   const idSets = () => { const l = [], m = []; for (let i = 0; i < idCols.length; i++) for (let j = i + 1; j < idCols.length; j++) { if (!isNamed(idCols[i])) continue; l.push([idCols[i], idCols[j]]); for (let k = j + 1; k < idCols.length; k++) m.push([idCols[i], idCols[j], idCols[k]]); } return [...l, ...m]; };
   let found = choose(cands.filter(c => c.u >= 0.999).sort((x, y) => y.named - x.named || A.columns[pairs[x.k].a].type.localeCompare(A.columns[pairs[y.k].a].type) * -1).map(c => [c.k]));
   const top = cands.slice(0, 12).map(c => c.k), duos = [];
@@ -927,7 +1007,7 @@ function pickKey(A, B, map, skip, vol, cost) {
   // K72: kısmen boş sütun (ör. bazı satırlarda boş "Alt Kod") tek başına anahtar olamaz, ama dolu bir sütunla birlikte
   // satırları benzersiz kılıyorsa bileşik anahtara girer: "Grup" yinelenirken "Grup + Kod" benzersizse o seçilir.
   if (!found) {
-    const part = pairs.map((p, k) => ({ k, p })).filter(x => { const ca = A.columns[x.p.a], cb = B.columns[x.p.b]; return !ok(x.p) && !skip.has(x.k) && ca.blank < 0.5 && cb.blank < 0.5 && ca.distinct > 1 && (ca.type !== 'number' || (ca.integer && (KEY_NAME.test(ca.name) || isPeriodName(ca.name)))); }).map(x => x.k);
+    const part = pairs.map((p, k) => ({ k, p })).filter(x => { const ca = A.columns[x.p.a], cb = B.columns[x.p.b]; return !ok(x.p) && !gun(x.p) && !skip.has(x.k) && ca.blank < 0.5 && cb.blank < 0.5 && ca.distinct > 1 && (ca.type !== 'number' || (ca.integer && (KEY_NAME.test(ca.name) || isPeriodName(ca.name)))); }).map(x => x.k);
     const l = []; top.forEach(f => part.forEach(k => l.push([f, k].sort((x, y) => x - y)))); found = choose(l);
   }
   // Adı kod/no/id olan ama bazı satırlarda boş sütun (bölüm başlığı satırları olan fiyat cetveli): boş satırlar içerikleriyle eşlenir
@@ -939,7 +1019,7 @@ function pickKey(A, B, map, skip, vol, cost) {
     // Hiçbiri benzersiz değilse: iki dosyada da tek olan ve karşılığını bulan satır sayısı en çok olan seçilir.
     // Tek sütun yerine çift ancak belirgin daha iyiyse (%20) seçilir; değişen bir sütun anahtara girerse karşılık bulamadığı için elenir.
     const big = A.rows.length + B.rows.length > 60000, singles = [...cands.slice(0, 8).map(c => [c.k]), ...partNamed.map(k => [k])], duo = [];
-    const part = pairs.map((p, k) => k).filter(k => { const ca = A.columns[pairs[k].a], cb = B.columns[pairs[k].b]; return ca.type === 'text' && ca.blank < 0.9 && cb.blank < 0.97 && ca.distinct > 1 && !cands.some(c => c.k === k); });
+    const part = pairs.map((p, k) => k).filter(k => { const ca = A.columns[pairs[k].a], cb = B.columns[pairs[k].b]; return ca.type === 'text' && !gun(pairs[k]) && ca.blank < 0.9 && cb.blank < 0.97 && ca.distinct > 1 && !cands.some(c => c.k === k); });
     const base = big ? cands.slice(0, 3).map(c => c.k) : top.slice(0, 6), all = [...base, ...part.slice(0, big ? 1 : 4)];
     duo.push(...idSets().filter(ks => ks.length === 2 && ks.some(k => lines.includes(k))));
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) duo.push([all[i], all[j]].sort((x, y) => x - y));
@@ -1431,8 +1511,66 @@ function keyShown(A, B, map, d, key) {
   }
   return out;
 }
+/**
+ * Aynı satır hem kalkanda hem eklenende mi? Sicil no'su değişen kişi, kodu değişen ürün "kalktı + eklendi" görünür; adı ve öteki bilgisi aynıdır. Anahtar değişmez, yalnız söylenir.
+ * Aynı ad tek başına kanıt değildir (adaş, iki siparişte aynı ürün). Kalkan ve eklenen satır, kayıt eşleme ağırlığıyla tartılır: tutan hücre, o değer dosyada ne kadar seyrekse o
+ * kadar kanıttır; tutmayan hücre, sütun eşlenen satırlarda ne kadar az değişiyorsa o kadar karşı kanıttır. Adın belirlediği sütun (ürünün fiyatı) sayılmaz.
+ * Sütun adına bakılmaz. Dönüş: { n, pairs: [[a, b]], by: adı taşıyan sütun, cols: değişmiş anahtar sütunları, blank: değer bir dosyada boş, ex: örnek ad, better: düzelten anahtar | null } ya da null.
+ */
+function sameRows(A, B, map, d, key, o) {
+  const P = map.pairs, K = key.cols; if (!K.length || !d.removed.length || !d.added.length || !A.rows.length) return null;
+  const name = k => A.columns[P[k].a].name, col = k => A.columns[P[k].a], val = (T, side, i, k) => { const p = P[k], v = T.rows[i][p[side]]; return v == null ? null : normValue(v, col(k).type, T.columns[p[side]].style); };
+  const eq = (i, j, k) => sameCell(A, B, P[k], A.rows[i], B.rows[j]);
+  const rest = P.map((p, k) => k).filter(k => !K.includes(k) && !(d.skipped || []).includes(k)), step = Math.max(1, Math.floor(d.changed.length / 2000) || 1);
+  // Adı taşıyan sütun: değerleri seyrek yazı ya da numara. Birleşik anahtarın bir parçası da olabilir (Sicil No + Ad Soyad; bazı satırlarda sicil boş)
+  const adlar = [...rest, ...(K.length > 1 ? K : [])].filter(k => { const c = col(k), e = B.columns[P[k].b]; return c.type === e.type && (c.type === 'text' || (c.type === 'number' && c.integer && KEY_NAME.test(c.name))) && !c.day && !timed(A, P[k].a) && !shelfName(name(k)) && c.distinct >= 5 && c.blank < 0.5; }).sort((x, y) => (col(y).type === 'text') - (col(x).type === 'text') || col(y).distinct - col(x).distinct).slice(0, 3);
+  if (!adlar.length) return null;
+  // Eşlenen satırlarda sütunun aynı kalma payı: olağan ayda çok değişen sütunun (miktar) tutmaması karşı kanıt sayılmaz
+  const nes = d.changed.length + d.unchanged.length, kal = new Map(rest.map(k => [k, 0])); let say = 0;
+  for (let q = 0; q < d.changed.length; q += step) { say++; for (const c of d.changed[q].cells) if (kal.has(c)) kal.set(c, kal.get(c) + 1); }
+  const pay = k => { const deg = say ? kal.get(k) / say * d.changed.length : 0, p = (nes - deg + 4) / (nes + 5); return Math.min(0.95, Math.max(0.05, p)); };
+  const freq = new Map(), sik = (k, v) => { if (!freq.has(k)) { const f = [new Map(), new Map()]; [[A, 'a'], [B, 'b']].forEach(([T, s], n) => { for (let i = 0; i < T.rows.length; i++) { const x = val(T, s, i, k); if (x != null) f[n].set(x, (f[n].get(x) || 0) + 1); } }); freq.set(k, f); } const f = freq.get(k); return Math.min(0.99, Math.max((f[0].get(v) || 1) / A.rows.length, (f[1].get(v) || 1) / B.rows.length)); };
+  // c sütunu k sütununu belirliyor mu (ürün adı → fiyatı, müşteri → şehri)? Yinelenen ad azsa bilinemez, kanıt sayılır
+  const bag = new Map(), fixedBy = (c, k) => { const id = c + '>' + k; if (!bag.has(id)) { const m = new Map(); let n = 0, t = 0; for (let i = 0; i < Math.min(5000, A.rows.length); i++) { const x = val(A, 'a', i, c), y = val(A, 'a', i, k); if (x == null) continue; if (m.has(x)) { n++; if (m.get(x) === y) t++; } else m.set(x, y); } bag.set(id, n >= 3 && t >= 0.95 * n && col(k).distinct > 1); } return bag.get(id); };
+  // Kod gerçekten değiştiyse eski değer yeni dosyada, yenisi eski dosyada hiç geçmez. Siparişin öbür satırları duruyorsa ya da kod öteden beri varsa satır başka satırdır (kalem no da böyle elenir). Raf hiç söylenmez: aynı ürün birkaç rafta durabilir
+  const yeniKod = (k, x, y) => { if (x != null) sik(k, x); else sik(k, y); const f = freq.get(k); return (x == null || !f[1].has(x)) && (y == null || !f[0].has(y)); };
+  // Tutan sütunlar birlikte bir satırı mı, yoksa onun üstündeki bir şeyi mi tanıtıyor? Aynı ürünün iki lotu varsa ürün kodu, adı ve depo tutar ama satır başkadır: birlikte tutmanın kanıtı,
+  // dosyada o sütunları paylaşan satır çiftlerinin sıklığıyla sınırlanır
+  const ortak = new Map(), tavan = ks => { const id = ks.join(); if (!ortak.has(id)) { if (ortak.size > 300) return 0; const m = new Map(), R = A.rows.slice(0, 5000), idx = ks.map(k => P[k].a); R.forEach(r => { const k = keyOf(A, r, idx); m.set(k, (m.get(k) || 0) + 1); }); let t = 0; m.forEach(n => { t += n * (n - 1); }); ortak.set(id, Math.log(A.rows.length / ((t + 0.5) / R.length))); } return ortak.get(id); };
+  const esik = Math.log(d.added.length) + 3, cift = []; let by = null;
+  for (const c of adlar) {
+    const g = new Map(); d.added.forEach(j => { const v = val(B, 'b', j, c); if (v != null) { if (g.has(v)) g.get(v).push(j); else g.set(v, [j]); } });
+    const kanit = [...rest.filter(k => k !== c && !fixedBy(c, k)), ...K.filter(k => k !== c)], aday = [], yok = new Map();
+    for (const i of d.removed) {
+      const v = val(A, 'a', i, c), l = v != null && g.get(v); if (!l) continue; const n = yok.get(v) || 0; yok.set(v, n + 1); if (l.length * (n + 1) > 400) continue;
+      for (const j of l) {
+        let art = Math.log(0.95 / sik(c, v)), s = 0, iyi = 0, kotu = 0, fark = 0; const tutan = [c];
+        for (const k of kanit) {
+          const x = val(A, 'a', i, k), y = val(B, 'b', j, k), a = K.includes(k); if (x == null && y == null) continue;
+          if (eq(i, j, k)) { const q = sik(k, x); if (q < 0.9 && !(a && fixedBy(c, k))) { art += Math.max(0, Math.log((a ? 0.95 : pay(k)) / q)); if (a || pay(k) >= 0.6) { iyi++; tutan.push(k); } } } else if (a) { if (fark++ || shelfName(name(k)) || !yeniKod(k, x, y)) { iyi = -1; kotu = 9; break; } } else if (x != null && y != null) { s += Math.min(0, Math.log((1 - pay(k)) / (1 - Math.min(0.9, sik(k, x))))); if (pay(k) >= 0.6) kotu++; }
+        }
+        if (iyi > kotu && s + art >= esik && (s += Math.min(art, tavan(tutan))) >= esik) aday.push([s, i, j]);
+      }
+    }
+    const ua = new Set(), ub = new Set(), l = []; for (const [, i, j] of aday.sort((x, y) => y[0] - x[0])) if (!ua.has(i) && !ub.has(j)) { ua.add(i); ub.add(j); l.push([i, j]); }
+    // Çok satırlı kod (siparişin kalemleri, kişinin izinleri) bir bütün olarak değişir: satırlarının çoğu aynı yeni koda gitmiyorsa rastlantıdır
+    const git = new Map(), kod = ([i, j]) => K.filter(k => !eq(i, j, k)).map(k => [k, val(A, 'a', i, k), val(B, 'b', j, k)])[0] || [-1, null, null]; l.forEach(q => { const z = kod(q).join('\u0001'); git.set(z, (git.get(z) || 0) + 1); });
+    for (let q = l.length - 1; q >= 0; q--) { const [k, x, y] = kod(l[q]); if (k < 0) { l.splice(q, 1); continue; } if (x == null || y == null) continue; const f = freq.get(k); if (git.get([k, x, y].join('\u0001')) < 0.5 * Math.max(f[0].get(x) || 1, f[1].get(y) || 1)) l.splice(q, 1); }
+    if (l.length) { cift.push(...l.sort((x, y) => x[0] - y[0])); by = c; break; }
+  }
+  if (!cift.length) return null;
+  const degisen = K.filter(k => cift.some(([i, j]) => !eq(i, j, k))), adet = k => cift.filter(([i, j]) => !eq(i, j, k)).length, cols = degisen.sort((x, y) => adet(y) - adet(x)).filter((k, n, l) => adet(k) >= 0.2 * adet(l[0])); if (!cols.length) return null;
+  const blank = cift.some(([i, j]) => cols.some(k => (val(A, 'a', i, k) == null) !== (val(B, 'b', j, k) == null))), ex = String(A.rows[cift[0][0]][P[by].a]).trim().replace(/\s+/g, ' ');
+  // Öneri: değişen anahtar sütunu yerine ad (gerekirse sabit kalan bir sütunla). Yalnız bütün çiftleri eşliyor, bugün eşlenen hiçbir satırı ve başka hiçbir kalkanı, ekleneni oynatmıyorsa söylenir
+  const m1 = matesOf(A, d), hedef = m1.slice(); cift.forEach(([i, j]) => { hedef[i] = j; });
+  const ozu = [...new Set([...K.filter(k => !cols.includes(k)), by])], ek = rest.filter(k => k !== by && pay(k) >= 0.9 && col(k).blank === 0 && (col(k).type !== 'number' || (col(k).integer && KEY_NAME.test(name(k)))) && !timed(A, P[k].a) || (k !== by && col(k).type === 'date' && !kal.get(k) && col(k).distinct >= 0.3 * A.rows.length)).sort((x, y) => col(y).distinct - col(x).distinct).slice(0, 4);
+  const better = [ozu, ...ek.map(k => [...ozu, k])].find(ks => ks.length < 5 && isUniqueKey(A, ks.map(k => P[k].a)) && isUniqueKey(B, ks.map(k => P[k].b)) && matesBy(A, B, map, ks, o).every((j, i) => j === hedef[i])) || null;
+  return { n: cift.length, pairs: cift, by, cols, blank, ex, better };
+}
 export function compare(rawA, rawB, settings = {}, meta = {}) {
-  const A = toTable(rawA, { headerRow: settings.headerA, pct: meta.pctA }), B = toTable(rawB, { headerRow: settings.headerB, pct: meta.pctB });
+  // Ayardaki başlık satırı başka ayın dosyasında kaymış olabilir (üstte bir satır fazla): ayarın sütun adları kendiliğinden bulunan başlıkta daha çok tutuyorsa o kullanılır
+  const tablo = (raw, h, pct, s) => { const T = toTable(raw, { headerRow: h, pct }); if (!T.headerManual || !settings.pairs) return T; const O = toTable(raw, { pct }), n = X => settings.pairs.filter(p => X.columns.some(c => norm(c.name) === norm(p[s]))).length; return n(O) > n(T) ? O : T; };
+  const A = tablo(rawA, settings.headerA, meta.pctA, 0), B = tablo(rawB, settings.headerB, meta.pctB, 1);
   // Bölge satırları iki dosyada da tanınırsa çıkar; yalnız birinde tanınırsa (toplam tutmuyorsa) satır kıyasta kalır ki fark görünsün
   { const pa = parentRows(A), pb = parentRows(B); if (pa && pb) { dropRows(A, pa); dropRows(B, pb); } }
   const auto = mapColumns(A, B);
@@ -1461,7 +1599,9 @@ export function compare(rawA, rawB, settings = {}, meta = {}) {
   // Yalnız değer benzerliğiyle tahmin edilmiş eşleşme (ör. "Tutar" ↔ "Maaş") iki dosyayı ilişkili kılmaz.
   // Kullanıcı ayara dokunduysa (eşleştirmeyi elle onayladıysa) durdurulmaz.
   const blocked = !settings.pairs && !map.pairs.some(p => p.how !== 'similar') ? 'noCommon' : null;
-  const res = { A, B, map, key, diff: d, bridge: br, track, unit, pv: br && track ? priceVolume(A, B, map, d, kinds, measure) : null, fxLoss: formulaLoss(A, B, map, d, meta.fxA, meta.fxB), askKind: ask ?? null, opts: { tol, ci, zeros }, blocked, styleAsk, zeroKeys: zeros ? [] : zeroKeyPairs(A, B, map, d, key.cols), spellKeys: spellKeyPairs(A, B, map, d, key.cols), okuma, dates, keyShown: keyShown(A, B, map, d, key), keyRival: keyRival(A, B, map, d, key.rivals), keyBetter: blocked ? null : keyBetter(A, B, map, d, key, { ci, zeros }) };
+  const res = { A, B, map, key, diff: d, bridge: br, track, unit, pv: br && track ? priceVolume(A, B, map, d, kinds, measure) : null, fxLoss: formulaLoss(A, B, map, d, meta.fxA, meta.fxB), askKind: ask ?? null, opts: { tol, ci, zeros }, blocked, styleAsk, zeroKeys: zeros ? [] : zeroKeyPairs(A, B, map, d, key.cols), spellKeys: spellKeyPairs(A, B, map, d, key.cols), okuma, dates, keyShown: keyShown(A, B, map, d, key), keyRival: keyRival(A, B, map, d, key.rivals), keyBetter: blocked ? null : keyBetter(A, B, map, d, key, { ci, zeros }), sameName: null };
+  // Fark yalnız yazımdaysa (00123 ile 123, 1 013 ile 1013) onun kendi notu ve düğmesi vardır, ikinci kez söylenmez
+  if (!blocked && !res.keyBetter) { const x = sameRows(A, B, map, d, key, { ci, zeros }); if (x && res.zeroKeys.length + res.spellKeys.length < x.n / 2) res.sameName = x; }
   res.moves = splitMoved(A, B, map, key.cols, d); return res;
 }
 /**

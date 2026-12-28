@@ -139,3 +139,18 @@ test('MCP: her araç tanınmayan alanı reddeder ve geçerli alanları söyler',
     }
   } finally { await client.close(); }
 });
+
+test('MCP: kodu değişen satır söylenir, düzelten anahtar verilir; başlık satırı seçilir (28 Aralık 2026)', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'kiyas-')), yol = n => path.join(dir, n), csv = l => l.map(r => r.join(';')).join('\n') + '\n', h = ['Sicil No', 'Ad Soyad', 'Giriş', 'Ücret'];
+  const AD = ['Alp', 'Beril', 'Ceyda', 'Doruk', 'Ebru', 'Ferit', 'Gizem', 'Hakan'], SO = ['Akın', 'Bulut', 'Demirci', 'Ergin', 'Kurt', 'Polat', 'Sezer', 'Turan'], a = Array.from({ length: 64 }, (_, i) => [1000 + i * 3, `${AD[i % 8]} ${SO[i >> 3]}`, `${10 + i % 19}.${10 + i % 3}.20${10 + i % 15}`, 33000 + i * 170]);
+  a[40][1] = a[11][1]; const b = a.map(r => r.slice()); b[20][0] = 7777; b[5][3] += 900; b.splice(50, 1); b.push([8001, 'Yeni Gelen', '14.09.2026', 41000]);
+  await writeFile(yol('a.csv'), csv([h, ...a])); await writeFile(yol('b.csv'), csv([h, ...b])); await writeFile(yol('c.csv'), csv([['Rapor', 'x', 'y', 'z'], ['no', 'ad', 'giriş', 'ücret'], h, ...a])); await writeFile(yol('d.csv'), csv([['Rapor', 'x', 'y', 'z'], h, ...b]));
+  const client = new Client({ name: 'test', version: '1.0.0' }); await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '../mcp/server.mjs'), dir] }));
+  try {
+    const sor = async (name, x) => client.callTool({ name, arguments: { eski: yol('a.csv'), yeni: yol('b.csv'), ...x } }), yaz = async (n, x) => (await sor(n, x)).content[0].text;
+    assert.match(await yaz('kiyasla', {}), /^! 1 satır hem kalktı hem eklendi görünüyor \(ör\. Ebru Demirci\): Sicil No değişmiş olabilir\. .*anahtar: \["Ad Soyad","Giriş"\]$/m); assert.match(await yaz('farklari_listele', { tur: 'kalkan', dil: 'en' }), /^! 1 row shows as both removed and added \(e\.g\. Ebru Demirci\): Sicil No may have changed\./m);
+    assert.match(await yaz('farklari_kaydet', { hedef: yol('f.xlsx') }), /hem kalktı hem eklendi/); assert.doesNotMatch(await yaz('kiyasla', { anahtar: ['Ad Soyad', 'Giriş'] }), /hem kalktı hem eklendi/);
+    const x = { eski: yol('c.csv'), yeni: yol('d.csv'), baslik_satiri_eski: 3, baslik_satiri_yeni: 2 }; assert.match(await yaz('kiyasla', x), /Satırlar Sicil No ile eşleştirildi/);
+    const bos = await sor('kiyasla', { ...x, baslik_satiri_eski: 900 }); assert.ok(bos.isError && /Başlık satırı boş ya da yok/.test(bos.content[0].text));
+  } finally { await client.close(); }
+});

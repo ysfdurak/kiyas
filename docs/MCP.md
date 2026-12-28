@@ -45,7 +45,9 @@ npm test        # isteğe bağlı
 
 `sayfalari_karsilastir`: iki kitabın bütün görünür sayfalarını birden karşılaştırır, sayfa başına bir satır verir (yalnız `eski`, `yeni`, `dil`).
 
-Ortak seçenekler: `sayfa_eski`, `sayfa_yeni`, `anahtar` (sütun adları), `olcu`, `olcu_turu` (`toplanir`: tutar, adet; `toplanmaz`: birim fiyat, oran; boşsa araç anlamaya çalışır), `boyut`, filtre için `en_az`, `en_cok`, `en_az_yuzde`, `yon` (`artan`/`azalan`), `suzgec_alani` (`fark`/`eski`/`yeni`; yalnız listeleme ve kaydetmede), `tolerans` (yüzde sütunlarında puan: 0.5 = 0,5 puan), `bastaki_sifir_yok` (anahtarda "00123" = 123; varsayılan kapalı), `sayi_yazimi` (iki anlamlı sayı sütununun yazımı, ör. `{ "Tutar": "en" }`; araç sorarsa kullanıcıya sorulup verilir), `dil` (`tr`/`en`).
+Kodu değişmiş görünen satır (aynı ad hem kalkan hem eklenende) yanıtın başında söylenir; düzelten bir anahtar varsa yeniden çağrılacak `anahtar` da yazar. Araç satırları kendiliğinden eşlemez.
+
+Ortak seçenekler: `sayfa_eski`, `sayfa_yeni`, `baslik_satiri_eski` ve `baslik_satiri_yeni` (sütun adlarının bulunduğu satır, Excel'deki gibi 1'den; boşsa kendiliğinden bulunur), `anahtar` (sütun adları), `olcu`, `olcu_turu` (`toplanir`: tutar, adet; `toplanmaz`: birim fiyat, oran; boşsa araç anlamaya çalışır), `boyut`, filtre için `en_az`, `en_cok`, `en_az_yuzde`, `yon` (`artan`/`azalan`), `suzgec_alani` (`fark`/`eski`/`yeni`; yalnız listeleme ve kaydetmede), `tolerans` (yüzde sütunlarında puan: 0.5 = 0,5 puan), `bastaki_sifir_yok` (anahtarda "00123" = 123; varsayılan kapalı), `sayi_yazimi` (iki anlamlı sayı sütununun yazımı, ör. `{ "Tutar": "en" }`; araç sorarsa kullanıcıya sorulup verilir), `dil` (`tr`/`en`).
 
 ## Örnek sorular
 
@@ -56,4 +58,4 @@ Ortak seçenekler: `sayfa_eski`, `sayfa_yeni`, `anahtar` (sütun adları), `olcu
 
 ## English (short)
 
-A local stdio MCP server on the same core as the web app. Install with `cd mcp && npm install`, then add `node <repo>/mcp/server.mjs <allowed folder> [...]` to `claude_desktop_config.json`. Tools: `kiyasla` (summary, key, counts, column matching, optional breakdown), `farklari_listele` (changed/added/removed rows) and `farklari_kaydet` (writes a new differences workbook; never overwrites). Pass `dil: "en"` for English output.
+A local stdio MCP server on the same core as the web app. Install with `cd mcp && npm install`, then add `node <repo>/mcp/server.mjs <allowed folder> [...]` to `claude_desktop_config.json`. Tools: `kiyasla` (summary, key, counts, column matching, optional breakdown), `farklari_listele` (changed/added/removed rows) and `farklari_kaydet` (writes a new differences workbook; never overwrites). If the header row is found wrongly, pass `baslik_satiri_eski` / `baslik_satiri_yeni` (row number from 1). Rows whose code seems to have changed are reported, with the key to call again when one fixes them. Pass `dil: "en"` for English output.

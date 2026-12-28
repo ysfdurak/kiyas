@@ -31,7 +31,7 @@ const D = {
     'n.askKind': 'Bu sütun toplanır mı?|"{col}" bir tutar mı, birim fiyat mı anlaşılamadı; bu yüzden toplamı yazılmadı.',
     'sum.rows': '{o} satır → {n} satır', 'sum.noChange': 'İki sürüm aynı: anahtara göre eklenen, kalkan ya da değişen satır yok.',
     'chip.added': 'Eklenen', 'chip.removed': 'Kalkan', 'chip.changed': 'Değişen', 'chip.moved': 'Yalnız yeri değişen', 'chip.same': 'Aynı',
-    'key.by': 'Satırlar {cols} ile eşleştirildi.', 'key.byNone': 'Satırlar anahtarsız, sırasıyla eşleştirildi.', 'key.change': 'Değiştir', 'key.only': 'Yalnız {cols}', 'key.rival': '{cols} ile bakılırsa {n} satır başka satırla eşleşir.', 'key.better': '{b} sütunu değişen satırlar "kalktı + eklendi" görünüyor olabilir ({r} / {a}); {cols} ile {r2} / {a2} olur.', 'key.betterSwap': 'Bazı satırlar yanlış eşleşmiş olabilir: {cols} ile {n} satır başka satırla eşleşir.', 'key.useBetter': 'Öneriye geç', 'key.remembered': 'Bu başlıktaki raporlar için geçen seçimin.',
+    'key.by': 'Satırlar {cols} ile eşleştirildi.', 'key.byNone': 'Satırlar anahtarsız, sırasıyla eşleştirildi.', 'key.change': 'Değiştir', 'key.only': 'Yalnız {cols}', 'key.rival': '{cols} ile bakılırsa {n} satır başka satırla eşleşir.', 'key.better': '{b} sütunu değişen satırlar "kalktı + eklendi" görünüyor olabilir ({r} / {a}); {cols} ile {r2} / {a2} olur.', 'key.betterSwap': 'Bazı satırlar yanlış eşleşmiş olabilir: {cols} ile {n} satır başka satırla eşleşir.', 'key.useBetter': 'Öneriye geç', 'key.same': '{n} satır hem kalktı hem eklendi görünüyor (ör. {ex}): {cols} değişmiş olabilir.', 'key.sameBlank': '{n} satır hem kalktı hem eklendi görünüyor (ör. {ex}): {cols} boş kalmış ya da değişmiş olabilir.', 'key.useSame': '{cols} ile eşleştir', 'key.remembered': 'Bu başlıktaki raporlar için geçen seçimin.',
     'key.title': 'Anahtar', 'key.lead': 'Satırları eşleştiren sütun(lar). Önerilen: {cols}.',
     'key.single': '"{cols}" iki dosyada da her satır için benzersiz.', 'key.combo': '{cols} birlikte her satırı benzersiz kılıyor.',
     'sum.moved': '{n} satırın yeri değişti ({cols}).', 'sum.movedAlso': '{n} satırın yeri değişti ({cols}); bunların {k} tanesinde başka bilgi de değişti.',
@@ -40,7 +40,7 @@ const D = {
     'key.notUnique': 'Hiçbir sütun kombinasyonu satırları benzersiz kılmıyor; "{cols}" ile eşleştirildi. Eski dosyada {a}, yeni dosyada {b} yinelenen anahtar var; bunlar içeriğine ve sırasına göre eşlendi.',
     'key.none': 'Anahtar olabilecek sütun bulunamadı. Ayardan seç.', 'key.saved': 'Ayar dosyasından.', 'key.manual': 'Elle seçildi.', 'key.noneChosen': 'Anahtar seçilmedi.',
     'key.lowOverlap': 'Dikkat: iki dosyada ortak olan anahtar değeri oranı %{p}. Yanlış anahtar seçilmiş olabilir.',
-    'set.title': 'Karşılaştırma ayarları', 'set.pairs': 'Sütun eşleştirme', 'set.colA': 'Eski sürümde', 'set.colB': 'Yeni sürümde', 'set.none': '— eşleşmesin —',
+    'set.title': 'Karşılaştırma ayarları', 'set.header': 'Başlık satırı', 'set.headerA': 'Başlık satırı (eski)', 'set.headerB': 'Başlık satırı (yeni)', 'set.headerAuto': 'Otomatik ({n}. satır)', 'set.headerAutoNo': 'Otomatik (başlık yok)', 'set.headerAuto0': 'Otomatik', 'set.headerRow': '{n}. satır: {ex}', 'n.headerBtn': 'Başka satır seç', 'set.pairs': 'Sütun eşleştirme', 'set.colA': 'Eski sürümde', 'set.colB': 'Yeni sürümde', 'set.none': '— eşleşmesin —',
     'set.how.name': 'aynı ad', 'set.how.period': 'aynı ad, dönemi farklı', 'set.how.similar': 'benzer (%{s})', 'set.how.saved': 'ayardan', 'set.how.manual': 'elle',
     'set.onlyA': 'Yalnız eski sürümde olan sütunlar: {names}', 'set.onlyB': 'Yalnız yeni sürümde olan sütunlar: {names}',
     'set.mapLabel': '"{c}" sütununun yeni sürümdeki karşılığı', 'set.unmapped': '"{b}" artık "{a}" ile eşli; "{old}" eşleşmesiz kaldı.',
@@ -121,7 +121,7 @@ const D = {
     'n.askKind': 'Can this column be summed?|It is unclear whether "{col}" is an amount or a unit price, so its total is not shown.',
     'sum.rows': 'Rows: {o} → {n}', 'sum.noChange': 'The two versions are the same: no rows added, removed or changed by key.',
     'chip.added': 'Added', 'chip.removed': 'Removed', 'chip.changed': 'Changed', 'chip.moved': 'Moved only', 'chip.same': 'Same',
-    'key.by': 'Rows were matched by {cols}.', 'key.byNone': 'Rows were matched in order, without a key.', 'key.change': 'Change', 'key.only': '{cols} alone', 'key.rival': 'Matched by {cols}, {n} rows would pair with a different row.', 'key.rival.one': 'Matched by {cols}, 1 row would pair with a different row.', 'key.better': 'Rows whose {b} changed may be showing as "removed + added" ({r} / {a}); with {cols} that becomes {r2} / {a2}.', 'key.betterSwap': 'Some rows may be paired wrongly: with {cols}, {n} rows would pair with a different row.', 'key.betterSwap.one': 'Some rows may be paired wrongly: with {cols}, 1 row would pair with a different row.', 'key.useBetter': 'Use the suggestion', 'key.remembered': 'Your last choice for reports with these columns.',
+    'key.by': 'Rows were matched by {cols}.', 'key.byNone': 'Rows were matched in order, without a key.', 'key.change': 'Change', 'key.only': '{cols} alone', 'key.rival': 'Matched by {cols}, {n} rows would pair with a different row.', 'key.rival.one': 'Matched by {cols}, 1 row would pair with a different row.', 'key.better': 'Rows whose {b} changed may be showing as "removed + added" ({r} / {a}); with {cols} that becomes {r2} / {a2}.', 'key.betterSwap': 'Some rows may be paired wrongly: with {cols}, {n} rows would pair with a different row.', 'key.betterSwap.one': 'Some rows may be paired wrongly: with {cols}, 1 row would pair with a different row.', 'key.useBetter': 'Use the suggestion', 'key.same': '{n} rows show as both removed and added (e.g. {ex}): {cols} may have changed.', 'key.same.one': '1 row shows as both removed and added (e.g. {ex}): {cols} may have changed.', 'key.sameBlank': '{n} rows show as both removed and added (e.g. {ex}): {cols} may be blank or changed.', 'key.sameBlank.one': '1 row shows as both removed and added (e.g. {ex}): {cols} may be blank or changed.', 'key.useSame': 'Match by {cols}', 'key.remembered': 'Your last choice for reports with these columns.',
     'key.title': 'Key', 'key.lead': 'The column(s) that match rows. Suggested: {cols}.',
     'key.single': '"{cols}" is unique for every row in both files.', 'key.combo': '{cols} together make every row unique.',
     'sum.moved': '{n} rows moved ({cols}).', 'sum.moved.one': '1 row moved ({cols}).', 'sum.movedAlso': '{n} rows moved ({cols}); in {k} of them other values changed too.', 'sum.movedAlso.one': '1 row moved ({cols}); in {k} of them other values changed too.',
@@ -130,7 +130,7 @@ const D = {
     'key.notUnique': 'No column combination makes rows unique; matched on "{cols}". Duplicate keys: {a} in the old file, {b} in the new file; they were matched by content and order.',
     'key.none': 'No column looks like a key. Choose one in the settings.', 'key.saved': 'From the settings file.', 'key.manual': 'Chosen by hand.', 'key.noneChosen': 'No key chosen.',
     'key.lowOverlap': 'Warning: only {p}% of key values appear in both files. The key may be wrong.',
-    'set.title': 'Comparison settings', 'set.pairs': 'Column matching', 'set.colA': 'In the old version', 'set.colB': 'In the new version', 'set.none': '— no match —',
+    'set.title': 'Comparison settings', 'set.header': 'Header row', 'set.headerA': 'Header row (old)', 'set.headerB': 'Header row (new)', 'set.headerAuto': 'Automatic (row {n})', 'set.headerAutoNo': 'Automatic (no header)', 'set.headerAuto0': 'Automatic', 'set.headerRow': 'Row {n}: {ex}', 'n.headerBtn': 'Pick another row', 'set.pairs': 'Column matching', 'set.colA': 'In the old version', 'set.colB': 'In the new version', 'set.none': '— no match —',
     'set.how.name': 'same name', 'set.how.period': 'same name, different period', 'set.how.similar': 'similar ({s})', 'set.how.saved': 'from settings', 'set.how.manual': 'manual',
     'set.onlyA': 'Columns only in the old version: {names}', 'set.onlyB': 'Columns only in the new version: {names}',
     'set.mapLabel': 'New-version column for "{c}"', 'set.unmapped': '"{b}" is now matched to "{a}"; "{old}" has no match any more.',
@@ -344,6 +344,7 @@ export function keyText(t, res) {
 /**
  * Sonucun üstündeki tek satır (ekran, MCP ve Excel aynı metni kullanır): hangi sütunlarla eşleştirildi; ikinci en iyi aday başka sonuç veriyorsa
  * kaç satırın başka satırla eşleşeceği. Anahtar tahmindir, kesin olamaz: farklı sonuç veren seçim sessiz kalmaz. rival boşsa fark yoktur.
+ * same: aynı satır hem kalkan hem eklenende görünüyorsa o cümle (sameRows); düzelten bir anahtar varsa useSame düğme yazısıdır.
  * better: ayar dosyasının anahtarından belirgin iyi bir öneri varsa o cümle (keyBetter); öteki sözlerin yerine geçer, satır tek kalır.
  */
 export function keyLine(t, res) {
@@ -353,6 +354,9 @@ export function keyLine(t, res) {
   const low = key.cols.length && key.overlap < 0.3, more = ['single', 'combo'].includes(key.reason) ? (low ? t('key.lowOverlap', { p: Math.round(key.overlap * 100) }) : '') : keyText(t, res);
   const q = res.keyBetter, f = x => fmt(t.lang, x);
   if (q) return { by: by.replace(/\.\.$/, '.'), more: '', rival: '', better: q.raf ? t('key.raf', { b: q.bozan.map(k => `"${pairName(res, k)}"`).join(', '), cols: names(q.cols), r: f(q.eski[0]), a: f(q.eski[1]), r2: f(q.yeni[0]), a2: f(q.yeni[1]), n: q.n }) : q.bozan.length && q.yeni[0] + q.yeni[1] < q.eski[0] + q.eski[1] ? t('key.better', { b: q.bozan.map(k => `"${pairName(res, k)}"`).join(', '), cols: names(q.cols), r: f(q.eski[0]), a: f(q.eski[1]), r2: f(q.yeni[0]), a2: f(q.yeni[1]) }) : t('key.betterSwap', { cols: names(q.cols), n: q.n }) };
+  // Aynı satır hem kalkan hem eklenende: rakip anahtar ve ortak değer uyarısı aynı nedenden gelir, üst üste yazılmaz
+  const w = res.sameName;
+  if (w) return { by: by.replace(/\.\.$/, '.'), more: '', rival: '', better: '', same: t(w.blank ? 'key.sameBlank' : 'key.same', { n: f(w.n), ex: w.ex.length > 40 ? w.ex.slice(0, 39) + '…' : w.ex, cols: names(w.cols) }), useSame: w.better ? t('key.useSame', { cols: names(w.better) }) : '' };
   const cols = v ? names(v.cols) : '', only = v && v.cols.length < key.cols.length && v.cols.every(k => key.cols.includes(k));
   return { by: by.replace(/\.\.$/, '.'), more, rival: v ? t('key.rival', { cols: only ? t('key.only', { cols }) : cols, n: v.n }) : '' };
 }
@@ -370,7 +374,7 @@ export function noteText(t, code, args = {}) {
  */
 export function resultNotes(t, res) {
   const { A, B, diff: d } = res, out = [], kisa = [], harf = [];
-  [[A, 'a'], [B, 'b']].forEach(([T, f]) => { if (T.noHeader) out.push({ code: 'noHeader', args: { file: t('side.' + f) } }); });
+  [[A, 'a'], [B, 'b']].forEach(([T, f]) => { if (T.noHeader) out.push({ code: 'noHeader', action: 'pickHeader', args: { file: t('side.' + f) } }); });
   // CSV okuyucusunun söyledikleri (K4): alınmayan satır her zaman sayısıyla yazılır, öbür dosyadaki karşılığı ayrı sayılır (K5)
   if (res.okuma) [['a', A, res.okuma.twinB], ['b', B, res.okuma.twinA]].forEach(([f, T, ikiz]) => {
     const o = res.okuma[f]; if (!o) return; const file = t('side.' + f), l = o.atlananlar, dolu = o.uyarilar.find(u => u.kod === 'alan-dolduruldu');
@@ -385,7 +389,7 @@ export function resultNotes(t, res) {
   if (res.blocked) return out;
   [[A, 'a'], [B, 'b']].forEach(([T, f]) => { if (T.errs.length) out.push({ code: 'errCells', level: 'err', args: { file: t('side.' + f), n: T.errs.length, list: T.errs.slice(0, 3).map(e => t('err.cell', { r: e.row, c: T.columns[e.c].name, code: errName(e.code, t.lang) })).join(', ') + (T.errs.length > 3 ? ', …' : '') } }); });
   if (A.merged + B.merged) out.push({ code: 'merged', level: 'info', args: { n: A.merged + B.merged } });
-  if (A.headerRow > 0 || B.headerRow > 0) out.push({ code: 'header', level: 'info', args: { a: A.headerRow + 1, b: B.headerRow + 1 } });
+  if (A.headerRow > 0 || B.headerRow > 0) out.push({ code: 'header', level: 'info', action: 'pickHeader', args: { a: A.headerRow + 1, b: B.headerRow + 1 } });
   if (res.askKind != null) out.push({ code: 'askKind', action: 'askKind', args: { col: pairName(res, res.askKind), name: A.columns[res.map.pairs[res.askKind].a].name } });
   if (res.fxLoss) { const x = res.fxLoss; out.push(x.all ? { code: 'fxAll', level: 'info', args: { n: x.n } } : { code: 'fxLost', args: { n: x.n, list: x.cells.slice(0, 5).map(c => t('fx.cell', { r: c.row, c: pairName(res, c.k) })).join(', ') + (x.n > 5 ? ', …' : '') } }); }
   if (d.skipped && d.skipped.length) out.push({ code: 'seq', level: 'info', args: { names: d.skipped.map(k => `"${pairName(res, k)}"`).join(', ') } });

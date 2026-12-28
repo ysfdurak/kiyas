@@ -1,5 +1,16 @@
 # Sürüm notları
 
+## Sıradaki sürüm (yayımlanmadı)
+
+- **Kodu değişen satır söylenir.** Sicil no'su değişen ya da boş kalan kişi, cari kodu değişen müşteri, stok kodu değişen ürün hâlâ "kalktı + eklendi" sayılır ama artık sonucun üstünde yazar: "3 satır hem kalktı hem eklendi görünüyor (ör. Ferit Kurt): Sicil No değişmiş olabilir." Başka satırları bozmadan düzelten bir anahtar varsa yanında "Ad Soyad ile eşleştir" düğmesi çıkar; seçimin yalnız o iki dosya içindir. Aynı cümle indirilen Excel'de ve Claude ile kullanımda da vardır. Aynı adı taşımak yetmez, öteki bilgiler de tutmalıdır: adaşta, iki siparişteki aynı üründe ve aynı ürünün başka lotunda susar. Kodu ve adı birlikte değişen satır söylenmez.
+- **Aylık puantaj okunur.** Gün sütunları `1 … 30`, `01.09` ya da `21 … 20` diye yazılmış, hücreleri `X`, `HT`, `İ` ya da vardiya kodu olan listede bir personel satırı başlık sanılıyordu. Üstteki ünvan ve ay satırı, iki satırlı başlık ve gün adı satırı (Pzt, Sal) da tanınır.
+- **Başlık satırı elle seçilebilir.** "Karşılaştırma ayarları"nın başında iki dosya için ayrı ayrı. Seçim ayar dosyasına yazılır; eski ayar dosyaların aynen açılır.
+- **Başında "Sıra" olan bütçe tablosu.** Masraf yeri × masraf çeşidi × dönem tablosunda sayı yazılmış dönem ve masraf çeşidi artık satırı tanıtır, sıra numarası tanıtmaz. "Sıra" sütunu olmayan aynı tablo da düzeldi.
+
+0.7.0 notundaki iki sınır kalktı: sicili değişen kişinin söylenmemesi ve "Sıra" sütunlu bütçe tablosunda anahtarı elle seçme gereği.
+
+- **English.** If a row's code changed (an employee number, a customer or item code), it still counts as removed and added, but Kıyas now says so above the result: "3 rows show as both removed and added (e.g. Ferit Kurt): Employee No may have changed." When another key fixes it without disturbing other rows, a "Match by …" button appears; that choice applies to these two files only. The same sentence is in the Excel download and in the MCP answers. A shared name is not enough, the other details must agree too. If the code and the name both changed, the row is not reported. Monthly attendance sheets with day columns (`1 … 30`, `01.09`) and cells such as `X` are read with the right header row, including a title above and a weekday row below. You can pick the header row yourself in "Comparison settings", separately for each file; it is stored in the settings file, and older settings files still open. In cost centre × cost type × period tables, numeric period and cost type columns now identify rows and a leading running number does not. This lifts two limits listed under 0.7.0.
+
 ## 0.7.0 · 28 Aralık 2026
 
 - **Kodlar metin olarak karşılaştırılır.** `1E3` ile `1000` artık aynı satır sayılmaz. Yalnız yazımda ayrışan kodlar (`1 013` / `1013`, `+1013`) notta örneğiyle yazar.
