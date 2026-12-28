@@ -118,3 +118,24 @@ test('adı tanınmayan durum sütunu (Onay, Safha, GBSTA) yeniden numaralanan si
     const [h, A, B] = numaralı(t + 1500, { tekrar: 1 + t % 3, n: 50 }); h[5] = ['Onay', 'Safha', 'GBSTA'][t % 3]; const { r } = yanlis(h, A, B); assert.deepEqual(adlar(r), ['Malzeme Kodu', 'Sipariş No'], `tablo ${t}: ${h[5]}`);
   }
 });
+// Sekizinci deneme: kodla kurulan birleşim az satır eşlese de adla kurulanı geçiyordu; kodu değişen ya da düzeltilen ürün "kalktı + eklendi" çıkıyordu
+test('yeniden numaralanan siparişte ürünün kodu değişse, düzeltilse ya da boşken doldurulsa da adı aynıysa satır aynı kalır (45 tablo)', () => {
+  for (let t = 1; t <= 45; t++) {
+    const [h, A, B] = numaralı(t + 2500, { tekrar: 0, n: 40, katalog: 150 }), x = uret(t * 61 + 9), ad = r => 'Ürün ' + r[2].slice(1), yeni = new Map(), pay = [0.02, 0.06, 0.12][(t / 3 | 0) % 3], kodu = k => { if (!yeni.has(k)) yeni.set(k, x() < pay ? 'YN' + k.slice(1) : k); return yeni.get(k); };
+    const eski = A.map(([k, r]) => [k, [...r, ad(r)]]), son = B.map(([k, r]) => [k, [...r, ad(r)]]);
+    if (t % 3 === 0) son.forEach(q => { q[1][2] = kodu(q[1][2]); }); else eski.forEach(q => { if (x() < pay) q[1][2] = t % 3 === 1 ? '' : 'U' + (5000 + q[0]); });
+    const { r, n } = yanlis([...h, 'Malzeme Adı'], eski, son); assert.equal(n, 0, `tablo ${t}: ${n} satır, ${adlar(r)}`);
+  }
+});
+// Aynı kodun iki bedeni "Sipariş No + Malzeme" ile ayrılmaz; ayıran sütun anahtara girmeyince iki beden birbirinin yerine eşleniyordu
+test('küçük siparişte aynı kodun varyantlarını ayıran sütunlar anahtara girer: beden, renk + beden, varyant, vardiya (120 tablo)', () => {
+  const RENK = ['Siyah', 'Beyaz', 'Lacivert', 'Haki'], BED = ['S', 'M', 'L', 'XL'], tür = [[['Beden'], c => [BED[c % 4]]], [['Renk', 'Beden'], c => [RENK[c >> 2], BED[c % 4]]], [['Varyant Açıklaması'], c => [RENK[c >> 2] + ' ' + BED[c % 4]]], [['Vardiya'], c => [['Sabah', 'Akşam', 'Gece'][c % 3]]]];
+  let kusur = 0; for (let t = 1; t <= 120; t++) {
+    const x = uret(t * 419 + 7), R = k => Math.floor(x() * k), [ek, hucre] = tür[t % 4], A = [], n = 5 + R(9); let id = 0;
+    for (let i = 0; i < n; i++) { const g = new Set(), adet = 2 + R(5); let kod = R(40); for (let q = 0; q < adet * 3 && g.size < adet; q++) { if (x() < 0.5) kod = R(40); const v = hucre(R(16)), a = kod + '|' + v; if (g.has(a)) continue; g.add(a); A.push([id++, ['S' + (300000 + i), 10 * g.size, 'U' + (1000 + kod), ...v, 1 + R(80), DU[R(4)]]]); } }
+    const say = {}, sil = [0.05, 0.15, 0.3][t % 3], B = A.filter(() => x() > sil).map(([k, r]) => { const y = r.slice(); say[y[0]] = (say[y[0]] || 0) + 10; y[1] = say[y[0]]; if (x() < 0.6) y[y.length - 1] = DU[R(4)]; if (x() < 0.4) y[y.length - 2] = 1 + R(80); return [k, y]; });
+    if ((t >> 2) % 2) for (let i = B.length - 1; i > 0; i--) { const j = R(i + 1); [B[i], B[j]] = [B[j], B[i]]; }   // rapor başka sırayla inmiş
+    const { r, n: y } = yanlis(['Sipariş No', 'Kalem', 'Malzeme Kodu', ...ek, 'Miktar', 'Durum'], A, B); if (y) kusur++;
+  }
+  assert.equal(kusur, 0);
+});

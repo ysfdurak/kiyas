@@ -712,18 +712,70 @@ function byContent(A, B, pairs, win, rank, { cands, big, vol, stock, single, sco
     }
   }
   let best = null; for (const ks of [...other, ...near.keys()]) { const t = against(ks) * (near.has(ks) ? 0.8 : 1); if (t > 0 && (!best || t > best.t)) best = { t, ks }; }
-  // Az değerli sütun (Onay, Safha, GBSTA) satırları rastlantıyla tam ayırabilir ama ilerleyen durumdur; onsuz birleşim de kanıtlıysa anahtara girmez
-  const few = k => !named(k) && [A.columns[pairs[k].a], B.columns[pairs[k].b]].every(c => c.type === 'text' && c.distinct <= 12) && A.rows.length >= 10 * A.columns[pairs[k].a].distinct;
-  if (numara === 'yeni' && best && !near.has(best.ks)) for (const ks of near.keys()) if (ks.every(k => best.ks.includes(k)) && best.ks.every(k => ks.includes(k) || few(k))) { const t = against(ks); if (t > 0) { best = { t, ks }; break; } }
-  // Ad ile kod aynı ürünü gösterir: kodla kurulan birleşim de kanıtlıysa o seçilir (iki ürün aynı adı taşıyabilir, adın yazımı değişebilir)
-  if (best && !best.ks.every(k => named(k) || win.ks.includes(k))) for (const ks of [...near.keys(), ...other]) if (ks.length === best.ks.length && ks.every(k => named(k) || win.ks.includes(k))) { const t = against(ks); if (t > (numara === 'yeni' ? 0 : 0.5 * best.t)) { best = { t, ks }; break; } }
+  // Kazananı geçen birden çok aday varsa (Sipariş + Kod, Sipariş + Ad, Sipariş + Beden) son sözü yine satırların içeriği söyler. Yalnız birinin eşlediği satır çifti
+  // hücre hücre tartılır (kayıt eşleme ağırlığı): tutan hücre, o sütunda rastgele tutma payı ne kadar küçükse o kadar kanıttır; tutmayan, sütun ne kadar az değişiyorsa
+  // o kadar karşı kanıttır. Kodu düzeltilen ürün adla, adı değişen kodla bulunur; ilerleyen durumu taşıyan aday aynı kalan satırları yitirir. Yeniden verilen kalem
+  // numarası ne kanıt ne karşı kanıttır; yinelenen anahtarda içerikle seçilmiş eş de kendi lehine kanıt sayılmaz. Eşitlikte satırları ayıran, sonra kod/no olan,
+  // sonra kısa olan seçilir (iki ürün aynı adı taşıyabilir).
+  const of = ks => near.get(ks) || score(ks), dups = ks => (near.has(ks) ? near.get(ks).a + near.get(ks).b : 0);
+  // g sütunları tutan rastgele kaç satır çifti olur (kendisi dışında, satır başına)? Tek sütunda rastlantı payı
+  const twins = g => { const m = new Map(), T = A.rows.slice(0, 5000), idx = g.map(k => pairs[k].a); T.forEach(r => { const k = keyOf(A, r, idx); m.set(k, (m.get(k) || 0) + 1); }); let t = 0; m.forEach(n => { t += n * (n - 1); }); return t / T.length; };
+  const N = Math.min(5000, A.rows.length), luck = new Map(), chance = k => { if (!luck.has(k)) luck.set(k, Math.min(0.9, (twins([k]) + 1) / N)); return luck.get(k); };
+  const agree = (o, k) => { let n = 0, t = 0; o.mate.forEach((j, q) => { if (j >= 0) { n++; if (eq(q * step, j, k)) t++; } }); return n ? t / n : 0; };
+  const scale = (x, y) => {   // iki adayın çiftlerini tartan ağırlık; ortak sütunlar hep tutar, tabandadır
+    const free = k => !(numara === 'yeni' && line(k)), com = x.filter(k => y.includes(k)), ox = of(x), oy = of(y), own = [...x, ...y].filter(k => !com.includes(k) && free(k));
+    const W = [...own, ...pairs.map((p, k) => k).filter(k => !x.includes(k) && !y.includes(k) && free(k) && !(com.length && fixedBy(com, k)))].map((k, n) => {
+      const q = chance(k), p = Math.max(q, Math.min(0.95, n >= own.length ? Math.max(agree(ox, k), agree(oy, k)) : agree(x.includes(k) ? oy : ox, k)));
+      return { k, own: n < own.length, tut: Math.log(p / q), yok: Math.log((1 - p) / (1 - q)), by: own.slice(0, n).filter(g => fixedBy([g], k)) };
+    });
+    const base = -Math.log(Math.max(1 / N, com.length ? twins(com) : 0, com.filter(free).reduce((t, k) => t * chance(k), N)));
+    // Tutan sütunun belirlediği sütun (kodun adı) yeni bilgi vermez. Değişen satırda birkaç hücre birlikte değişir (miktar, tutar): karşı kanıt bir kez sayılır
+    return (i, j) => { const ok = new Set(); let g = base, no = 0; for (const w of W) { if (eq(i, j, w.k)) { if (!w.by.some(z => ok.has(z))) g += w.tut; ok.add(w.k); } else if (w.own) g += w.yok; else if (!w.by.some(z => ok.has(z))) no = Math.min(no, w.yok); } return [g + no, g]; };
+  };
+  const duel = (x, y) => {
+    const ox = of(x), oy = of(y), w = scale(x, y), X = [], Y = []; let g = 0;
+    ox.mate.forEach((h, q) => { const j = oy.mate[q]; if (h === j || h === -2 || j === -2) return; if (h >= 0 && !ox.pick?.[q]) X.push([q, h]); if (j >= 0 && !oy.pick?.[q]) Y.push([q, j]); });
+    const ax = new Set(ox.mate), ay = new Set(oy.mate);
+    // Öteki adayın iki satırını da boşta bıraktığı, aynı belgedeki çiftte miktarın, tutarın değişmiş olması çifti ayırmaya yetmez; anahtar hücreleri karar verir
+    const net = (L, m, all) => L.reduce((t, [q, j]) => { const [v, u] = w(q * step, j); return t + (u > -2 && m[q] < 0 && !all.has(j) && belge.every(k => eq(q * step, j, k)) ? Math.max(v, 0.5) : v); }, 0);
+    g = net(X, oy.mate, ay) - net(Y, ox.mate, ax); return Math.abs(g) < 0.4 ? 0 : g;
+  };
+  // Aday bazı satırları ayıramıyorsa (aynı ürünün iki bedeni) onları ayıran metin sütunlarıyla yarışır: renk ile beden gibi en çok iki sütun birlikte.
+  // Eklenince eşi kopan satırların geri kalanı aynıysa o sütun satırın kimliği değil değişen bilgisidir, eklenmez.
+  const widen = b => {
+    if (!dups(b)) return b; const o = of(b); let top = null;
+    // Yalnız yinelenen satırlara bakılır: sütunlar onları ayırıyorsa birleşim bütün satırları ayırır
+    const twin = [[A, 'a'], [B, 'b']].map(([T, side]) => { const idx = b.map(k => pairs[k][side]), m = new Map(); for (const r of T.rows) { if (blankKey(r, idx)) continue; const id = keyOf(T, r, idx), l = m.get(id); if (l) l.push(r); else m.set(id, [r]); } return { T, side, g: [...m.values()].filter(l => l.length > 1) }; });
+    const apart = (l, all) => { const t = twin.map(({ T, side, g }) => [g, r => keyOf(T, r, l.map(k => pairs[k][side]))]), tek = ([g, f]) => x => new Set(x.map(f)).size === (all ? x.length : 1); return all ? t.every(q => q[0].every(tek(q))) : t.some(q => !q[0].every(tek(q))); };
+    const C = cands.filter(k => !b.includes(k) && !line(k) && !vol.includes(k) && A.columns[pairs[k].a].type === 'text' && !fixedBy(b, k) && apart([k], false));
+    for (const l of [...C.map(k => [k]), ...C.flatMap((k, i) => C.slice(i + 1).map(q => [k, q]))]) {
+      if (b.length + l.length > 4 || (top && l.length > top.l.length)) break; if (!apart(l, true)) continue;
+      const ks = [...b, ...l], w = scale(b, ks); let n = 0, g = 0; o.mate.forEach((j, q) => { if (j >= 0 && !o.pick[q] && !l.every(k => eq(q * step, j, k))) { n++; g += w(q * step, j)[0]; } });
+      if (g < 0.5 && (!top || n < top.n)) top = { l, ks, n };
+    }
+    return top ? top.ks : b;
+  };
+  const tie = (x, y) => (dups(y) > 0) - (dups(x) > 0) || y.filter(k => !named(k)).length - x.filter(k => !named(k)).length || y.length - x.length || dups(y) - dups(x);
+  // Belge numarasını bırakan ya da satırları ayıramayan aday tek satırlık rastlantıyla öne geçmesin: iki sütunun karşı kanıtı (2 x ln 20) kadar üstünlük aranır
+  const load = ks => (dups(ks) ? 6 : 0) + (numara === 'yeni' && !belge.every(k => ks.includes(k)) ? 6 : 0);
+  // Yeniden numaralanan siparişte adaylar kazananla da böyle karşılaştırılır; kalem taşıyan aday yarışmaz. Kazananla aynı eşi bulan aday yalnız ötekileri sınar
+  const g0 = new Map(), pool = [...near.keys(), ...other].filter(ks => {
+    const kanit = against(ks) > 0; if (numara !== 'yeni') return kanit; if (ks.some(line)) return false;
+    const g = duel(ks, win.ks); g0.set(ks, kanit || g > 0); return (kanit && g > -3) || (g >= 0 && belge.every(k => ks.includes(k)));
+  });
+  if (numara === 'yeni' && !(pool.includes(best?.ks) && g0.get(best.ks))) { const ks = pool.find(x => g0.get(x)); best = ks ? { t: 1, ks } : null; }
+  if (best) {
+    const first = best.ks; let from = first; best = { t: best.t, ks: widen(first) };
+    for (const x of pool) if (x !== first) { const ks = widen(x); if ((duel(ks, best.ks) + load(best.ks) - load(ks) || tie(ks, best.ks)) > 0) { best = { t: against(x), ks }; from = x; } }
+    if (numara === 'yeni' && !g0.get(from) && best.ks === from) best = null;
+  }
   if (best && near.has(best.ks) && near.get(best.ks).a + near.get(best.ks).b) return { win: { ks: best.ks, ...score(best.ks) }, beaten: win.ks, dup: near.get(best.ks) };
   // Numara yeniden veriliyor, kalem anahtarda kaldı ama aynı numaralı bazı satırlarda malzeme başka: kanıt yetmedi, sonuç yine de kuşkuludur; sessiz kalınmaz (keyRival)
   let doubt = null; if (!best && numara === 'yeni') for (const [ks, r] of near) { const own = ks.filter(k => !win.ks.includes(k)); if (score(win.ks).mate.some((j, q) => j >= 0 && r.mate[q] !== j && r.mate[q] !== -2 && !own.every(k => eq(q * step, j, k)))) { doubt = { ks, mate: r.mate }; break; } }
   const lotsIn = (g, k) => { const m = new Map(), idx = g.map(q => pairs[q].a); return A.rows.some(r => { const id = keyOf(A, r, idx), v = keyOf(A, r, [pairs[k].a]); if (m.has(id) && m.get(id) !== v) return true; m.set(id, v); return false; }); };
   const beaten = best && win.ks; if (best) win = rank.find(x => x.ks === best.ks) || { ks: best.ks, ...score(best.ks) };
   // Aynı adı birkaç stok kodu taşıyorsa anahtara ad değil kod girer: "Ürün + Parti" iki ayrı kodu tek satır sayar
-  for (const w of win.ks) if (win.ks.length > 1 && stock(w) && !keyName(name(w))) { const k = pairs.findIndex((p, q) => !win.ks.includes(q) && cands.includes(q) && stock(q) && keyName(name(q)) && fixedBy([q], w) && !fixedBy([w], q)), ks = win.ks.map(q => (q === w ? k : q)); if (k >= 0 && single(ks) && score(ks).m >= 0.9 * score(win.ks).m) { win = { ks, ...score(ks) }; break; } }
+  for (const w of win.ks) if (win.ks.length > 1 && stock(w) && !keyName(name(w))) { const k = pairs.findIndex((p, q) => !win.ks.includes(q) && cands.includes(q) && stock(q) && keyName(name(q)) && fixedBy([q], w) && !fixedBy([w], q)), ks = win.ks.map(q => (q === w ? k : q)); if (k >= 0 && single(ks) && score(ks).m >= 0.9 * score(win.ks).m && (numara !== 'yeni' || !beaten || duel(ks, win.ks) >= 0)) { win = { ks, ...score(ks) }; break; } }
   // Kısa anahtar rastlantıyla benzersiz olabilir (Depo + SKU + Göz; aynı gözde başka parti var). Eşlenen satırda parti ya da başka bir kod farklıysa ve satırın geri
   // kalanı da tutmuyorsa o iki satır ayrı kayıttır: kod sütunu anahtara eklenir. Geri kalanı aynıysa değişen yalnız bilgidir. Belge ve tek sütunlu anahtara, bir de
   // yer sütunlarına (rafı değişen parti aynı partidir) uygulanmaz; malzeme kodu yalnız anahtarda parti varsa eklenir (gözdeki ürün değişebilir).
@@ -925,14 +977,14 @@ function reissued(A, B, doc, line) {
 function nearScore(A, B, ps, step, alike, prefer) {
   const say = (T, idx) => { const m = new Map(); let d = 0; for (let i = 0; i < T.rows.length; i++) { visited++; const r = T.rows[i]; if (blankKey(r, idx)) continue; const k = keyOf(T, r, idx), l = m.get(k); if (l) { l.push(i); if (++d > T.rows.length * 0.7) return null; } else m.set(k, [i]); } return { m, d }; };
   const ia = ps.map(p => p.a), a = say(A, ia), b = a && say(B, ps.map(p => p.b)); if (!b) return null;
-  const mate = new Int32Array(Math.ceil(A.rows.length / step)).fill(-1), put = (i, j) => { if (i % step === 0) mate[i / step] = j; };
+  const mate = new Int32Array(Math.ceil(A.rows.length / step)).fill(-1), pick = new Uint8Array(mate.length), put = (i, j) => { if (i % step === 0) mate[i / step] = j; };
   a.m.forEach((la, k) => {
     const lb = b.m.get(k); if (!lb) return; if (la.length === 1 && lb.length === 1) { put(la[0], lb[0]); return; }
     if (!alike || la.length * lb.length > 400) { la.forEach(i => put(i, -2)); return; }
     const c = []; for (const i of la) for (const j of lb) c.push([i, j, alike(i, j) + (i % step === 0 && prefer[i / step] === j ? 0.5 : 0)]);
-    const ua = new Set(), ub = new Set(); for (const [i, j] of c.sort((x, y) => y[2] - x[2])) if (!ua.has(i) && !ub.has(j)) { ua.add(i); ub.add(j); put(i, j); }
+    const ua = new Set(), ub = new Set(); for (const [i, j] of c.sort((x, y) => y[2] - x[2])) if (!ua.has(i) && !ub.has(j)) { ua.add(i); ub.add(j); put(i, j); if (i % step === 0) pick[i / step] = 1; }
   });
-  return { a: a.d, b: b.d, mate };
+  return { a: a.d, b: b.d, mate, pick };
 }
 function dupCount(T, idx, all = null) { const s = new Set(); let d = 0; T.rows.forEach(r => { if (all && blankKey(r, idx)) return; const k = keyOf(T, r, idx); if (s.has(k)) d++; else s.add(k); }); return d; }
 function overlap(A, B, ps) {
