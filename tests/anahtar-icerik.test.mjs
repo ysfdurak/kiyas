@@ -82,3 +82,26 @@ test('yalnız rakamdan oluşan sayı her yazımda aynı okunur; yazımı bilinme
   for (const s of ['tr', 'en']) { assert.equal(parseNumber('0094', s), 94); assert.equal(parseNumber('4500001234', s, true), 4500001234); }
   assert.equal(parseNumber('268376', undefined), 268376); assert.equal(parseNumber('268376', undefined, true), null); assert.equal(parseNumber('9'.repeat(400), 'tr'), null);
 });
+// 28 Aralık 2026, altıncı deneme: tek siparişte aynı ürünün iki kez geçmesi "Sipariş No + Malzeme"yi yarıştan çıkarıyor, yeniden numaralanan kalemle başka ürünler eşleniyordu
+const numaralı = (tohum, { sabit = false, tekrar = 1, n = 60, katalog = 300 } = {}) => {
+  const x = uret(tohum * 733 + 5), R = k => Math.floor(x() * k), A = []; let id = 0;
+  for (let i = 0; i < n; i++) { const adet = 2 + R(5), sku = []; while (sku.length < adet) { const k = R(katalog); if (!sku.includes(k)) sku.push(k); } if (i < tekrar) sku[adet - 1] = sku[0]; sku.forEach((k, q) => { const m = 1 + R(80); A.push([id++, ['S' + (300000 + i), 10 * (q + 1), 'U' + (1000 + k), m, m * (k + 3), DU[R(3)]]]); }); }
+  const say = {}, B = A.filter(() => x() > 0.05).map(([k, r]) => { const y = r.slice(); say[y[0]] = (say[y[0]] || 0) + 10; if (!sabit) y[1] = say[y[0]]; if (x() < 0.35) y[5] = DU[R(3)]; if (x() < 0.1) { y[3] = 1 + R(80); y[4] = y[3] * (+y[2].slice(1) - 997); } return [k, y]; });
+  return [['Sipariş No', 'Kalem', 'Malzeme Kodu', 'Miktar', 'Tutar', 'Durum'], A, B];
+};
+test('yeniden numaralanan siparişte aynı ürün bir siparişte iki kez geçse de satır malzemeyle eşlenir (40 tablo)', () => {
+  let kusur = 0; for (let t = 1; t <= 40; t++) { const [h, A, B] = numaralı(t, { tekrar: 1 + t % 5 }), { r, n } = yanlis(h, A, B); assert.deepEqual(adlar(r), ['Malzeme Kodu', 'Sipariş No'], `tablo ${t}`); assert.equal(r.key.reason, 'near'); assert.ok(r.diff.dupKeys); if (n) kusur++; }
+  assert.ok(kusur <= 2, `${kusur} tablo`);   // yalnız yinelenen iki satırın hangisinin silindiği belirsiz kalabilir; o satırlar notta yazar
+});
+test('numarası sabit kalan siparişte aynı ürün iki kez geçse de anahtar Sipariş + Kalem kalır (40 tablo)', () => {
+  for (let t = 1; t <= 40; t++) { const [h, A, B] = numaralı(t, { sabit: true, tekrar: t % 20, katalog: t % 2 ? 300 : 12 }), { r, n } = yanlis(h, A, B); assert.equal(n, 0, `tablo ${t}: ${adlar(r)}`); assert.deepEqual(adlar(r), ['Kalem', 'Sipariş No']); assert.equal(r.keyRival, null); }
+});
+test('kısa belgede çok yinelenen ürün: yanlış eşleşme sessiz kalmaz (60 tablo)', () => {
+  let sessiz = 0; for (let t = 1; t <= 60; t++) { const [h, A, B] = numaralı(t + 500, { n: 6, katalog: 9, tekrar: 3 }), { r, n } = yanlis(h, A, B); if (n && !r.diff.dupKeys && !r.keyRival) sessiz++; } assert.equal(sessiz, 0);
+});
+test('sayı yazılı "Sicil", "PERNR", "TCKN" kişiyi tanıtır; toplanmaz', () => {
+  for (const ad of ['Sicil', 'PERNR', 'Sicili', 'TCKN']) {
+    const h = [ad, 'Ad Soyad', 'Ünvan', 'Ücret'], A = Array.from({ length: 40 }, (_, i) => [i, [900 + i * 7, 'Kişi ' + i % 38, ['Uzman', 'Operatör'][i % 2], 30000 + i * 10]]);
+    const B = A.filter(x => x[0] !== 1).map(([i, r]) => [i, i === 39 ? [r[0], r[1], 'Uzman', r[3]] : r]), { r, n } = yanlis(h, A, B); assert.deepEqual(adlar(r), [ad]); assert.equal(n, 0);
+  }
+});

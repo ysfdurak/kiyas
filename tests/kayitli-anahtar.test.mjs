@@ -69,3 +69,11 @@ test('rafı değişen stok raporu ve numarası yenilenen teklif: uyarı çıkmaz
   const tek = [['Teklif No', 'Müşteri', 'Ürün', 'Fiyat'], ...Array.from({ length: 60 }, (_, i) => ['TK-' + (3000 + i), 'M' + (i % 6), 'U' + ((i / 6) | 0), String(10 + i)])];
   assert.equal(dosyadan(tek, tek.map((r, i) => (i ? ['TK-' + (6000 + i), ...r.slice(1)] : r)), ['Teklif No']).keyBetter, null);
 });
+test('anahtara yazılmış tarih ya da saat satırın öteki bilgileriyle birlikte değişse de söylenir (eğitim listesi, rota)', () => {
+  const E = ['İSG', 'Forklift', 'Yangın'], a = [['Sicil No', 'Ad Soyad', 'Eğitim', 'Tarih', 'Durum', 'Puan'], ...Array.from({ length: 60 }, (_, i) => [String(3000 + (i / 3 | 0)), 'Kişi ' + (i / 3 | 0), E[i % 3], `${10 + i % 18}.0${1 + i % 9}.2026`, 'Bekliyor', String(40 + i)])];
+  const b = a.map((r, i) => (i && i % 12 === 0 ? [r[0], r[1], r[2], `${10 + i % 18}.11.2026`, 'Tamam', String(99 - i / 12)] : r)), r = dosyadan(a, b, ['Tarih', 'Sicil No']);
+  assert.deepEqual(say(r), [5, 5]); assert.deepEqual(adlar(r, r.keyBetter.cols), ['Sicil No', 'Eğitim']); assert.deepEqual(r.keyBetter.yeni, [0, 0]);
+  const c = [['Rota', 'Durak Sırası', 'Müşteri Kodu', 'Müşteri', 'Koli', 'Varış Saati']]; for (let i = 0; i < 48; i++) c.push(['R0' + (1 + (i / 8 | 0)), String(1 + i % 8), 'M' + (500 + (i * 5) % 24), 'Müşteri ' + (i * 5) % 24, String(3 + i), `${8 + (i / 8 | 0)}:${['00', '15', '30'][i % 3]}`]);
+  const d = c.map((x, i) => (i && i % 9 === 0 ? [...x.slice(0, 4), String(90 - i), '17:45'] : x)), q = dosyadan(c, d, ['Müşteri Kodu', 'Varış Saati']); assert.deepEqual(adlar(q, q.keyBetter.cols), ['Rota', 'Müşteri Kodu']); assert.deepEqual(q.keyBetter.yeni, [0, 0]);
+  assert.equal(dosyadan(a, b, ['Sicil No', 'Eğitim']).keyBetter, null); assert.equal(dosyadan(c, d, ['Rota', 'Müşteri Kodu']).keyBetter, null);
+});

@@ -123,6 +123,8 @@ Satırları ayıran bütün makul adaylar `contest` içinde yarışır: her aday
 
 Kazanan belli olunca `byContent` bir kez daha sorar: başka bir aday aynı satırı başka satırla eşliyorsa hangisinin eşlerinde geri kalan hücreler tutuyor? Satır numarası her ay yeniden verilen listede numara başka satırı gösterir, adet ve tutar tutmaz; içeriği tutan aday ("Sipariş No + Durum" özeti gibi) seçilir. Aynı fonksiyon, eşlenen satırda parti ya da başka bir kod farklıysa o sütunu anahtara ekler (Depo + Göz + SKU + Parti). Rafı değişen parti aynı parti sayılır.
 
+**Satırların hepsini ayırmayan anahtar da yarışır.** Tek siparişte aynı ürün iki kez geçince "Sipariş No + Malzeme" satırları tam ayırmaz; eskiden bu yüzden elenir, geriye kalem numarası kalırdı. Şimdi `reissued` önce numaranın yeniden verilip verilmediğine bakar: satırı silinen siparişte numaralar yine 10, 20, 30 ise yeniden verilmiştir, 10, 30 kalmışsa sabittir ve kalem anahtarda kalır. Yeniden verilmişse neredeyse benzersiz birleşimler de denenir (`nearScore`), yinelenen satırlar içerikle eşlenir ve notta yazılır. Kanıt yetmezse anahtar değişmez ama "… ile bakılırsa n satır başka satırla eşleşir" cümlesi çıkar.
+
 `pickKey` tek sütunla başlar, yetmezse ikili ve üçlü birleşimlere bakar ("Depo + Gün" gibi). Tek anahtar hiç yoksa satırlar içeriğe göre hizalanır (`alignRows`): araya giren tek satır, altındakileri "değişti" göstermez. **Sonucu:** 287 gerçek iş kitabında silinen satır ve değişen hücre doğru bulundu (`GERCEK_DOSYA_TESTLERI.md`).
 
 ### 6.3 Hesap sürerken ne olur? (0.6.2)
