@@ -302,11 +302,12 @@ function headerPick(R, side) {
 function setHeader(side, v) {
   const s = state.settings, k = 'header' + side.toUpperCase(), next = { tol: s.tol || 0, ci: !!s.ci, zeros: !!s.zeros };
   for (const x of ['headerA', 'headerB']) if (Number.isInteger(s[x])) next[x] = s[x];
-  if (v == null) delete next[k]; else next[k] = v;
+  if (side === 'sub' ? v : s.subData) next.subData = true;
+  if (side !== 'sub') { if (v == null) delete next[k]; else next[k] = v; }
   state.keyPick = false; state.sameKey = null; state.dropped = null; state.settings = next; state.setMsg = ''; return run();
 }
 /** Başka dosya ya da sayfa gelince o tarafta elle seçilen başlık satırı düşer; ayar dosyasından gelen kalır. */
-function dropHeader(side) { const s = state.settings, k = 'header' + side.toUpperCase(); if (Number.isInteger(s[k]) && s.headerFrom !== 'file') { const n = { ...s }; delete n[k]; state.settings = n; } }
+function dropHeader(side) { const s = state.settings, k = 'header' + side.toUpperCase(); if ((Number.isInteger(s[k]) || s.subData) && s.headerFrom !== 'file') { const n = { ...s }; delete n[k]; delete n.subData; state.settings = n; } }
 function settingsHtml(R) {
   const { A, B, map, key } = R, inKey = new Set(key.cols), mBy = new Map(map.pairs.map((p, k) => [p.a, { ...p, k }]));
   const rows = A.columns.map((c, i) => {
@@ -320,7 +321,7 @@ function settingsHtml(R) {
   const dims = map.pairs.map((p, k) => k).filter(k => { const c = A.columns[map.pairs[k].a]; return (c.type !== 'number' || inKey.has(k)) && !(c.unique >= 0.999 && c.distinct > 1); });
   const b = R.bridge, opt = (k, sel) => `<option value="${esc(colName(A, map.pairs[k].a))}" ${sel ? 'selected' : ''}>${esc(colName(A, map.pairs[k].a))}</option>`;
   const onlyB = map.added.map(j => B.columns[j].name), onlyA = map.removed.map(i => A.columns[i].name);
-  return `<div class="formgrid">${['a', 'b'].map(side => headerPick(R, side)).join('')}</div><div class="tablewrap"><table class="dtable maptable"><caption class="sr">${esc(t('set.pairs'))}</caption><thead><tr><th scope="col">${esc(t('key.title'))}</th><th scope="col">${esc(t('set.colA'))}</th><th scope="col">${esc(t('set.colB'))}</th><td></td></tr></thead><tbody>${rows}</tbody></table></div>
+  return `<div class="formgrid">${['a', 'b'].map(side => headerPick(R, side)).join('')}${R.A.headMore.length || R.B.headMore.length || state.settings.subData ? `<label class="check"><input id="setSub" type="checkbox" ${state.settings.subData ? 'checked' : ''}> ${esc(t('set.subData'))}</label>` : ''}</div><div class="tablewrap"><table class="dtable maptable"><caption class="sr">${esc(t('set.pairs'))}</caption><thead><tr><th scope="col">${esc(t('key.title'))}</th><th scope="col">${esc(t('set.colA'))}</th><th scope="col">${esc(t('set.colB'))}</th><td></td></tr></thead><tbody>${rows}</tbody></table></div>
     ${onlyA.length ? `<p class="muted fs13">${esc(t('set.onlyA', { names: onlyA.join(', ') }))}</p>` : ''}${onlyB.length ? `<p class="muted fs13">${esc(t('set.onlyB', { names: onlyB.join(', ') }))}</p>` : ''}
     <div class="formgrid">
       <label>${esc(t('set.measure'))}<select id="setMeasure">${(R.track ? '' : `<option value="" selected>—</option>`) + nums.map(k => opt(k, R.track && R.track.k === k)).join('')}</select></label>
@@ -331,7 +332,7 @@ function settingsHtml(R) {
       <label class="check"><input id="setZeros" type="checkbox" aria-describedby="zerosHint" ${state.settings.zeros ? 'checked' : ''}> ${esc(t('set.zeros'))}</label>
       <small class="muted zhint" id="zerosHint">${esc(t('set.zerosHint'))}</small>
     </div>
-    <div class="btns"><button class="btn" type="button" id="saveSettings">${esc(t('set.save'))}</button><button class="btn" type="button" id="loadSettings">${esc(t('set.load'))}</button>${state.settings.pairs || key.reason === 'remembered' || R.A.headerManual || R.B.headerManual ? `<button class="btn" type="button" id="resetSettings">${esc(t('set.reset'))}</button>` : ''}<span class="copied" id="setMsg" role="status">${esc(state.setMsg)}</span></div>`;
+    <div class="btns"><button class="btn" type="button" id="saveSettings">${esc(t('set.save'))}</button><button class="btn" type="button" id="loadSettings">${esc(t('set.load'))}</button>${state.settings.pairs || key.reason === 'remembered' || R.A.headerManual || R.B.headerManual || state.settings.subData ? `<button class="btn" type="button" id="resetSettings">${esc(t('set.reset'))}</button>` : ''}<span class="copied" id="setMsg" role="status">${esc(state.setMsg)}</span></div>`;
 }
 /** Arama için Türkçe harfleri katlar: "hadimkoy" "Hadımköy"ü bulur. */
 const fold = katla;
@@ -454,7 +455,7 @@ function renderTable() {
 function currentSettings() {
   const R = state.res, auto = !['saved', 'manual'].includes(R.key.reason);
   // Anahtara dokunulmadıysa (otomatik önerildiyse) ölçü ya da tolerans değişince anahtar "elle seçildi" sayılmaz, yeniden önerilir
-  return settingsOf(R, { tol: state.settings.tol || 0, ci: !!state.settings.ci, zeros: !!state.settings.zeros, measure: R.track ? colName(R.A, R.map.pairs[R.track.k].a) : null, ...(state.settings.measureKind ? { measureKind: state.settings.measureKind } : {}), ...(state.settings.filter ? { filter: state.settings.filter } : {}), dim: R.bridge && R.bridge.dim != null ? colName(R.A, R.map.pairs[R.bridge.dim].a) : null, source: 'manual', ...(state.settings.keyFrom ? { keyFrom: state.settings.keyFrom } : {}), ...(state.settings.styles ? { styles: state.settings.styles } : {}), ...(Number.isInteger(state.settings.headerA) ? { headerA: state.settings.headerA } : {}), ...(Number.isInteger(state.settings.headerB) ? { headerB: state.settings.headerB } : {}), ...(state.settings.headerFrom ? { headerFrom: state.settings.headerFrom } : {}), ...(auto ? { keyAuto: true } : {}), ...(!state.settings.pairs || state.settings.pairsAuto ? { pairsAuto: true } : {}), ...(state.settings.measure == null || state.settings.measureAuto ? { measureAuto: true } : {}) });
+  return settingsOf(R, { tol: state.settings.tol || 0, ci: !!state.settings.ci, zeros: !!state.settings.zeros, measure: R.track ? colName(R.A, R.map.pairs[R.track.k].a) : null, ...(state.settings.measureKind ? { measureKind: state.settings.measureKind } : {}), ...(state.settings.filter ? { filter: state.settings.filter } : {}), dim: R.bridge && R.bridge.dim != null ? colName(R.A, R.map.pairs[R.bridge.dim].a) : null, source: 'manual', ...(state.settings.keyFrom ? { keyFrom: state.settings.keyFrom } : {}), ...(state.settings.styles ? { styles: state.settings.styles } : {}), ...(Number.isInteger(state.settings.headerA) ? { headerA: state.settings.headerA } : {}), ...(Number.isInteger(state.settings.headerB) ? { headerB: state.settings.headerB } : {}), ...(state.settings.subData ? { subData: true } : {}), ...(state.settings.headerFrom ? { headerFrom: state.settings.headerFrom } : {}), ...(auto ? { keyAuto: true } : {}), ...(!state.settings.pairs || state.settings.pairsAuto ? { pairsAuto: true } : {}), ...(state.settings.measure == null || state.settings.measureAuto ? { measureAuto: true } : {}) });
 }
 function onSettingsChange(fn, msg = '') { state.dropped = null; const s = currentSettings(); fn(s); state.settings = s; state.setMsg = msg; return run(); }
 
@@ -537,6 +538,7 @@ document.addEventListener('change', e => {
     if (v == null || v < 0) { el.value = fmt(lang, state.settings.tol || 0, false, 10); const m = $('#setMsg'); state.setMsg = t('set.tolBad'); if (m) m.textContent = state.setMsg; return; }
     onSettingsChange(s => { s.tol = v; }); return;
   }
+  if (el.id === 'setSub') { setHeader('sub', el.checked).then(() => { const x = $('#setSub') || $('#setHeaderA'); if (x) x.focus({ preventScroll: true }); }); return; }
   if (el.id === 'setCi') { onSettingsChange(s => { s.ci = el.checked; }); return; }
   if (el.id === 'setZeros') { onSettingsChange(s => { s.zeros = el.checked; }); return; }
   if (el.id === 'settingsInput') {
@@ -552,6 +554,7 @@ document.addEventListener('change', e => {
       if (s.styles && typeof s.styles === 'object' && !Array.isArray(s.styles)) { const st = Object.fromEntries(Object.entries(s.styles).filter(([k, v]) => typeof k === 'string' && (v === 'tr' || v === 'en')).slice(0, 200)); if (Object.keys(st).length) next.styles = st; }
       // Elle seçilmiş başlık satırı (0'dan sayılır); eski ayar dosyasında yoktur, başlık o zaman kendiliğinden bulunur
       for (const k of ['headerA', 'headerB']) if (Number.isInteger(s[k]) && s[k] >= 0 && s[k] < 100000) { next[k] = s[k]; next.headerFrom = 'file'; }
+      if (s.subData === true) { next.subData = true; next.headerFrom = 'file'; }
       // Ayardaki sütunlar bu dosyalarda yoksa uygulanmaz: eskiden "Ayar uygulandı" deyip bütün eşleştirmeyi kaldırıyordu
       const miss = state.res ? missingNames(tableFor(rowsOf('a'), next, 0), tableFor(rowsOf('b'), next, 1), next) : [];
       if (miss.length) { state.setMsg = t(Number.isInteger(next.headerA) || Number.isInteger(next.headerB) ? 'set.mismatchHead' : 'set.mismatch', { names: miss.map(n => `"${n}"`).join(', ') }); $('#setMsg').textContent = state.setMsg; return; }

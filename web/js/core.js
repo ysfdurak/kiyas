@@ -230,13 +230,14 @@ function dayRun(r) {
     if (L.length < 3) return null; const at = L.map(h => h[0]), from = at[0], to = at[at.length - 1], k = ok(L.map(h => h[1])) ? 1 : 2, d = ok(L.map(h => h[k])); if (!d) return null;
     // Günlerin arasına yazılı sütun (hafta toplamı) girebilir: yalnız hiç gün atlanmamış uzun dizide
     let ara = 0; for (let c = from; c <= to; c++) if (!isBlank(r[c]) && !at.includes(c)) ara++; if (ara && !(d.tam && at.length >= 5 && ara <= at.length / 2)) return null;
-    return { from, to, at, pos: L.map(h => h[k]), n: at.length };
+    return { from, to, at, pos: L.map(h => h[k]), n: at.length, yalin: L === yalin };
   };
   return dene(yalin) || dene(hepsi);
 }
 /** Gün adı satırı mı: gün sütunlarında Pzt, Sal … takvim sırasıyla, öteki sütunlar (en çok bir etiket dışında) boş. Hep "P" yazan satır bir kişinin devam satırıdır. */
 function weekdayRow(r, g) {
-  if (!r) return false; const gun = new Set(g.at); let n = 0, disi = 0; for (let c = 0; c < r.length; c++) if (!isBlank(r[c]) && !gun.has(c)) { if (c < g.from || c > g.to) { if (++disi > 1) return false; } else if (gunAdi(r[c]).length) return false; }
+  if (!r || g.n < 5 || (!g.yalin && g.n < 7)) return false;   // birkaç sütunluk listede (1. Ziyaret, 2. Ziyaret) sıralı gelen gün adı rastlantı olabilir
+  const gun = new Set(g.at); let n = 0, disi = 0; for (let c = 0; c < r.length; c++) if (!isBlank(r[c]) && !gun.has(c)) { if (c < g.from || c > g.to) { if (++disi > 1) return false; } else if (gunAdi(r[c]).length) return false; }
   let taban = null, once = 0; for (let i = 0; i < g.n; i++) {
     const v = r[g.at[i]]; if (i && g.pos[i] < once) taban = null; once = g.pos[i]; if (isBlank(v)) continue;   // ay dönünce sıra yeniden kurulur (ay 28-31 gün)
     const t = gunAdi(v).map(k => (k - g.pos[i] % 7 + 7) % 7); taban = taban ? taban.filter(x => t.includes(x)) : t; if (!taban.length) return false; n++;
@@ -258,7 +259,7 @@ function subDayRow(r, days, g, ad) {
 function dayHeader(rows, i, wide = 0) {
   const r = rows[i], g = dayRun(r); if (!g) return null;
   const yazi = v => typeof v === 'string' && v.trim() && parseNumber(v) == null, up = rows[i - 1] && weekdayRow(rows[i - 1], g) ? rows[i - 2] : rows[i - 1];
-  let skip = 0, sub = null, alt = null; for (; skip < 2; skip++) { const x = rows[i + 1 + skip]; if (weekdayRow(x, g)) continue; const m = !sub && subDayRow(x, r, g, c => yazi(r[c]) || (up && yazi(up[c]))); if (!m) break; sub = m; alt = x; }
+  let skip = 0, sub = null, alt = null; for (; skip < 2; skip++) { const x = rows[i + 1 + skip]; if (weekdayRow(x, g) && !weekdayRow(rows[i + 2 + skip], g)) continue; const m = !sub && subDayRow(x, r, g, c => yazi(r[c]) || (up && yazi(up[c]))); if (!m) break; sub = m; alt = x; }
   if (!sub && r.filter(v => !isBlank(v)).length < wide * 0.5) return null;
   if (!sub) for (let k = 1; k < g.n; k++) for (let c = g.at[k - 1] + 1; c < g.at[k]; c++) if (isBlank(r[c]) && rows.slice(i + 1 + skip, i + 21 + skip).some(x => x && !isBlank(x[c]))) return null;   // günün altında adı okunamayan sütunlar var
   const body = rows.slice(i + 1 + skip, i + 21 + skip).filter(x => x && x.some(v => !isBlank(v))); if (!body.length || body.slice(0, 5).some(dayRun)) return null;
@@ -272,7 +273,7 @@ function dayHeader(rows, i, wide = 0) {
   if (body.length > 2 && ilk.length >= 3 && ilk.filter(v => gorulen.has(bicim(v))).length < 0.2 * ilk.length) return null;
   const adSatiri = [r, alt, up].find(l => has(l) >= Math.max(1, 0.5 * dis.length)); if (!adSatiri) return null; if (adSatiri === r && !sub) return { h: i, names: null, skip, g, cols: new Set(cols) };
   const names = []; for (let c = 0; c < Math.max(width, r.length); c++) { const gun = g.at.filter(x => x <= c).pop(); names.push(sub && sub.has(c) ? `${String(r[gun]).trim()} ${sub.get(c)}` : !isBlank(r[c]) ? r[c] : c < g.from || c > son ? (adSatiri !== r && !isBlank(adSatiri[c]) ? String(adSatiri[c]).trim() : up && adSatiri === r && yazi(up[c]) ? String(up[c]).trim() : null) : null); }
-  return { h: i, names, skip, g, cols: new Set(cols) };
+  return { h: i, names, skip, g, cols: new Set(cols), sub: !!sub };
 }
 /** Başlık kararı tek yerde: { h, names, skip, first }. first: başlıksız listede verinin başladığı satır, yoksa null. */
 function headerInfo(rows) {
@@ -351,8 +352,9 @@ const VERSION_NAME = /(^|[^\p{L}])(sürüm\p{L}{0,2}|surum|versiyon\p{L}{0,2}|ve
 export function toTable(rawRows, opts = {}) {
   // opts.headerRow: kullanıcının seçtiği başlık satırı (0'dan). Dosyada öyle dolu bir satır yoksa yok sayılır, başlık yeniden aranır
   const elle = Number.isInteger(opts.headerRow) && (rawRows[opts.headerRow] || []).some(v => !isBlank(v)) ? opts.headerRow : null;
-  const info = elle == null ? headerInfo(rawRows) : dayHeader(rawRows, elle) || { h: elle, names: null, skip: 0, first: null }, noHeader = info.first != null;   // başlıksız liste: ilk satır da veridir
-  const h = noHeader ? info.first - 1 : info.h, merged = noHeader || info.names || info.skip ? null : subHeader(rawRows, h);
+  const info = elle == null ? headerInfo(rawRows) : dayHeader(rawRows, elle) || { h: elle, names: null, skip: 0, first: null }; if (opts.subData && info.skip) Object.assign(info, { skip: 0, names: info.sub ? null : info.names });   // kullanıcı: başlığın altındaki satır da kayıttır
+  const noHeader = info.first != null;   // başlıksız liste: ilk satır da veridir
+  const h = noHeader ? info.first - 1 : info.h, merged = noHeader || info.names || info.skip || opts.subData ? null : subHeader(rawRows, h);
   const head = noHeader ? [] : merged || info.names || rawRows[h] || [], start = h + (merged ? 2 : 1) + info.skip;
   const fill = fillMerged(rawRows, start); rawRows = fill.rows;
   // Başlığın altında veri sayılmayan satırlar (gün adları, alt başlık): sessizce atlanmaz, notta yazar
@@ -390,14 +392,7 @@ export function toTable(rawRows, opts = {}) {
     if (!n || (iso.size < 5 && !/tarih|date|dat\b|gün/i.test(col.name))) return;
     rows.forEach(r => { if (r[i] != null) r[i] = iso.get(typeof r[i] === 'number' ? String(r[i]) : r[i].trim()); });
   });
-  // "09.2026", "9/2026" ay adıdır: ondalık sayı (9,2026) sanılırsa toplanır ve satırı tanıtamaz. Sütunun bütün değerleri böyleyse metin sayılır, tek haneli ay iki haneye tamamlanır
-  columns.forEach((col, i) => {
-    const m = new Map(); let n = 0, lo = 9999, hi = 0;
-    for (const r of rows) { const v = r[i]; if (v == null) continue; n++; if (m.has(v)) continue; const x = /^\s*(0?[1-9]|1[0-2])([./])((?:19|20)\d{2})\s*$/.exec(typeof v === 'number' ? v.toFixed(4) : v); if (!x || (typeof v === 'number' && Math.abs(v * 1e4 - Math.round(v * 1e4)) > 1e-6)) return; m.set(v, x[1].padStart(2, '0') + x[2] + x[3]); lo = Math.min(lo, +x[3]); hi = Math.max(hi, +x[3]); }
-    if (!n || hi - lo > 10 || nameKind(col.name) || (n < 8 && !isPeriodName(col.name) && !/dönem|donem|period|tarih|date/iu.test(col.name))) return;
-    col.month = true; rows.forEach(r => { if (r[i] != null) r[i] = m.get(r[i]); });
-  });
-  columns.forEach((col, i) => { col.pctCells = (opts.pct && opts.pct[col.src]) || 0; Object.assign(col, profile(rows.map(r => r[i]), col.pctCells, null, col.name)); if (col.month) Object.assign(col, asText(rows, i));
+  columns.forEach((col, i) => { col.pctCells = (opts.pct && opts.pct[col.src]) || 0; Object.assign(col, profile(rows.map(r => r[i]), col.pctCells, null, col.name));
     // Noktalı kod ("101.1" ile "101.10" iki ayrı poz, "1.2.10" bir hesap kodu) sayı değildir: adı kod/no olan ve metin olarak ondalık taşıyan sütun metin kalır
     if (col.type === 'number' && !col.integer && !col.percent && KEY_NAME.test(col.name) && rows.some(r => typeof r[i] === 'string')) Object.assign(col, { type: 'text', style: 'tr', evidence: false, ambiguous: null, integer: false, decimals: 0, distinct: new Set(rows.map(r => (r[i] == null ? null : String(r[i]).trim())).filter(v => v != null)).size }, {});
     // Sürüm numarası ondalık sayı değildir: 1.1 ile 1.10 iki ayrı sürümdür (adı sürüm/revizyon ile biten ve noktalı yazılmış sütun)
@@ -444,6 +439,31 @@ function dropRows(T, set) {
   const text = T.columns.findIndex(c => c.type === 'text'), keep = T.rows.map((r, i) => i).filter(i => !set.has(i));
   set.forEach(i => T.totals.push({ label: String(T.rows[i][text >= 0 ? text : 0] ?? '').trim().replace(/\s+/g, ' '), no: T.rowNo[i], parent: true }));
   T.rows = keep.map(i => T.rows[i]); T.rowNo = keep.map(i => T.rowNo[i]); T.skippedTotals = T.totals.length; T.sumCols = set.cols;   // üst satır bu sütunların toplamı: toplanabildiklerinin kanıtı
+}
+
+/**
+ * "09.2026" ve "9/2026" ay mı, ondalık sayı mı (9,2026)? Ay sayı sanılırsa toplanır ve satırı tanıtamaz; sayı ay sanılırsa bütün satırlar "değişti" çıkar. İkincisi daha kötüdür:
+ * emin olunmayan sütun sayı kalır. Karar iki dosya için birliktedir (monthPairs); dosya başına verilince bir dosyada ay, ötekinde sayı oluyordu (sürüm denemesi 12).
+ * Sayı hücresi yalnız dört ondalıkla duruyorsa aydır: 1,2 "1.2000" diye okunmaz, 9,202 (2020 mi, 9,202 mi) belirsizdir. Birkaç aykırı hücre ("-", "Süresiz") kararı bozmaz.
+ * Dönüş: { m: değer → "09.2026", sifir: başında sıfırı ya da eğik çizgisi olan yazım var } ya da null.
+ */
+const MONTH_CELL = /^\s*(0?[1-9]|1[0-2])([./])((?:19|20)\d{2})\s*$/, MONTH_NAME = /(^|[^\p{L}])(dönem\p{L}*|donem\p{L}*|period|periode|perio|monat|skt|expiry|expiration|vade\p{L}*|termin\p{L}*)($|[^\p{L}])/iu;
+function monthCells(T, i) {
+  const m = new Map(), yil = new Map(); let n = 0, ay = 0, sifir = false;
+  for (const r of T.rows) { const v = r[i]; if (v == null || isErr(v)) continue; n++; if (m.has(v)) { ay++; continue; } const x = MONTH_CELL.exec(String(v)); if (!x) continue; ay++; m.set(v, x[1].padStart(2, '0') + x[2] + x[3]); yil.set(+x[3], 1); if (typeof v === 'string' && (x[1][0] === '0' || x[2] === '/')) sifir = true; }
+  if (!ay || n - ay > Math.max(ay >= 3 ? 1 : 0, 0.1 * n)) return null;
+  // Dönemler birkaç yıla yayılır; uzak yıl ("12.2099": süresiz) sütunu bozmaz ama yılların çoğu birbirine yakın olmalıdır
+  const y = [...yil.keys()].sort((p, q) => p - q), orta = y[y.length >> 1]; return y.filter(q => Math.abs(q - orta) <= 10).length >= 0.5 * y.length ? { m, sifir } : null;
+}
+/** İki dosyada da ay olan eşli sütunları metne çevirir, tek haneli ayı iki haneye tamamlar. kapali: Aylar ekranında öteki dosyalardan birinde tutmayan sütun adları. Dönüş: çevrilen sütunlar (B'deki ad). */
+function monthPairs(A, B, map, kapali = []) {
+  const out = []; map.pairs.forEach(p => {
+    const ca = A.columns[p.a], cb = B.columns[p.b]; if (kapali.includes(cb.name) || nameKind(ca.name) || nameKind(cb.name) || ca.pctCells || cb.pctCells) return;
+    const x = monthCells(A, p.a), y = x && monthCells(B, p.b); if (!y) return;
+    const ad = c => MONTH_NAME.test(c.name) || DATE_NAME.test(c.name) || isPeriodName(c.name); if (!ad(ca) && !ad(cb) && !x.sifir && !y.sifir) return;
+    [[A, p.a, x.m], [B, p.b, y.m]].forEach(([T, i, m]) => { T.rows.forEach(r => { if (r[i] != null) r[i] = m.get(r[i]) ?? (isErr(r[i]) ? r[i] : String(r[i]).trim()); }); Object.assign(T.columns[i], asText(T.rows, i), { month: true, percent: false, flag: false, numBad: null }); const n = T.rows.filter(r => r[i] != null).length; T.columns[i].unique = T.columns[i].distinct / Math.max(1, n); });
+    out.push(cb.name);
+  }); return out;
 }
 
 /** Sütun profili: tür (number/date/text), sayı biçimi, boşluk oranı, benzersizlik, yüzde sütunu mu. pctCells: Excel yüzde biçimli hücre sayısı.
@@ -1628,10 +1648,10 @@ function sameRows(A, B, map, d, key, o) {
  * başlıkta ya da ilk 60 satırdan birinde daha çok tutuyorsa o satır kullanılır.
  */
 export function tableFor(raw, settings, side, pct) {
-  const h = side ? settings.headerB : settings.headerA, T = toTable(raw, { headerRow: h, pct }), ad = settings.pairsAuto || !settings.pairs ? null : new Set(settings.pairs.map(p => norm(p[side])));
+  const h = side ? settings.headerB : settings.headerA, T = toTable(raw, { headerRow: h, pct, subData: settings.subData }), ad = settings.pairsAuto || !settings.pairs ? null : new Set(settings.pairs.map(p => norm(p[side])));
   if (!ad || !ad.size || !(Number.isInteger(h) || settings.source === 'file')) return T; const n = l => l.filter(x => ad.has(norm(x))).length, tut = X => n(X.columns.map(c => c.name)); let en = T, k = tut(T); if (k === ad.size) return T;
-  const O = toTable(raw, { pct }); if (tut(O) > k) { en = O; k = tut(O); }
-  for (let i = 0; i < Math.min(60, raw.length) && k < ad.size; i++) if (raw[i] && n([...new Set(raw[i].filter(v => !isBlank(v)))]) > k) { const X = toTable(raw, { headerRow: i, pct }); if (tut(X) > k) { en = X; k = tut(X); } }
+  const O = toTable(raw, { pct, subData: settings.subData }); if (tut(O) > k) { en = O; k = tut(O); }
+  for (let i = 0; i < Math.min(60, raw.length) && k < ad.size; i++) if (raw[i] && n([...new Set(raw[i].filter(v => !isBlank(v)))]) > k) { const X = toTable(raw, { headerRow: i, pct, subData: settings.subData }); if (tut(X) > k) { en = X; k = tut(X); } }
   return en;
 }
 /**
@@ -1651,7 +1671,7 @@ export function compare(rawA, rawB, settings = {}, meta = {}) {
   // Bölge satırları iki dosyada da tanınırsa çıkar; yalnız birinde tanınırsa (toplam tutmuyorsa) satır kıyasta kalır ki fark görünsün
   { const pa = parentRows(A), pb = parentRows(B); if (pa && pb) { dropRows(A, pa); dropRows(B, pb); } }
   settings = fitSettings(A, B, settings); const auto = mapColumns(A, B);
-  const map = settings.pairs ? applyPairs(A, B, settings.pairs, auto, settings.source) : auto;
+  const map = settings.pairs ? applyPairs(A, B, settings.pairs, auto, settings.source) : auto, months = monthPairs(A, B, map, meta.noMonth);
   const styleAsk = resolveStyles(A, B, map, settings.styles);
   const dates = dateIssues(A, B, map);
   // meta.keys: kullanıcının aynı başlıklı raporlarda elle seçtiği anahtarlar [[başlık imzası, [sütun adları]]]; bütün sütunları eşliyse kullanılır
@@ -1676,7 +1696,7 @@ export function compare(rawA, rawB, settings = {}, meta = {}) {
   // Yalnız değer benzerliğiyle tahmin edilmiş eşleşme (ör. "Tutar" ↔ "Maaş") iki dosyayı ilişkili kılmaz.
   // Kullanıcı ayara dokunduysa (eşleştirmeyi elle onayladıysa) durdurulmaz.
   const blocked = !settings.pairs && !map.pairs.some(p => p.how !== 'similar') ? 'noCommon' : null;
-  const res = { A, B, map, key, diff: d, bridge: br, track, unit, pv: br && track ? priceVolume(A, B, map, d, kinds, measure) : null, fxLoss: formulaLoss(A, B, map, d, meta.fxA, meta.fxB), askKind: ask ?? null, opts: { tol, ci, zeros }, blocked, styleAsk, zeroKeys: zeros ? [] : zeroKeyPairs(A, B, map, d, key.cols), spellKeys: spellKeyPairs(A, B, map, d, key.cols), okuma, dates, keyShown: keyShown(A, B, map, d, key), keyRival: keyRival(A, B, map, d, key.rivals), keyBetter: blocked ? null : keyBetter(A, B, map, d, key, { ci, zeros }), sameName: null, setDrop: settings.dropped };
+  const res = { A, B, map, key, diff: d, bridge: br, track, unit, pv: br && track ? priceVolume(A, B, map, d, kinds, measure) : null, fxLoss: formulaLoss(A, B, map, d, meta.fxA, meta.fxB), askKind: ask ?? null, opts: { tol, ci, zeros }, blocked, styleAsk, zeroKeys: zeros ? [] : zeroKeyPairs(A, B, map, d, key.cols), spellKeys: spellKeyPairs(A, B, map, d, key.cols), okuma, dates, keyShown: keyShown(A, B, map, d, key), keyRival: keyRival(A, B, map, d, key.rivals), keyBetter: blocked ? null : keyBetter(A, B, map, d, key, { ci, zeros }), sameName: null, setDrop: settings.dropped, months };
   // Fark yalnız yazımdaysa (00123 ile 123, 1 013 ile 1013) onun kendi notu ve düğmesi vardır, ikinci kez söylenmez
   if (!blocked && !res.keyBetter) { const x = sameRows(A, B, map, d, key, { ci, zeros }); if (x && res.zeroKeys.length + res.spellKeys.length < x.n / 2) res.sameName = x; }
   res.moves = splitMoved(A, B, map, key.cols, d); return res;

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { compare, toTable, tableFor, missingNames, settingsOf, swapSettings } from '../web/js/core.js';
 import { makeT, keyLine, resultNotes } from '../web/js/i18n.js';
 import { diffSheets } from '../web/js/export.js';
+import { seriesOf } from '../web/js/sicrama.js';
 
 const tr = makeT('tr'), en = makeT('en');
 const rng = s => { let a = s * 2654435761 >>> 0; const r = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; r(); return { p: x => r() < x, n: (x, y) => x + Math.floor(r() * (y - x + 1)), c: l => l[Math.floor(r() * l.length)] }; };
@@ -135,7 +136,6 @@ test('bütçe: dönem "09.2026", "9/2026", 9 yazılı; aynı aylar ve 9-11 ile 1
     for (let m = 0; m < q.n(8, 30); m++) for (let c = 0; c < 6; c++) { if (q.p(0.15)) continue; const x = [1000 + m * 10, 770100 + c * 10], w = {}; for (const a of [9, 10, 11, 12]) w[a] = [q.n(1, 900) * 1000, q.n(1e4, 9e7) / 100]; for (const a of [9, 10, 11]) A.push([...x, y(a), ...w[a]]); for (const a of kay ? [10, 11, 12] : [9, 10, 11]) { const z = [...w[a]]; if (q.p(0.4)) { z[1] = Math.round(z[1] * 100 + 100) / 100; if (a < 12) deg++; } B.push([...x, y(a), ...z]); } }
     const no = L => [h, ...L.map((r, i) => (sira ? [i + 1, ...r] : r))], r = compare(no(A), no(B)), e = kay ? A.length / 3 : 0; assert.deepEqual(sayi(r), [deg, e, e], `${ne} kay ${kay} sıra ${sira} ${s}: ${adlar(r, r.key.cols)}`);
   }
-  assert.equal(toTable([['Ürün', 'Kur'], ...Array.from({ length: 20 }, (_, i) => ['Ü' + i, i % 2 ? '1.2034' : '9.2026'])]).columns[1].type, 'number', 'dört ondalıklı sayı ay sanılmaz');
 });
 test('ayar başka rapora taşınmaz: dokunulmayan eşleştirme kullanılmaz, uymayan ayar bırakılıp söylenir, yarım anahtar kurulmaz', () => {
   const S = [['Kod', 'Ad', 'Tutar'], ['A1', 'Kira', 10], ['A2', 'Enerji', 20], ['A3', 'Bakım', 30]], P = [['Personel', 'Bölüm', 'Saat'], ['Ali', 'Depo', 8], ['Ece', 'Ofis', 7], ['Can', 'Depo', 6]], P2 = kopya(P); P2[2][2] = 5;
@@ -156,4 +156,28 @@ test('uyarının örneği kaydın adıdır; numarası süren listede yeni kayıt
     const biten = new Set([5e4 + 3, 5e4 + 9, 5e4 + 20]), S2 = S.filter(r => !biten.has(r[0])).map(r => r.slice()); let y = no; for (const b of biten) { y++; S.filter(r => r[0] === b).forEach(r => S2.push([y, ...r.slice(1)])); } assert.equal(compare(S, S2).sameName, null, 'aynen yinelenen sipariş ' + s);
     const K = bordro(80, q), L = ay(K, q); L[L.length - 1][1] = K[7][1]; L[L.length - 1][2] = K[7][2]; assert.equal(compare([H, ...K], [H, ...L]).sameName, null, 'adaş ' + s);
   }
+});
+
+/* ---------- Sürüm denemesi 12 ---------- */
+const kart = (ad, f, g, n = 30) => { const A = Array.from({ length: n }, (_, i) => ['K-' + (100 + i), 'Ürün ' + i, f(i), i * 3 + 1]), B = kopya(A); g(B); const h = ['Kod', 'Ad', ad, 'Adet']; return compare([h, ...A], [h, ...B]); };
+test('1,2 ay değildir: Kalınlık, Çap, Katsayı, Parite sayı kalır, tek değişen satır tek görünür', () => {
+  for (const ad of ['Kalınlık', 'Çap', 'Katsayı', 'Parite', 'Puan', 'Süre', 'Net', 'Period']) for (const [ne, f] of [['hep 1,2', () => 1.2], ['x,2', i => i % 12 + 1.2], ['parite', i => +(1.2015 + i % 10 / 1e4).toFixed(4)], ['metin', i => '1.20' + (15 + i % 10)]]) {
+    if (ad === 'Period' && (ne === 'parite' || ne === 'metin')) continue; const r = kart(ad, f, B => { B[4][2] = 1.5; }); assert.deepEqual(sayi(r), [1, 0, 0], `${ad} ${ne}`); assert.deepEqual([r.A.columns[2].type, r.B.columns[2].type, r.months.length], ['number', 'number', 0], `${ad} ${ne}`);
+  }
+});
+test('dönem kararı iki dosya için birlikte: tek aykırı hücre bütün satırları değiştirmez; yazım farkı değişiklik değildir', () => {
+  for (const ad of ['SKT', 'Dönem']) for (const f of [i => (i % 12 + 1) + '.2026', i => +((i % 12 + 1) + '.2026'), i => iki(i % 12 + 1) + '.2027', i => (i % 12 + 1) + '/2026']) for (const o of ['-', 'Süresiz', '2027', '12.2099', '00.2026', '15.03.2027', null]) assert.deepEqual(sayi(kart(ad, f, B => { B[6][2] = o; })), [1, 0, 0], `${ad} ${f(0)} ${o}`);
+  for (const n of [4, 12]) assert.deepEqual(sayi(kart('Dönem', i => (i % 12 + 1) + '.2026', B => { for (let i = 0; i < n; i++) B[i][2] = '-'; })), [n, 0, 0], n + ' aykırı');
+  const y = kart('Dönem', i => (i % 12 + 1) + '.2026', B => B.forEach(r => { r[2] = iki(+r[2].split('.')[0]) + '.2026'; })); assert.deepEqual(sayi(y), [0, 0, 0]); assert.equal(y.A.rows[0][2], '01.2026');
+  assert.equal(kart('Dönem', () => 9.202, B => { B[1][2] = 9.5; }).A.columns[2].type, 'number', '9,202 (2020 mi?) belirsiz: sayı kalır');
+});
+test('Aylar: dönem bir dosyada tutmuyorsa hiçbirinde çevrilmez, kalemler bölünmez', () => {
+  const ay = t => ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs'][t] + ' 2026', kur = bozuk => Array.from({ length: 5 }, (_, t) => ({ name: ay(t), pct: [], rows: [['Masraf Yeri', 'Dönem', 'Tutar'], ...Array.from({ length: 36 }, (_, i) => ['MY' + (i / 3 | 0), [9, 10, 11][i % 3] + '.2026', 1000 + i * 10 + t]), ...(t === bozuk ? Array.from({ length: 9 }, (_, i) => ['X' + i, 'yok', 5]) : [])] }));
+  for (const b of [-1, 0, 1, 2, 3, 4]) { const S = seriesOf(kur(b)); assert.ok(S.ok, b); const M = S.items.filter(it => it.label.startsWith('MY')); assert.ok(b < 0 ? M.length === 36 : [12, 36].includes(M.length), `bozuk dosya ${b}: ${M.length}`); assert.ok(M.every(it => it.v.every(v => v != null)), `bozuk dosya ${b}: kalem bölünmedi`); }
+});
+test('birkaç sütunluk listede ilk kayıt düşmez; elle "alttaki satır da kayıttır" denebilir', () => {
+  for (const ilk of [['Pzt', 'Sal', 'Çar'], ['C', 'C', 'P'], ['S', 'S', 'M']]) for (const h of [['Ad', '1. Ziyaret', '2. Ziyaret', '3. Ziyaret'], ['Ad', 1, 2, 3]]) { const T = toTable([h, ['Ali', ...ilk], ['Ece', 'Sal', 'Per', 'Cum'], ['Can', 'P', 'S', 'S']]); assert.deepEqual([T.rows.length, T.headMore.length], [3, 0], ilk.join()); }
+  const s5 = toTable([['Ad', 1, 2, 3, 4, 5], ...['Ali', 'Ece', 'Can', 'Nil'].map(x => [x, ...GUN.slice(0, 5)])]); assert.equal(s5.rows.length, 4, 'gün adı satırının altında yine gün adları varsa hepsi kayıttır');
+  const h = ['Ad', ...g30(d => d)], wk = ['Ali', ...g30(d => GUN[d % 7])], v = Array.from({ length: 9 }, (_, i) => ['K' + i, ...g30(() => 'X')]), a = [h, wk, ...v]; assert.equal(toTable(a).rows.length, 9);
+  for (const s of [{ subData: true }, { subData: true, headerA: 0, headerB: 0 }]) { const r = compare(a, a, s); assert.deepEqual([r.A.rows.length, r.A.headMore.length, r.A.headerRow], [10, 0, 0]); } const k = settingsOf(compare(a, a), { subData: true }); assert.equal(compare(a, a, { ...k, source: 'file' }).A.rows.length, 10);
 });

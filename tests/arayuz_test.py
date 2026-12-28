@@ -390,6 +390,12 @@ def main():
             kontrol(f'{ad} değişip başka rapor açılınca sonuç doğru', [cip(k) for k in ('changed', 'added', 'removed', 'same')] == ['2', '0', '0', '7'] and 'Personel ile eşleştirildi' in metin(page, '#keyline'), metin(page, '#summary') + metin(page, '#keyline') + metin(page, '#chips'))
             kontrol(f'{ad}: uymayan ayar söylenir', ('uymadı' in metin(page, '#notices')) == (ad in ('sütun eşleştirme', 'ayar dosyası')), metin(page, '#notices'))
         yukle(page, p('puw_a.csv'), p('puw_b.csv')); kontrol('başlığın devamı sayılan satır söylenir', '2. satır (Pzt · Sal · Çar · Per) veri sayılmadı' in metin(page, '#notices') and cip('same') == '7', metin(page, '#notices'))
+        ayar_ac(page); page.check('#setSub'); bekle(page); kontrol('"alttaki satır da kayıttır" seçilince satır geri gelir', cip('same') == '8' and 'veri sayılmadı' not in metin(page, '#notices') and page.is_checked('#setSub'), metin(page, '#chips'))
+        with page.expect_download() as dl:
+            page.click('#saveSettings')
+        with open(dl.value.path(), encoding='utf-8') as f:
+            kontrol('seçim ayar dosyasına yazılır', json.load(f).get('subData') is True)
+        page.uncheck('#setSub'); bekle(page); kontrol('geri alınır', cip('same') == '7')
         page = yeni(); page.goto(url); bekle(page); yukle(page, p('ust3_a.csv'), p('ust3_b.csv')); ayar_ac(page); page.set_input_files('#settingsInput', p('baslik.json')); page.wait_for_timeout(400); bekle(page)
         kontrol('ayarın başlığı başka satırdaysa sütun adlarıyla bulunur', page.evaluate('[window.__kiyas.state.res.A.headerRow, window.__kiyas.state.res.B.headerRow]') == [3, 1] and 'Ayar uygulandı' in metin(page, '#setMsg') and cip('added') == '2', metin(page, '#setMsg') + metin(page, '#chips'))
         page = yeni(); page.goto(url); bekle(page); yukle(page, p('pu_a.csv'), p('pu_b.csv')); ayar_ac(page); page.set_input_files('#settingsInput', p('baslik.json')); page.wait_for_timeout(400); bekle(page)

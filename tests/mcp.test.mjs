@@ -152,6 +152,7 @@ test('MCP: kodu değişen satır söylenir, düzelten anahtar verilir; başlık 
     assert.match(await yaz('farklari_kaydet', { hedef: yol('f.xlsx') }), /hem Kalkanlar'da hem Eklenenler'de/); assert.doesNotMatch(await yaz('kiyasla', { anahtar: ['Ad Soyad', 'Giriş'] }), /hem Kalkanlar'da hem Eklenenler'de/);
     const x = { eski: yol('c.csv'), yeni: yol('d.csv'), baslik_satiri_eski: 3, baslik_satiri_yeni: 2 }; assert.match(await yaz('kiyasla', x), /Satırlar Sicil No ile eşleştirildi/);
     for (const [ad, z] of [['farklari_listele', { tur: 'eklenen', anahtar: ['Sicil No', 'Yok Böyle'] }], ['kiyasla', { olcu: 'Yok Böyle' }], ['kiyasla', { boyut: 'Yok Böyle' }]]) { const e = await sor(ad, z); assert.ok(e.isError && /Yok Böyle.*Sicil No, Ad Soyad/.test(e.content[0].text), JSON.stringify(z)); }
+    for (const ad of ['Ad Soyad', 'Giriş']) { const e = await sor('kiyasla', { olcu: ad }); assert.ok(e.isError && /sayı sütunu değil.*Ücret/.test(e.content[0].text), ad); }
     const bos = await sor('kiyasla', { ...x, baslik_satiri_eski: 900 }); assert.ok(bos.isError && /Başlık satırı boş ya da yok/.test(bos.content[0].text));
   } finally { await client.close(); }
 });
