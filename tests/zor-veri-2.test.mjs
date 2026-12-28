@@ -8,7 +8,7 @@ import { readWorkbook } from '../web/js/read.js';
 import { makeT, resultNotes, noteText, DICT } from '../web/js/i18n.js';
 
 const tr = makeT('tr'), en = makeT('en'), p = n => String(n).padStart(2, '0');
-const say = r => [r.diff.changed.length, r.diff.added.length, r.diff.removed.length], kod = r => resultNotes(tr, r).map(n => n.code);
+const say = r => [r.diff.changed.length + r.diff.moved.length, r.diff.added.length, r.diff.removed.length], kod = r => resultNotes(tr, r).map(n => n.code);
 const metin = (t, r, c) => { const n = resultNotes(t, r).find(x => x.code === c); return n && noteText(t, n.code, n.args).text; };
 const oku = async s => (await readWorkbook(new TextEncoder().encode(s), 'rapor.csv', null)).sheets[0].rows;
 
@@ -94,7 +94,7 @@ test('t6-kiyas-03: içinde "|" geçen not yarıda kesilmez', () => {
   assert.match(noteText(en, 'okumaUyari', { file: 'Old version', uyari: u }).text, /^Old version: The delimiter "\|" was chosen, .*by hand\.$/);
 });
 test('adı kod, belge, sürüm diyen sütunda "05/03/02" ve "2026-3-17" tarih sayılmaz; adı tarih diyende sayılır', () => {
-  const L = (ad, f) => [['Stok Kodu', ad], ...Array.from({ length: 40 }, (_, i) => ['S' + i, f(1 + i % 28, 1 + i % 9)])], tip = (ad, f) => { const g = L(ad, f), b = g.map(r => r.slice()); b[5][1] = String(b[5][1]).replaceAll('/', '.').replaceAll('-', '.'); const r = compare(g, b); return [r.A.columns[1].type, r.diff.changed.length]; };
+  const L = (ad, f) => [['Stok Kodu', ad], ...Array.from({ length: 40 }, (_, i) => ['S' + i, f(1 + i % 28, 1 + i % 9)])], tip = (ad, f) => { const g = L(ad, f), b = g.map(r => r.slice()); b[5][1] = String(b[5][1]).replaceAll('/', '.').replaceAll('-', '.'); const r = compare(g, b); return [r.A.columns[1].type, r.diff.changed.length + r.diff.moved.length]; };
   for (const ad of ['Belge', 'Raf Adresi', 'Sürüm']) { assert.deepEqual(tip(ad, (d, m) => `${p(d)}/${p(m)}/02`), ['text', 1], ad); assert.deepEqual(tip(ad, (d, m) => `2026-${m}-${d}`), ['text', 1], ad); }
   assert.deepEqual(tip('Belge Tarihi', (d, m) => `${p(d)}/${p(m)}/26`), ['date', 0]);
 });

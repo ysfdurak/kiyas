@@ -30,10 +30,13 @@ const D = {
     'kind.sum.name': 'Sütun adından anlaşıldı.', 'kind.unit.name': '"{m}" adına göre birim fiyat ya da oran sayıldı, toplanmadı. Yanlışsa ayardan değiştir.', 'kind.sum.user': 'Senin seçimin.', 'kind.unit.user': '"{m}" senin seçiminle toplanmadı.', 'kind.sum.picked': 'Türü anlaşılamadı, toplandı. Birim fiyat ya da oransa değiştir.',
     'n.askKind': 'Bu sütun toplanır mı?|"{col}" bir tutar mı, birim fiyat mı anlaşılamadı; bu yüzden toplamı yazılmadı.',
     'sum.rows': '{o} satır → {n} satır', 'sum.noChange': 'İki sürüm aynı: anahtara göre eklenen, kalkan ya da değişen satır yok.',
-    'chip.added': 'Eklenen', 'chip.removed': 'Kalkan', 'chip.changed': 'Değişen', 'chip.same': 'Aynı',
-    'key.by': 'Satırlar {cols} ile eşleştirildi.', 'key.byNone': 'Satırlar anahtarsız, sırasıyla eşleştirildi.', 'key.change': 'Değiştir', 'key.only': 'Yalnız {cols}', 'key.rival': '{cols} ile bakılırsa {n} satır başka satırla eşleşir.', 'key.remembered': 'Bu başlıktaki raporlar için geçen seçimin.',
+    'chip.added': 'Eklenen', 'chip.removed': 'Kalkan', 'chip.changed': 'Değişen', 'chip.moved': 'Yalnız yeri değişen', 'chip.same': 'Aynı',
+    'key.by': 'Satırlar {cols} ile eşleştirildi.', 'key.byNone': 'Satırlar anahtarsız, sırasıyla eşleştirildi.', 'key.change': 'Değiştir', 'key.only': 'Yalnız {cols}', 'key.rival': '{cols} ile bakılırsa {n} satır başka satırla eşleşir.', 'key.better': '{b} sütunu değişen satırlar "kalktı + eklendi" görünüyor olabilir ({r} / {a}); {cols} ile {r2} / {a2} olur.', 'key.betterSwap': 'Bazı satırlar yanlış eşleşmiş olabilir: {cols} ile {n} satır başka satırla eşleşir.', 'key.useBetter': 'Öneriye geç', 'key.remembered': 'Bu başlıktaki raporlar için geçen seçimin.',
     'key.title': 'Anahtar', 'key.lead': 'Satırları eşleştiren sütun(lar). Önerilen: {cols}.',
     'key.single': '"{cols}" iki dosyada da her satır için benzersiz.', 'key.combo': '{cols} birlikte her satırı benzersiz kılıyor.',
+    'sum.moved': '{n} satırın yeri değişti ({cols}).', 'sum.movedAlso': '{n} satırın yeri değişti ({cols}); bunların {k} tanesinde başka bilgi de değişti.',
+    'key.raf': '{b} anahtarda olduğu için taşınan mal "kalktı + eklendi" görünüyor ({r} / {a}); {cols} ile {r2} / {a2} olur, {n} satır "yeri değişti" diye sayılır.',
+    'key.near': 'Kalem numaraları yeniden verilmiş ya da satırlar kaymış görünüyor. "{cols}" aynı satırı daha iyi buluyor ama birkaç satırda yineleniyor (eski dosyada {a}, yeni dosyada {b}); bunlar içeriğine göre eşlendi.',
     'key.notUnique': 'Hiçbir sütun kombinasyonu satırları benzersiz kılmıyor; "{cols}" ile eşleştirildi. Eski dosyada {a}, yeni dosyada {b} yinelenen anahtar var; bunlar içeriğine ve sırasına göre eşlendi.',
     'key.none': 'Anahtar olabilecek sütun bulunamadı. Ayardan seç.', 'key.saved': 'Ayar dosyasından.', 'key.manual': 'Elle seçildi.', 'key.noneChosen': 'Anahtar seçilmedi.',
     'key.lowOverlap': 'Dikkat: iki dosyada ortak olan anahtar değeri oranı %{p}. Yanlış anahtar seçilmiş olabilir.',
@@ -50,7 +53,7 @@ const D = {
     'br.within': 'Tolerans altı', 'br.rows': '{n} satır', 'br.ariaSplit': 'Değişen satırlarda artış {u}, azalış {d}.', 'unit.pts': '{v} puan', 'br.rowsIn': '{n} satırda {m}', 'br.axis': 'Eksen sıfırdan değil {v} değerinden başlar; toplam çubuklarının boyu toplamla orantılı değildir (kırık işareti).',
     'br.aria': '{m} toplam köprüsü: eski toplam {o}; yeni satırlar {a}; değişen satırlar {c}; kalkan satırlar {r}; yeni toplam {n}.',
     'br.dimTitle': 'Farkın en çok geldiği {dim} değerleri', 'br.net': 'Net fark', 'br.blank': '(boş)', 'br.scroll': 'Grafiğin tamamı için yana kaydır →',
-    'tab.changed': 'Değişenler', 'tab.added': 'Eklenenler', 'tab.removed': 'Kalkanlar', 'tab.same': 'Değişmeyenler', 'tabs.label': 'Fark türü',
+    'tab.changed': 'Değişenler', 'tab.moved': 'Yalnız yeri değişenler', 'tbl.moved': 'yeri değişti', 'ex.moved': 'Yeri değişti', 'tab.added': 'Eklenenler', 'tab.removed': 'Kalkanlar', 'tab.same': 'Değişmeyenler', 'tabs.label': 'Fark türü',
     'tbl.search': 'Ara', 'tbl.more': '{n} satır daha göster', 'tbl.empty': 'Bu türde satır yok.', 'tbl.cols': 'Değişen sütunlar',
     'tbl.row': 'Satır (eski → yeni)', 'tbl.noHit': '"{q}" için bu sekmede sonuç yok.', 'tbl.old': 'eski değer', 'tbl.new': 'yeni değer',
     'tbl.sort': 'Sıralama', 'tbl.sortFile': 'Dosyadaki sıra', 'tbl.sortImpact': 'Büyük fark önce ({m})', 'tbl.sortPct': 'En çok değişen önce ({m})', 'tbl.days': '{n} gün', 'tbl.dupAt': '{n}. tekrar · satır {a} → {b}', 'tbl.at': 'satır {a} → {b}', 'tbl.atOne': 'satır {n}', 'ex.rowOld': 'Satır (eski)', 'ex.rowNew': 'Satır (yeni)', 'ex.row': 'Satır', 'swap': 'Eski ve yeni dosyanın yerini değiştir',
@@ -86,7 +89,7 @@ const D = {
     'sum.unsure': 'Kesin değil: {why}.', 'sum.unsureErr': '{n} hücre hata veriyor', 'sum.unsureKey': 'satırlar tek tek tanınamadı',
     'n.noValue': 'Formülün değeri yok|{name}: {n} formül hücresinin hesaplanmış değeri dosyada yok; bu hücreler boş sayıldı. Dosyayı Excel\'de açıp kaydedersen değerler yazılır.',
     'n.waitB': 'Yeni sürümü seç|{name} okundu ({n} dolu satır). Karşılaştırma için yeni sürümü de seç.', 'n.waitA': 'Eski sürümü seç|{name} okundu ({n} dolu satır). Karşılaştırma için eski sürümü de seç.', 'n.numStyleOther': 'Sayı yazımı öbür dosyadan|{file}, "{col}" sütunu iki anlamlıydı; öbür dosyadaki aynı sütun gibi {style} okundu: "{ex}" = {as}.', 'n.numStyleUser': 'Sayı yazımı senin seçiminle|{file}, "{col}" sütunu {style} okundu: "{ex}" = {as}. Seçim ayar dosyasına da yazılır.', 'n.numStyleAsk': 'Sayı yazımını seç|"{col}" sütunu iki dosyada da iki anlamlı: "{ex}" Türkçe yazımla {tr}, İngilizce yazımla {en}. Seçene kadar Türkçe okundu; toplamlar ve farklar yanlış olabilir.', 'n.numStyleTr': 'Türkçe (1.250,50)', 'n.numStyleEn': 'İngilizce (1,250.50)', 'style.tr': 'Türkçe yazımla (1.250,50)', 'style.en': 'İngilizce yazımla (1,250.50)', 'n.header': 'Başlık satırı|Eski sürümde {a}. satır, yeni sürümde {b}. satır başlık olarak alındı.',
-    'n.dupKeys': 'Yinelenen anahtar|Aynı anahtarlı satırlar içeriğine ve sırasına göre eşlendi: {list}. Değişenler tablosunda bu satırların kaynak satır numarası yazar. Sıra değiştiyse sonuç yanlış olur; ayardan ikinci bir anahtar sütunu ekle.', 'n.dupItem': '{k} (eski {a}, yeni {b} satır)',
+    'n.dupKeys': 'Yinelenen anahtar|Aynı anahtarlı satırlar içeriğine ve sırasına göre eşlendi: {list}. Değişenler tablosunda bu satırların kaynak satır numarası yazar. Sıra değiştiyse sonuç yanlış olur; ayardan ikinci bir anahtar sütunu ekle.', 'n.dupNear': 'Yinelenen anahtar|Aynı anahtarlı satırlar içeriğine göre eşlendi: {list}. Değişenler tablosunda bu satırların kaynak satır numarası yazar; önemliyse oradan bak.', 'n.dupItem': '{k} (eski {a}, yeni {b} satır)',
     'foot.privacy': 'Gizlilik: dosyaların ve sonuçlar hiçbir yere gönderilmez; çerez, analitik ve dış yazı tipi yok. Tarayıcında yalnızca dil seçimin saklanır.',
     'foot.text': 'Kıyas · Yusuf Durak · Apache-2.0 lisanslı açık kaynak'
   },
@@ -117,10 +120,13 @@ const D = {
     'kind.sum.name': 'Recognised by the column name.', 'kind.unit.name': '"{m}" looks like a unit price or rate by its name, so it was not summed. Change it in the settings if this is wrong.', 'kind.sum.user': 'Your choice.', 'kind.unit.user': '"{m}" was not summed, as you chose.', 'kind.sum.picked': 'The type is unclear, so it was summed. Change it if it is a unit price or rate.',
     'n.askKind': 'Can this column be summed?|It is unclear whether "{col}" is an amount or a unit price, so its total is not shown.',
     'sum.rows': 'Rows: {o} → {n}', 'sum.noChange': 'The two versions are the same: no rows added, removed or changed by key.',
-    'chip.added': 'Added', 'chip.removed': 'Removed', 'chip.changed': 'Changed', 'chip.same': 'Same',
-    'key.by': 'Rows were matched by {cols}.', 'key.byNone': 'Rows were matched in order, without a key.', 'key.change': 'Change', 'key.only': '{cols} alone', 'key.rival': 'Matched by {cols}, {n} rows would pair with a different row.', 'key.rival.one': 'Matched by {cols}, 1 row would pair with a different row.', 'key.remembered': 'Your last choice for reports with these columns.',
+    'chip.added': 'Added', 'chip.removed': 'Removed', 'chip.changed': 'Changed', 'chip.moved': 'Moved only', 'chip.same': 'Same',
+    'key.by': 'Rows were matched by {cols}.', 'key.byNone': 'Rows were matched in order, without a key.', 'key.change': 'Change', 'key.only': '{cols} alone', 'key.rival': 'Matched by {cols}, {n} rows would pair with a different row.', 'key.rival.one': 'Matched by {cols}, 1 row would pair with a different row.', 'key.better': 'Rows whose {b} changed may be showing as "removed + added" ({r} / {a}); with {cols} that becomes {r2} / {a2}.', 'key.betterSwap': 'Some rows may be paired wrongly: with {cols}, {n} rows would pair with a different row.', 'key.betterSwap.one': 'Some rows may be paired wrongly: with {cols}, 1 row would pair with a different row.', 'key.useBetter': 'Use the suggestion', 'key.remembered': 'Your last choice for reports with these columns.',
     'key.title': 'Key', 'key.lead': 'The column(s) that match rows. Suggested: {cols}.',
     'key.single': '"{cols}" is unique for every row in both files.', 'key.combo': '{cols} together make every row unique.',
+    'sum.moved': '{n} rows moved ({cols}).', 'sum.moved.one': '1 row moved ({cols}).', 'sum.movedAlso': '{n} rows moved ({cols}); in {k} of them other values changed too.', 'sum.movedAlso.one': '1 row moved ({cols}); in {k} of them other values changed too.',
+    'key.raf': 'Because {b} is part of the key, moved goods show as "removed + added" ({r} / {a}); with {cols} that becomes {r2} / {a2} and {n} rows are counted as moved.', 'key.raf.one': 'Because {b} is part of the key, moved goods show as "removed + added" ({r} / {a}); with {cols} that becomes {r2} / {a2} and 1 row is counted as moved.',
+    'key.near': 'Line numbers seem to have been reissued or rows have shifted. "{cols}" finds the same row more reliably but repeats in a few rows ({a} in the old file, {b} in the new file); those were matched by content.',
     'key.notUnique': 'No column combination makes rows unique; matched on "{cols}". Duplicate keys: {a} in the old file, {b} in the new file; they were matched by content and order.',
     'key.none': 'No column looks like a key. Choose one in the settings.', 'key.saved': 'From the settings file.', 'key.manual': 'Chosen by hand.', 'key.noneChosen': 'No key chosen.',
     'key.lowOverlap': 'Warning: only {p}% of key values appear in both files. The key may be wrong.',
@@ -137,7 +143,7 @@ const D = {
     'br.within': 'Within tolerance', 'br.rows': '{n} rows', 'br.ariaSplit': 'Changed rows: increases {u}, decreases {d}.', 'unit.pts': '{v} pts', 'unit.pts.one': '{v} pt', 'br.rows.one': '1 row', 'br.rowsIn': '{m}: {n} rows', 'br.rowsIn.one': '{m}: 1 row', 'br.axis': 'The axis starts at {v}, not at zero; total bars are not drawn to scale (break mark).',
     'br.aria': '{m} total bridge: old total {o}; new rows {a}; changed rows {c}; removed rows {r}; new total {n}.',
     'br.dimTitle': '{dim} values driving the change', 'br.net': 'Net change', 'br.blank': '(blank)', 'br.scroll': 'Scroll sideways to see the whole chart →',
-    'tab.changed': 'Changed', 'tab.added': 'Added', 'tab.removed': 'Removed', 'tab.same': 'Unchanged', 'tabs.label': 'Change type',
+    'tab.changed': 'Changed', 'tab.moved': 'Moved only', 'tbl.moved': 'moved', 'ex.moved': 'Moved', 'tab.added': 'Added', 'tab.removed': 'Removed', 'tab.same': 'Unchanged', 'tabs.label': 'Change type',
     'tbl.search': 'Search', 'tbl.more': 'Show {n} more rows', 'tbl.more.one': 'Show 1 more row', 'tbl.empty': 'No rows of this type.', 'tbl.cols': 'Changed columns',
     'tbl.row': 'Row (old → new)', 'tbl.noHit': 'No results for "{q}" on this tab.', 'tbl.old': 'old value', 'tbl.new': 'new value',
     'tbl.sort': 'Sort', 'tbl.sortFile': 'File order', 'tbl.sortImpact': 'Largest change first ({m})', 'tbl.sortPct': 'Most changed first ({m})', 'tbl.days': '{n} days', 'tbl.days.one': '1 day', 'tbl.dupAt': 'occurrence {n} · row {a} → {b}', 'tbl.at': 'row {a} → {b}', 'tbl.atOne': 'row {n}', 'ex.rowOld': 'Row (old)', 'ex.rowNew': 'Row (new)', 'ex.row': 'Row', 'swap': 'Swap the old and new file',
@@ -182,7 +188,7 @@ const D = {
     'sum.unsure': 'Not certain: {why}.', 'sum.unsureErr': '{n} cells have errors', 'sum.unsureErr.one': '1 cell has an error', 'sum.unsureKey': 'rows could not be told apart',
     'n.noValue': 'Formula without a value|{name}: {n} formula cells have no calculated value in the file; they were read as blank. Open and save the file in Excel to store the values.',
     'n.waitB': 'Choose the new version|{name} was read ({n} filled rows). Choose the new version as well to compare.', 'n.waitA': 'Choose the old version|{name} was read ({n} filled rows). Choose the old version as well to compare.', 'n.numStyleOther': 'Number format from the other file|{file}, column "{col}" was ambiguous; it was read {style}, like the same column in the other file: "{ex}" = {as}.', 'n.numStyleUser': 'Number format you chose|{file}, column "{col}" was read {style}: "{ex}" = {as}. Your choice is also saved in the settings file.', 'n.numStyleAsk': 'Choose the number format|Column "{col}" is ambiguous in both files: "{ex}" is {tr} in Turkish format and {en} in English format. Until you choose, it is read in Turkish format; totals and differences may be wrong.', 'n.numStyleTr': 'Turkish (1.250,50)', 'n.numStyleEn': 'English (1,250.50)', 'style.tr': 'in Turkish format (1.250,50)', 'style.en': 'in English format (1,250.50)', 'n.header': 'Header row|Row {a} of the old version and row {b} of the new version were used as headers.',
-    'n.dupKeys': 'Duplicate keys|Rows with the same key were matched by content and order: {list}. The Changed table shows the source row numbers of these rows. If the order changed, the result is wrong; add a second key column in the settings.', 'n.dupItem': '{k} (old {a}, new {b} rows)',
+    'n.dupKeys': 'Duplicate keys|Rows with the same key were matched by content and order: {list}. The Changed table shows the source row numbers of these rows. If the order changed, the result is wrong; add a second key column in the settings.', 'n.dupNear': 'Duplicate keys|Rows with the same key were matched by content: {list}. The Changed table shows the source row numbers of these rows; check them there if they matter.', 'n.dupItem': '{k} (old {a}, new {b} rows)',
     'foot.privacy': 'Privacy: your files and results are never sent anywhere; no cookies, analytics or external fonts. Only your language choice is stored in your browser.',
     'foot.text': 'Kıyas · Yusuf Durak · open source under the Apache-2.0 licence'
   }
@@ -283,14 +289,16 @@ export function colsText(t, res) {
 function unsureText(t, res) {
   if (res.blocked) return '';
   const p = res.bridge ? res.map.pairs[res.bridge.measure] : null, e = p ? res.A.errs.filter(x => x.c === p.a).length + res.B.errs.filter(x => x.c === p.b).length : 0;
-  const why = [e ? t('sum.unsureErr', { n: e }) : '', res.diff.dupKeys && (res.diff.changed.length || res.diff.added.length || res.diff.removed.length) ? t('sum.unsureKey') : ''].filter(Boolean);
+  const why = [e ? t('sum.unsureErr', { n: e }) : '', res.diff.dupKeys && (res.diff.changed.length || res.diff.moved.length || res.diff.added.length || res.diff.removed.length) ? t('sum.unsureKey') : ''].filter(Boolean);
   return why.length ? t('sum.unsure', { why: why.join(', ') }) + ' ' : '';
 }
-export const summaryText = (t, lang, res) => unsureText(t, res) + plainSummary(t, lang, res);
+export const summaryText = (t, lang, res) => unsureText(t, res) + plainSummary(t, lang, res) + movedText(t, lang, res);
+/** Yeri değişen mal: "3 satırın yeri değişti (Raf); bunların 1 tanesinde başka bilgi de değişti." Yoksa boş. */
+const movedText = (t, lang, res) => { const v = !res.blocked && res.moves; return v ? ' ' + t(v.also ? 'sum.movedAlso' : 'sum.moved', { n: fmt(lang, v.n), k: fmt(lang, v.also), cols: v.cols.map(k => pairName(res, k)).join(', ') }) : ''; };
 function plainSummary(t, lang, res) {
   const { diff: d, bridge: b } = res;
   if (res.blocked === 'noCommon') return t('sum.noCommon');
-  if (!d.changed.length && !d.added.length && !d.removed.length) {
+  if (!d.changed.length && !d.moved.length && !d.added.length && !d.removed.length) {
     // Satırlar aynı ama sütun kalkmış ya da eklenmişse "iki sürüm aynı" denmez (ölçü sütunu kalkmış olabilir).
     const cols = colsText(t, res);
     return cols ? t('sum.noChangeCols', { cols }) : t('sum.noChange');
@@ -336,12 +344,15 @@ export function keyText(t, res) {
 /**
  * Sonucun üstündeki tek satır (ekran, MCP ve Excel aynı metni kullanır): hangi sütunlarla eşleştirildi; ikinci en iyi aday başka sonuç veriyorsa
  * kaç satırın başka satırla eşleşeceği. Anahtar tahmindir, kesin olamaz: farklı sonuç veren seçim sessiz kalmaz. rival boşsa fark yoktur.
+ * better: ayar dosyasının anahtarından belirgin iyi bir öneri varsa o cümle (keyBetter); öteki sözlerin yerine geçer, satır tek kalır.
  */
 export function keyLine(t, res) {
   const { key } = res, names = ks => ks.map(k => pairName(res, k)).join(' + '), v = res.keyRival;
   const by = key.cols.length ? t('key.by', { cols: names(key.cols) }) : t('key.byNone');
   // Benzersizlik olağandır, söylenmez; söylenmesi gerekenler: benzersiz olmayan, elle ya da ayardan gelen, ortak değeri az olan anahtar
   const low = key.cols.length && key.overlap < 0.3, more = ['single', 'combo'].includes(key.reason) ? (low ? t('key.lowOverlap', { p: Math.round(key.overlap * 100) }) : '') : keyText(t, res);
+  const q = res.keyBetter, f = x => fmt(t.lang, x);
+  if (q) return { by: by.replace(/\.\.$/, '.'), more: '', rival: '', better: q.raf ? t('key.raf', { b: q.bozan.map(k => `"${pairName(res, k)}"`).join(', '), cols: names(q.cols), r: f(q.eski[0]), a: f(q.eski[1]), r2: f(q.yeni[0]), a2: f(q.yeni[1]), n: q.n }) : q.bozan.length && q.yeni[0] + q.yeni[1] < q.eski[0] + q.eski[1] ? t('key.better', { b: q.bozan.map(k => `"${pairName(res, k)}"`).join(', '), cols: names(q.cols), r: f(q.eski[0]), a: f(q.eski[1]), r2: f(q.yeni[0]), a2: f(q.yeni[1]) }) : t('key.betterSwap', { cols: names(q.cols), n: q.n }) };
   const cols = v ? names(v.cols) : '', only = v && v.cols.length < key.cols.length && v.cols.every(k => key.cols.includes(k));
   return { by: by.replace(/\.\.$/, '.'), more, rival: v ? t('key.rival', { cols: only ? t('key.only', { cols }) : cols, n: v.n }) : '' };
 }
@@ -390,7 +401,7 @@ export function resultNotes(t, res) {
   else if (d.positional) out.push({ code: 'noKey', level: 'err' });
   if (d.dupKeys) {
     const ds = d.dups || [], list = ds.slice(0, 5).map(x => t('n.dupItem', { k: x.label || '—', a: x.a, b: x.b })).join(', ') + (ds.length > 5 ? `, … (${ds.length})` : '');
-    out.push({ code: 'dupKeys', level: 'err', args: { list } });
+    out.push({ code: res.key.reason === 'near' ? 'dupNear' : 'dupKeys', level: 'err', args: { list } });
   }
   // İki anlamlı sayı yazımı: hangi sütunun hangi yazımla okunduğu söylenir (defter: iki anlamlı girdi gösterilir)
   // 19 Aralık 2026 kararı: belirsiz sütun öbür dosyanın yazımıyla okunur; o da belirsizse soru (karar verilmeden sayılar yanlış olabilir)

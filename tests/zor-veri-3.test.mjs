@@ -29,10 +29,10 @@ test('elle seçilen anahtar değişmez', () => {
   const a = kalemli(), r = kiyas(['Sipariş No', 'Kalem', 'Ürün', 'Durum', 'Miktar'], a, a.map(x => x.slice()), { key: ['Sipariş No', 'Durum'], source: 'manual' });
   assert.deepEqual(anahtar(r), ['Sipariş No', 'Durum']); assert.equal(r.key.reason, 'manual');
 });
-test('stok + depo listesi: rastlantıyla benzersiz raf kodu anahtar olmaz, rafı değişen satır "değişti" görünür', () => {
+test('stok + depo listesi: rastlantıyla benzersiz raf kodu anahtar olmaz, rafı değişen satır "yeri değişti" görünür', () => {
   const a = Array.from({ length: 30 }, (_, i) => ['Bursa', 'Mersin'].map((d, k) => [`M${100 + i}`, d, `K${500 + i * 2 + k}`, String(i + k)])).flat(), b = a.map(r => r.slice());
   [3, 17, 40].forEach(i => { b[i][2] = 'Z' + i; });
-  const r = kiyas(['Stok Kodu', 'Depo', 'Raf Kodu', 'Miktar'], a, b); assert.deepEqual(anahtar(r), ['Stok Kodu', 'Depo']); assert.deepEqual(say(r), [0, 0, 3]);
+  const r = kiyas(['Stok Kodu', 'Depo', 'Raf Kodu', 'Miktar'], a, b); assert.deepEqual(anahtar(r), ['Stok Kodu', 'Depo']); assert.deepEqual([...say(r), r.diff.moved.length], [0, 0, 0, 3]);
 });
 test('ilk sütundaki benzersiz kod anahtar kalır; "Kalem Sayısı" satır numarası sanılmaz; metin "Kalem" + "Ay" bozulmaz', () => {
   const a = Array.from({ length: 30 }, (_, i) => [`U${i + 10}`, String(1 + i % 4), DURUM[i % 3]]), b = a.map((r, i) => (i === 4 ? ['U99', r[1], r[2]] : [r[0], i === 9 ? '7' : r[1], r[2]]));

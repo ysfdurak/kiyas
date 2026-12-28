@@ -305,6 +305,41 @@ def main():
         with open(dl.value.path(), encoding='utf-8') as f:
             kaydedilen = json.load(f)
         kontrol('Karar: seçilen yazım ayar dosyasına yazılır', kaydedilen.get('styles') == {'Tutar': 'en'}, kaydedilen)
+        print('Ayar dosyasındaki eski anahtar (28 Aralık 2026)')
+        DUR = ['Hazır', 'Yolda', 'Teslim']
+        eskiS = [[4500100 + i // 2, 10 * (1 + i % 2), f'Ürün {i % 13}', DUR[i % 2], 5 + i] for i in range(80)]
+        yeniS = [[r[0], r[1], r[2], DUR[DUR.index(r[3]) + 1] if i < 30 else r[3], r[4]] for i, r in enumerate(eskiS)]
+        for ad, s in (('sip_a.csv', eskiS), ('sip_b.csv', yeniS)):
+            with open(p(ad), 'w', encoding='utf-8') as f:
+                f.write('\n'.join(';'.join(map(str, r)) for r in [['Sipariş No', 'Kalem', 'Ürün', 'Durum', 'Miktar']] + s))
+        with open(p('eski_anahtar.json'), 'w', encoding='utf-8') as f:
+            json.dump({'version': 1, 'pairs': [[h, h] for h in ('Sipariş No', 'Kalem', 'Ürün', 'Durum', 'Miktar')], 'key': ['Sipariş No', 'Durum']}, f)
+        page = yeni(); page.goto(url); bekle(page); yukle(page, p('sip_a.csv'), p('sip_b.csv')); ayar_ac(page)
+        page.set_input_files('#settingsInput', p('eski_anahtar.json')); page.wait_for_timeout(400); bekle(page)
+        satir = metin(page, '#keyline')
+        kontrol('ayardan gelen anahtar yerinde, öneri tek satırda', 'Sipariş No + Durum ile eşleştirildi' in satir and '"Durum" sütunu değişen satırlar' in satir and '(15 / 15); Sipariş No + Kalem ile 0 / 0 olur' in satir and metin(page, '#chips [data-k=added] b') == '15', satir)
+        ayar_ac(page); page.fill('#setTol', '1'); page.press('#setTol', 'Tab'); bekle(page)
+        kontrol('başka ayar değişince öneri kaybolmaz', page.query_selector('#useBetter') is not None, metin(page, '#keyline'))
+        page.click('#useBetter'); bekle(page)
+        kontrol('tek tıkla öneriye geçer, öteki ayar kalır', 'Sipariş No + Kalem ile eşleştirildi' in metin(page, '#keyline') and page.query_selector('#useBetter') is None and metin(page, '#chips [data-k=added] b') == '0' and page.evaluate('window.__kiyas.state.settings.tol') == 1, metin(page, '#keyline'))
+        print('Yeri değişen mal (28 Aralık 2026)')
+        lotA = [[f'A-{10 + i}', f'SK-{100 + i % 7}', f'L{500 + i}', 100 + i * 3] for i in range(20)]
+        lotB = [[{2: 'C-40', 5: 'C-41', 8: 'C-42'}.get(i, r[0]), r[1], r[2], {8: 50, 11: 90}.get(i, r[3])] for i, r in enumerate(lotA)]
+        for ad, s in (('lot_a.csv', lotA), ('lot_b.csv', lotB)):
+            with open(p(ad), 'w', encoding='utf-8') as f:
+                f.write('\n'.join(';'.join(map(str, r)) for r in [['Raf', 'Stok Kodu', 'Lot No', 'Miktar']] + s))
+        with open(p('raf_anahtar.json'), 'w', encoding='utf-8') as f:
+            json.dump({'version': 1, 'pairs': [[h, h] for h in ('Raf', 'Stok Kodu', 'Lot No', 'Miktar')], 'key': ['Raf', 'Stok Kodu', 'Lot No']}, f)
+        page = yeni(); page.goto(url); bekle(page); yukle(page, p('lot_a.csv'), p('lot_b.csv'))
+        cip = lambda k: metin(page, f'#chips [data-k={k}] b')
+        kontrol('taşınan lot ayrı sayılır, kalktı + eklendi olmaz', [cip(k) for k in ('changed', 'moved', 'added', 'removed')] == ['2', '2', '0', '0'] and '3 satırın yeri değişti (Raf)' in metin(page, '#summary'), metin(page, '#chips') + ' / ' + metin(page, '#summary'))
+        page.click('#tabs [data-tab=changed]'); page.wait_for_timeout(100)
+        kontrol('miktarı da değişen lotta iki bilgi birlikte', '124' in metin(page, '#table') and '50' in metin(page, '#table') and metin(page, '#table').count('yeri değişti') == 1, metin(page, '#table'))
+        page.click('#tabs [data-tab=moved]'); page.wait_for_timeout(100)
+        kontrol('yeri değişenler sekmesi eski → yeni rafı gösterir', page.locator('#table tbody tr').count() == 2 and 'C-40' in metin(page, '#table') and 'A-12' in metin(page, '#table'), metin(page, '#table'))
+        ayar_ac(page); page.set_input_files('#settingsInput', p('raf_anahtar.json')); page.wait_for_timeout(400); bekle(page)
+        kontrol('raflı eski ayar korunur, nedeni ve önerisi yazar; olmayan sekmede kalınmaz', 'anahtarda olduğu için taşınan mal' in metin(page, '#keyline') and cip('added') == '3' and page.query_selector('#tabs [data-tab=moved]') is None and page.get_attribute('#tab-changed', 'aria-selected') == 'true', metin(page, '#keyline'))
+        page.click('#useBetter'); bekle(page); kontrol('öneriye geçince taşınan yine ayrı sayılır', cip('moved') == '2' and cip('added') == '0', metin(page, '#chips'))
         page = yeni(); page.goto(url); bekle(page)
         yukle(page, p('yazim_a.csv'), p('yazim_en.csv'))
         kontrol('Karar: öbür dosya tek anlamlıysa soru yok, onun yazımıyla okunur', page.query_selector('#notices [data-numstyle]') is None and 'öbür dosya' in metin(page, '#notices') and '100,5' in metin(page, '#summary'), metin(page, '#summary') + ' / ' + metin(page, '#notices'))

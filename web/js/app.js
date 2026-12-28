@@ -71,7 +71,7 @@ async function run() {
     const fresh = !state.res || state.res.A.rows.length !== res.A.rows.length || state.res.B.rows.length !== res.B.rows.length;
     state.res = res; state.limit = PAGE; state.done = { a, b, settings: state.settings };
     // Yeni sonuç boş "Değişenler" sekmesinde açılmaz: satırı olan ilk sekme seçilir
-    if (fresh && !(state.tab === 'same' ? res.diff.unchanged : res.diff[state.tab]).length) state.tab = ['changed', 'added', 'removed'].find(k => res.diff[k].length) || 'changed';
+    if (fresh && !(state.tab === 'same' ? res.diff.unchanged : res.diff[state.tab]).length) state.tab = ['changed', 'moved', 'added', 'removed'].find(k => res.diff[k].length) || 'changed';
   }
   catch (e) { state.notes = [{ code: 'notTable', args: { name: String(e.message || e) } }]; }
   finally { if (my === state.run) setBusy(false); }
@@ -211,11 +211,11 @@ function render() {
   if (!R) return;
   $('#summary').textContent = summaryText(t, lang, R);
   const kl = keyLine(t, R);
-  $('#keyline').innerHTML = `${esc(kl.by)} <button class="link" type="button" id="changeKey">${esc(t('key.change'))}</button>${kl.rival ? ' ' + esc(kl.rival) : ''}${kl.more ? ` <span class="muted">${esc(kl.more)}</span>` : ''}`;
+  $('#keyline').innerHTML = `${esc(kl.by)} <button class="link" type="button" id="changeKey">${esc(t('key.change'))}</button>${kl.better ? ` <span class="better">${esc(kl.better)}</span> <button class="link" type="button" id="useBetter">${esc(t('key.useBetter'))}</button>` : ''}${kl.rival ? ' ' + esc(kl.rival) : ''}${kl.more ? ` <span class="muted">${esc(kl.more)}</span>` : ''}`;
   $('#settingsBody').innerHTML = settingsHtml(R);
   if (R.blocked) { $('#settings').open = true; $('#chips').innerHTML = ''; $('#bridge').innerHTML = ''; $('#byDim').innerHTML = ''; return; }
   const d = R.diff, chip = (k, n) => `<button class="chip" type="button" data-tab="${k}" data-k="${k}" aria-pressed="${state.tab === k}"><b>${esc(fmt(lang, n))}</b> ${esc(t('chip.' + k))}</button>`;
-  $('#chips').innerHTML = chip('changed', d.changed.length) + chip('added', d.added.length) + chip('removed', d.removed.length) + chip('same', d.unchanged.length) + `<span class="muted fs13">${esc(t('sum.rows', { o: fmt(lang, R.A.rows.length), n: fmt(lang, R.B.rows.length) }))}</span>`;
+  $('#chips').innerHTML = chip('changed', d.changed.length) + (d.moved.length ? chip('moved', d.moved.length) : '') + chip('added', d.added.length) + chip('removed', d.removed.length) + chip('same', d.unchanged.length) + `<span class="muted fs13">${esc(t('sum.rows', { o: fmt(lang, R.A.rows.length), n: fmt(lang, R.B.rows.length) }))}</span>`;
   $('#bridgeTitle').textContent = t(R.unit ? 'un.title' : 'br.title');
   $('#bridge').innerHTML = R.unit ? spreadHtml(R) : bridgeSvg(R);
   $('#byDim').innerHTML = byDimHtml(R);
@@ -360,22 +360,25 @@ function renderTable() {
   const hay = (T, r) => r.map((v, i) => (typeof v === 'number' ? `${v} ${fmt(lang, v)}${T.columns[i].percent ? ' ' + cellText(lang, v, T.columns[i], true) : ''}` : `${v ?? ''} ${T.columns[i].type === 'date' && v != null ? fmtDate(lang, String(v)) : ''}`)).join(' ');
   const hit = text => !q || fold(text).includes(q);
   const F = rowFilter(R, state.settings.filter);
+  if (state.tab === 'moved' && !d.moved.length) state.tab = 'changed';   // yeri değişen satır kalmadıysa sekmesi de yoktur
+  const esli = state.tab === 'changed' || state.tab === 'moved';   // eski → yeni gösteren sekmeler
   $('#filterState').textContent = F.active ? '· ' + filterRule(t, lang, F.filter) : '· ' + t('fl.off');
   $('#filterLine').textContent = filterText(t, lang, R, F);
+  const cift = m => F.changed(m) && hit(hay(A, A.rows[m.a]) + ' ' + hay(B, B.rows[m.b]) + ' ' + m.cells.map(c => pairName(R, c)).join(' ') + (m.moved ? ' ' + t('tbl.moved') : ''));
   const lists = {
-    changed: d.changed.filter(m => F.changed(m) && hit(hay(A, A.rows[m.a]) + ' ' + hay(B, B.rows[m.b]) + ' ' + m.cells.map(c => pairName(R, c)).join(' '))),
+    changed: d.changed.filter(cift), moved: d.moved.filter(cift),
     added: d.added.filter(i => F.added(i) && hit(hay(B, B.rows[i]))),
     removed: d.removed.filter(i => F.removed(i) && hit(hay(A, A.rows[i]))),
     same: d.unchanged.filter(m => hit(hay(B, B.rows[m.b])))
   };
   // Sıralama (K60): dosyadaki sıra (varsayılan) ya da izlenen sütundaki farkın büyüklüğü; eşitlerde dosya sırası korunur
-  const b = R.bridge, u = R.unit, sortable = (!!b && state.tab !== 'same') || (!!u && state.tab === 'changed');
+  const b = R.bridge, u = R.unit, sortable = (!!b && state.tab !== 'same' && state.tab !== 'moved') || (!!u && state.tab === 'changed');
   if (sortable && state.sort === 'impact') {
     const p = pairs[(b || u).measure], va = i => parseNumber(A.rows[i][p.a], A.columns[p.a].style) || 0, vb = i => parseNumber(B.rows[i][p.b], B.columns[p.b].style) || 0;
     const size = { changed: m => Math.abs(vb(m.b) - va(m.a)) / (u && !u.pts ? Math.abs(va(m.a)) || Infinity : 1), added: i => Math.abs(vb(i)), removed: i => Math.abs(va(i)) }[state.tab];
     lists[state.tab] = lists[state.tab].map((x, i) => [x, size(x), i]).sort((x, y) => y[1] - x[1] || x[2] - y[2]).map(x => x[0]);
   }
-  const tabs = ['changed', 'added', 'removed', 'same'];
+  const tabs = ['changed', ...(d.moved.length ? ['moved'] : []), 'added', 'removed', 'same'];
   // ARIA sekme deseni (K65): seçili sekme sekme sırasında, diğerleri ok tuşuyla; panel #table
   $('#tabs').innerHTML = tabs.map(k => { const all = k === 'same' ? d.unchanged.length : d[k].length; return `<button class="tab" role="tab" type="button" id="tab-${k}" aria-controls="table" tabindex="${state.tab === k ? 0 : -1}" data-tab="${k}" aria-selected="${state.tab === k}">${esc(t('tab.' + k))} <b>${esc(q || (F.active && k !== 'same') ? `${fmt(lang, lists[k].length)} / ${fmt(lang, all)}` : fmt(lang, all))}</b></button>`; }).join('');
   const sel = $('#sort');
@@ -386,11 +389,11 @@ function renderTable() {
   // Eşlenen sütunun başlığı her sekmede yeni sürümdeki adıdır (K42); eski adı farklıysa başlığın ipucunda yazar
   const headOf = (side, ci) => { const k = pairs.findIndex(p => p[side] === ci), T = side === 'a' ? A : B; if (k < 0) return { name: T.columns[ci].name }; const nb = pairName(R, k), na = A.columns[pairs[k].a].name; return { name: nb, old: na !== nb ? na : null }; };
   let head, body, total;
-  if (state.tab === 'changed') {
+  if (esli) {
     // Anahtar yoksa satır numarası tanıtıcıdır; anahtarın yanında açıklayıcı metin sütunları (Depo, Kalem…) en çok 3 tane
     const ctx = pairs.map((p, k) => k).filter(k => !kc.includes(k) && A.columns[pairs[k].a].type !== 'number').slice(0, 3);
     head = [...(kc.length ? kc.map(k => ({ name: pairName(R, k) })) : [{ name: t('tbl.row') }]), ...ctx.map(k => ({ name: pairName(R, k) })), { name: t('tbl.cols') }];
-    const list = lists.changed; total = list.length;
+    const list = lists[state.tab]; total = list.length;
     body = list.slice(0, state.limit).map(m => {
       // Kaynak satır numaraları her değişiklikte yazılır: kullanıcı Excel'de o satıra gider. Yinelenen anahtarda kaçıncı tekrar olduğu da (K51)
       const dup = `<small class="muted dupat">${esc(t(m.dup ? 'tbl.dupAt' : 'tbl.at', { n: m.dup, a: A.rowNo[m.a], b: B.rowNo[m.b] }))}</small>`;
@@ -404,7 +407,7 @@ function renderTable() {
         const delta = ch.delta ? ` <span class="delta">${esc(ch.delta)}</span>` : '';
         // Eski/yeni yalnız üstü çizili ve okla ayrılmasın: ekran okuyucuya metinle söylenir (K49)
         return `<span class="chg"><b>${esc(pairName(R, c))}</b> <s${ov == null ? ' class="blank"' : ''}><span class="sr">${esc(t('tbl.old'))}: </span>${esc(ot)}</s> → <ins${nv == null ? ' class="blank"' : ''}><span class="sr">${esc(t('tbl.new'))}: </span>${esc(nt)}</ins>${delta}</span>`;
-      }).join('')}</td></tr>`;
+      }).join('')}${m.moved && state.tab === 'changed' ? `<span class="chg yer">${esc(t('tbl.moved'))}</span>` : ''}</td></tr>`;
     }).join('');
   } else {
     // Değişmeyenler yeni sürümdeki satırlarıyla listelenir (K43)
@@ -416,7 +419,7 @@ function renderTable() {
     const atCol = keyIdx.size ? Math.max(...keyIdx) : 0;   // satır numarası anahtarın altında durur
     body = list.slice(0, state.limit).map(x => { const i = rowOf(x); return `<tr class="${state.tab}">${T.columns.map((c, ci) => `<td class="${keyIdx.has(ci) ? 'key' : c.type === 'number' ? 'num' : ''}">${esc(keyIdx.has(ci) ? show(T.rows[i][ci], 2, c) : cellText(lang, T.rows[i][ci], c, pcs[ci]))}${ci === atCol ? `<small class="muted dupat">${esc(t('tbl.atOne', { n: T.rowNo[i] }))}</small>` : ''}</td>`).join('')}</tr>`; }).join('');
   }
-  const nId = state.tab === 'changed' ? Math.max(1, kc.length) : 0, nCtx = state.tab === 'changed' ? head.length - nId - 1 : 0;
+  const nId = esli ? Math.max(1, kc.length) : 0, nCtx = esli ? head.length - nId - 1 : 0;
   $('#table').setAttribute('role', 'tabpanel'); $('#table').setAttribute('aria-labelledby', 'tab-' + state.tab);
   const all = state.tab === 'same' ? d.unchanged.length : d[state.tab].length;
   $('#table').innerHTML = total ? `<table class="dtable difftable"><caption class="sr">${esc(t('tab.' + state.tab))}</caption><thead><tr>${head.map((h, i) => `<th scope="col"${i >= nId && i < nId + nCtx ? ` class="ctx${i === nId ? ' ctx1' : ''}"` : ''}${h.old ? ` title="${esc(t('set.colA'))}: ${esc(h.old)}"` : ''}>${esc(h.name)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>` : `<p class="muted">${esc(F.active && all && state.tab !== 'same' && !q ? t('fl.none') : q && all ? t('tbl.noHit', { q: state.q.trim() }) : t('tbl.empty'))}</p>`;
@@ -428,9 +431,9 @@ function renderTable() {
 function currentSettings() {
   const R = state.res, auto = !['saved', 'manual'].includes(R.key.reason);
   // Anahtara dokunulmadıysa (otomatik önerildiyse) ölçü ya da tolerans değişince anahtar "elle seçildi" sayılmaz, yeniden önerilir
-  return settingsOf(R, { tol: state.settings.tol || 0, ci: !!state.settings.ci, zeros: !!state.settings.zeros, measure: R.track ? colName(R.A, R.map.pairs[R.track.k].a) : null, ...(state.settings.measureKind ? { measureKind: state.settings.measureKind } : {}), ...(state.settings.filter ? { filter: state.settings.filter } : {}), dim: R.bridge && R.bridge.dim != null ? colName(R.A, R.map.pairs[R.bridge.dim].a) : null, source: 'manual', ...(state.settings.styles ? { styles: state.settings.styles } : {}), ...(auto ? { keyAuto: true } : {}) });
+  return settingsOf(R, { tol: state.settings.tol || 0, ci: !!state.settings.ci, zeros: !!state.settings.zeros, measure: R.track ? colName(R.A, R.map.pairs[R.track.k].a) : null, ...(state.settings.measureKind ? { measureKind: state.settings.measureKind } : {}), ...(state.settings.filter ? { filter: state.settings.filter } : {}), dim: R.bridge && R.bridge.dim != null ? colName(R.A, R.map.pairs[R.bridge.dim].a) : null, source: 'manual', ...(state.settings.keyFrom ? { keyFrom: state.settings.keyFrom } : {}), ...(state.settings.styles ? { styles: state.settings.styles } : {}), ...(auto ? { keyAuto: true } : {}) });
 }
-function onSettingsChange(fn, msg = '') { const s = currentSettings(); fn(s); state.settings = s; state.setMsg = msg; run(); }
+function onSettingsChange(fn, msg = '') { const s = currentSettings(); fn(s); state.settings = s; state.setMsg = msg; return run(); }
 
 /* ---------- İndirme ---------- */
 async function download(blob, name) {
@@ -452,11 +455,12 @@ async function exportXlsx() {
 
 /* ---------- Olaylar ---------- */
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#swap,#langSwitch,#zerosOn,#flClear,#allSheets,#cancelRun,#runAgain,#changeKey,[data-sheet-open],[data-numstyle],[data-kind]'); if (!el) return;
+  const el = e.target.closest('[data-pick],[data-tab],#showMore,#export,#saveSettings,#loadSettings,#resetSettings,#reset,#swap,#langSwitch,#zerosOn,#flClear,#allSheets,#cancelRun,#runAgain,#changeKey,#useBetter,[data-sheet-open],[data-numstyle],[data-kind]'); if (!el) return;
   if (el.id === 'allSheets') { compareAll().catch(() => { /* satırlar tek tek yakalanır */ }); return; }
   if (el.id === 'cancelRun') { cancelRun(); return; }
   if (el.id === 'runAgain') { run(); return; }
   if (el.id === 'changeKey') { $('#settings').open = true; const c = document.querySelector('#settingsBody input[data-key]:checked') || document.querySelector('#settingsBody input[data-key]'); if (c) { c.scrollIntoView({ block: 'center' }); c.focus({ preventScroll: true }); } return; }
+  if (el.id === 'useBetter') { const R = state.res; onSettingsChange(s => { s.key = R.keyBetter.cols.map(k => colName(R.A, R.map.pairs[k].a)); delete s.keyFrom; state.keyPick = true; }).then(() => $('#changeKey').focus()); return; }   // elle seçimle aynı yol: sonraki aylarda da hatırlanır
   if (el.dataset.sheetOpen) { const [ia, ib] = el.dataset.sheetOpen.split(',').map(Number); state.sheet = { a: ia, b: ib }; state.settings = {}; state.setMsg = ''; renderFiles(); run(); $('#summary').scrollIntoView({ block: 'center' }); return; }
   if (el.id === 'flClear') { delete state.settings.filter; state.limit = PAGE; renderFilter(); renderTable(); $('#flClear').focus(); return; }
   if (el.dataset.kind) { onSettingsChange(s => { s.measure = el.dataset.col; s.measureKind = el.dataset.kind; }); return; }
@@ -466,7 +470,7 @@ document.addEventListener('click', e => {
   if (el.dataset.tab) { state.tab = el.dataset.tab; state.limit = PAGE; renderTable(); const b = document.querySelector(`#tabs [data-tab="${state.tab}"]`); if (b && el.closest('#tabs')) b.focus(); if (el.closest('#chips')) document.querySelector('.rows').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
   if (el.id === 'showMore') { state.limit += PAGE; renderTable(); return; }
   if (el.id === 'export') { exportXlsx(); return; }
-  if (el.id === 'saveSettings') { const s = currentSettings(); delete s.keyAuto; delete s.source; download(new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' }), (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + '.kiyas.json'); return; }
+  if (el.id === 'saveSettings') { const s = currentSettings(); delete s.keyAuto; delete s.source; delete s.keyFrom; download(new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' }), (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + '.kiyas.json'); return; }
   if (el.id === 'loadSettings') { $('#settingsInput').click(); return; }
   if (el.id === 'resetSettings') { if (state.res && !state.sample) rememberKey(state.res.A, null); state.keyPick = false; state.settings = {}; state.setMsg = ''; run(); return; }
   if (el.id === 'reset') { loadSample(); return; }
@@ -482,7 +486,7 @@ document.addEventListener('change', e => {
   const el = e.target;
   if (el.id === 'inputA' || el.id === 'inputB') { const f = el.files[0]; if (f) load(el.id === 'inputA' ? 'a' : 'b', f); el.value = ''; return; }
   if (el.dataset.sheet) { state.sheet[el.dataset.sheet] = +el.value; run(); return; }
-  if (el.dataset.key != null) { onSettingsChange(s => { const R = state.res, ks = new Set(R.key.cols); el.checked ? ks.add(+el.dataset.key) : ks.delete(+el.dataset.key); s.key = [...ks].map(k => colName(R.A, R.map.pairs[k].a)); delete s.keyAuto; if (!state.sample) state.keyPick = true; }); return; }
+  if (el.dataset.key != null) { onSettingsChange(s => { const R = state.res, ks = new Set(R.key.cols); el.checked ? ks.add(+el.dataset.key) : ks.delete(+el.dataset.key); s.key = [...ks].map(k => colName(R.A, R.map.pairs[k].a)); delete s.keyAuto; delete s.keyFrom; if (!state.sample) state.keyPick = true; }); return; }
   if (el.dataset.map != null) {
     const R = state.res, a = +el.dataset.map, bj = +el.value, an = colName(R.A, a), bn = bj >= 0 ? colName(R.B, bj) : null;
     // Yeni sütun başka bir eski sütuna eşliyse o eşleşme kalkar: bunu sessizce yapma, söyle
@@ -515,7 +519,7 @@ document.addEventListener('change', e => {
       let s = null; try { s = JSON.parse(txt); } catch (x) { s = null; }
       const ok = s && s.version === 1 && Array.isArray(s.pairs) && Array.isArray(s.key) && s.pairs.every(p => Array.isArray(p) && p.length === 2 && p.every(v => typeof v === 'string'));
       if (!ok) { state.setMsg = t('set.bad'); $('#setMsg').textContent = state.setMsg; return; }
-      const next = { version: 1, pairs: s.pairs, key: s.key.filter(k => typeof k === 'string'), tol: Math.max(0, Number(s.tol) || 0), ci: !!s.ci, zeros: s.zeros === true, measure: typeof s.measure === 'string' ? s.measure : null, dim: typeof s.dim === 'string' ? s.dim : null, source: 'file' };
+      const next = { version: 1, pairs: s.pairs, key: s.key.filter(k => typeof k === 'string'), tol: Math.max(0, Number(s.tol) || 0), ci: !!s.ci, zeros: s.zeros === true, measure: typeof s.measure === 'string' ? s.measure : null, dim: typeof s.dim === 'string' ? s.dim : null, source: 'file', keyFrom: 'file' };
       if (next.measure && (s.measureKind === 'sum' || s.measureKind === 'unit')) next.measureKind = s.measureKind;
       const fl = cleanFilter(s.filter); if (fl) next.filter = fl;
       // Sayı yazımı seçimi (19 Aralık 2026): yalnız 'tr' / 'en' değerleri alınır

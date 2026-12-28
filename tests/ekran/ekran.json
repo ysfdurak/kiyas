@@ -178,11 +178,11 @@
    "kurallar": [
     {
      "ad": "çip sayısı = sekme sayısı",
-     "js": "() => { for (const k of ['changed', 'added', 'removed', 'same']) { const c = document.querySelector(`#chips [data-k=${k}] b`), t = document.querySelector(`#tab-${k} b`); if (c && t && c.textContent !== t.textContent) return k + ': çip ' + c.textContent + ' ≠ sekme ' + t.textContent; } return true }"
+     "js": "() => { for (const k of ['changed', 'moved', 'added', 'removed', 'same']) { const c = document.querySelector(`#chips [data-k=${k}] b`), t = document.querySelector(`#tab-${k} b`); if (c && t && c.textContent !== t.textContent) return k + ': çip ' + c.textContent + ' ≠ sekme ' + t.textContent; } return true }"
     },
     {
      "ad": "eklenen + kalkan + değişen + aynı = eşleşen satırlar",
-     "js": "() => { const n = k => +((document.querySelector(`#chips [data-k=${k}] b`) || {}).textContent || '0').replace(/\\D/g, ''); const m = /(\\d+) satır → (\\d+) satır/.exec(document.querySelector('#chips').innerText) || /(\\d+) rows? → (\\d+) rows?/.exec(document.querySelector('#chips').innerText); if (!m) return true; return n('changed') + n('removed') + n('same') === +m[1] && n('changed') + n('added') + n('same') === +m[2] || `eski ${m[1]} / yeni ${m[2]} satır, parçalar ${n('changed')}+${n('added')}+${n('removed')}+${n('same')}` }"
+     "js": "() => { const n = k => +((document.querySelector(`#chips [data-k=${k}] b`) || {}).textContent || '0').replace(/\\D/g, ''); const m = /(\\d+) satır → (\\d+) satır/.exec(document.querySelector('#chips').innerText) || /(\\d+) rows? → (\\d+) rows?/.exec(document.querySelector('#chips').innerText); if (!m) return true; return n('changed') + n('moved') + n('removed') + n('same') === +m[1] && n('changed') + n('moved') + n('added') + n('same') === +m[2] || `eski ${m[1]} / yeni ${m[2]} satır, parçalar ${n('changed')}+${n('added')}+${n('removed')}+${n('same')}` }"
     }
    ]
   }

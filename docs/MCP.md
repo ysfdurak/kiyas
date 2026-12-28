@@ -38,7 +38,7 @@ npm test        # isteğe bağlı
 | Araç | Ne yapar | Yazar mı? |
 |---|---|---|
 | `kiyasla` | Özet cümlesi, anahtar ve nedeni, eklenen/kalkan/değişen sayıları, sütun eşleştirmesi, isteğe bağlı boyut dağılımı | Hayır |
-| `farklari_listele` | Değişen (eski → yeni, fark; yüzde sütununda "%12 → %15 (+3 puan)"), eklenen ya da kalkan satırlar (en çok 200) | Hayır |
+| `farklari_listele` | Değişen (eski → yeni, fark; yüzde sütununda "%12 → %15 (+3 puan)"), yalnız yeri değişen (aynı ürün ve lot, başka raf), eklenen ya da kalkan satırlar (en çok 200) | Hayır |
 | `farklari_kaydet` | Farklar Excel'i (Özet, Değişenler, Eklenenler, Kalkanlar) | Yalnızca yeni `.xlsx` |
 
 `sicramalari_bul`: dört ve daha çok ayın dosyalarında (`dosyalar`) kendi seyrinden kopan kalemleri bulur; `olcu` ve `dil` alır.

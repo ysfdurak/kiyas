@@ -59,9 +59,26 @@ test('MCP: kiyasla, farklari_listele, farklari_kaydet; izinli klasör ve üzerin
   try {
     assert.deepEqual((await client.listTools()).tools.map(x => x.name).sort(), ['farklari_kaydet', 'farklari_listele', 'kiyasla', 'sayfalari_karsilastir', 'sicramalari_bul']);
     assert.match((await client.callTool({ name: 'sicramalari_bul', arguments: { dosyalar: [fa, fb] } })).content[0].text, /en az 4 ay/);
+    // Yeri değişen mal: özet, sayım ve listeler (28 Aralık 2026)
+    const st = Array.from({ length: 12 }, (_, i) => ['A-' + i, 'SK-' + (i % 5), 'L' + i, String(100 + i)]), H = ['Raf', 'Stok Kodu', 'Lot No', 'Miktar'], ra = path.join(dir, 'stok1.csv'), rb = path.join(dir, 'stok2.csv');
+    await writeFile(ra, csv([H, ...st])); await writeFile(rb, csv([H, ...st.map((r, i) => (i === 3 ? ['C-1', ...r.slice(1)] : i === 7 ? ['C-2', r[1], r[2], '50'] : r))]));
+    const cagir = async (name, e = {}) => (await client.callTool({ name, arguments: { eski: ra, yeni: rb, ...e } })).content[0].text;
+    const yk = await cagir('kiyasla'); assert.match(yk, /2 satırın yeri değişti \(Raf\); bunların 1 tanesinde/); assert.match(yk, /Değişen: 1 · Yalnız yeri değişen: 1 · Eklenen: 0 · Kalkan: 0/); assert.match(await cagir('kiyasla', { dil: 'en' }), /Changed: 1 · Moved only: 1 · Added: 0 · Removed: 0/);
+    assert.match(await cagir('farklari_listele', { tur: 'yeri_degisen' }), /^- L3: Raf A-3 → C-1$/); assert.match(await cagir('farklari_listele', { tur: 'degisen' }), /Miktar 107 → 50 \(−57\); yeri değişti$/);
+    assert.match(await cagir('kiyasla', { anahtar: ['Raf', 'Stok Kodu', 'Lot No'] }), /Eklenen: 2 · Kalkan: 2/);
     const hep = (await client.callTool({ name: 'sayfalari_karsilastir', arguments: { eski: fa, yeni: fb } })).content[0].text; assert.match(hep, /Değişen \d+/);
     const k = (await client.callTool({ name: 'kiyasla', arguments: { eski: fa, yeni: fb, boyut: 'Depo' } })).content[0].text;
     assert.match(k, /Tutar \(TL\) toplamı 6\.183\.810 → 6\.793\.120/); assert.match(k, /Satırlar Kalem No ile eşleştirildi\./); assert.match(k, /Tutar → Tutar \(TL\)/); assert.match(k, /Depo değerleri/);
+    // Verilen anahtardan belirgin iyi öneri varsa yanıtta söylenir (28 Aralık 2026)
+    const DU = ['Hazır', 'Yolda', 'Teslim'], h = ['Sipariş No', 'Kalem', 'Ürün', 'Durum', 'Miktar'], s1 = Array.from({ length: 80 }, (_, i) => [4500100 + (i >> 1), 10 * (1 + i % 2), 'Ürün ' + i % 13, DU[i % 2], 5 + i]), s2 = s1.map((r, i) => (i < 30 ? [r[0], r[1], r[2], DU[DU.indexOf(r[3]) + 1], r[4]] : r));
+    const ka = path.join(path.dirname(fa), 'sip-a.csv'), kb = path.join(path.dirname(fa), 'sip-b.csv'); await writeFile(ka, csv([h, ...s1])); await writeFile(kb, csv([h, ...s2]));
+    const sor = async (anahtar, dil) => (await client.callTool({ name: 'kiyasla', arguments: { eski: ka, yeni: kb, anahtar, dil } })).content[0].text;
+    assert.match(await sor(['Sipariş No', 'Durum']), /"Durum" sütunu değişen satırlar .*\(15 \/ 15\); Sipariş No \+ Kalem ile 0 \/ 0 olur\. .*anahtar: \["Sipariş No","Kalem"\]/); assert.match(await sor(['Sipariş No', 'Durum'], 'en'), /Rows whose "Durum" changed .*call again with anahtar/); assert.doesNotMatch(await sor(['Sipariş No', 'Kalem']), /kalktı \+ eklendi/);
+    // Satır listesi ve kaydedilen dosya da uyarısız gitmez; listede satır olmasa bile
+    for (const [name, x] of [['farklari_listele', { tur: 'eklenen' }], ['farklari_listele', { tur: 'degisen' }], ['farklari_kaydet', { hedef: path.join(path.dirname(fa), 'uyari.xlsx') }]]) for (const [dil, soz] of [['tr', /! "Durum" sütunu değişen .*anahtar: \[/], ['en', /! Rows whose "Durum" changed .*anahtar: \[/]]) {
+      const c = async k => (await client.callTool({ name, arguments: { eski: ka, yeni: kb, anahtar: k, dil, ...x, ...(x.hedef ? { hedef: x.hedef.replace('.xlsx', `-${dil}-${k.length}${k[1]}.xlsx`) } : {}) } })).content[0].text;
+      assert.match(await c(['Sipariş No', 'Durum']), soz, name); assert.doesNotMatch(await c(['Sipariş No', 'Kalem']), /^! /m, name);
+    }
     const l = (await client.callTool({ name: 'farklari_listele', arguments: { eski: fa, yeni: fb, tur: 'eklenen' } })).content[0].text;
     assert.equal(l.trim().split('\n').length, 4, 'başlık + 3 eklenen satır');
     const hedef = path.join(dir, 'farklar.xlsx');
