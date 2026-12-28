@@ -560,21 +560,33 @@ export function guessKey(A, B, map) {
   const cost = map.pairs.map((p, k) => k).filter(k => costColumn(A, map.pairs[k].a) && costColumn(B, map.pairs[k].b)), c = cost.length ? guessWith(A, B, map, cost) : null;
   return c && c.unique && c.cols.length ? c : r;
 }
-function guessWith(A, B, map, cost) {
+function guessWith(A, B, map, cost, moved = []) {
+  const r = guessCalm(A, B, map, cost, moved); if (!r.moving?.length || moved.length > 5) return r;
+  // Değişen bilgi taşıyan sütun (adı tanınmasa da durum, bitiş tarihi) anahtar olamaz: onsuz yeniden aranır. Satırlar yine ayrılmıyorsa değerleri belge numarası gibi duran
+  // sayı sütunu (hane sayısı aynı, yinelenen) kod sayılır; o da yetmezse yinelenen satırlar içerikle eşlenir ve notta yazar
+  const skip = [...moved, ...r.moving], likeDoc = map.pairs.map((p, k) => k).filter(k => !cost.includes(k) && digitsLikeDoc(A, map.pairs[k].a) && digitsLikeDoc(B, map.pairs[k].b));
+  const c = [guessWith(A, B, map, cost, skip), ...(likeDoc.length ? [guessWith(A, B, map, [...cost, ...likeDoc], skip)] : [])].filter(x => x.cols.length), tut = x => keepScore(A, B, x.cols.map(k => map.pairs[k]), map.pairs).s;
+  const s = tut(r); return c.find(x => x.unique && tut(x) > s) || c.filter(x => !x.unique).sort((x, y) => tut(y) - tut(x))[0] || r;
+}
+const digitsLikeDoc = (T, i) => {
+  const c = T.columns[i]; if (c.type !== 'number' || !c.integer) return false; let n = 0;
+  for (const r of T.rows) { const x = parseNumber(r[i], c.style); if (x == null) continue; const k = x < 0 ? 0 : String(x).length; if (k < 4 || (n && k !== n)) return false; n = k; } return n > 0;
+};
+function guessCalm(A, B, map, cost, moved) {
   // Sıra numarası (1, 2, 3 …) satırı tanımaz: araya satır girince hepsi kayar. Önce onsuz denenir; satırların çoğunu
   // eşleyen başka bir anahtar yoksa sıra numarasına dönülür.
-  const seq = sequencePairs(A, B, map);
+  const seq = [...sequencePairs(A, B, map), ...moved];
   // Önce değeri zamanla değişen sütunlar (durum, son hareket, zaman damgası) olmadan aranır; onlar ancak satırlar başka türlü ayrılmıyorsa ve
   // onlarla kurulan anahtar satırları daha iyi eşliyorsa girer
   const vol = map.pairs.map((p, k) => k).filter(k => volatileColumn(A, map.pairs[k].a) || volatileColumn(B, map.pairs[k].b));
   const calm = vol.length ? pickKey(A, B, map, new Set([...seq, ...vol]), vol.filter(k => !seq.includes(k)), cost) : null;
   if (calm && calm.sure && calm.cols.length) return calm;
   let r = pickKey(A, B, map, new Set(seq), [], cost);
-  if (calm && calm.cols.length && r.cols.length && keepScore(A, B, calm.cols.map(k => map.pairs[k]), map.pairs).s > keepScore(A, B, r.cols.map(k => map.pairs[k]), map.pairs).s) r = calm;
+  if (calm && calm.cols.length && r.cols.length && keepScore(A, B, calm.cols.map(k => map.pairs[k]), map.pairs).s > keepScore(A, B, r.cols.map(k => map.pairs[k]), map.pairs).s) r = { ...calm, moving: r.moving };
   if (!seq.length || (r.sure && r.cols.length)) return r;
   const n = (T, side) => T.rows.filter(x => !r.cols.every(k => x[map.pairs[k][side]] == null)).length;
   if (r.cols.length && matchedOnce(A, B, r.cols.map(k => map.pairs[k])) >= 0.8 * Math.min(n(A, 'a'), n(B, 'b'))) return r;
-  return pickKey(A, B, map, new Set(), [], cost);
+  return pickKey(A, B, map, new Set(moved), [], cost);
 }
 const sequencePairs = (A, B, map) => map.pairs.map((p, k) => k).filter(k => isSequence(A, map.pairs[k].a) && isSequence(B, map.pairs[k].b));
 /** Değerleri 1'den başlayıp birer artan sütun mu? (boşlar ve en çok %5 sapma sayılmaz) */
@@ -653,7 +665,7 @@ function contest(A, B, pairs, found, { cands, lines, docs, skip, isNamed, isId, 
   // Aynı lot numarası başka üründe de olabilir: lotla eşlenen satırda ürün kodu farklıysa başka maldır, ürün kodu anahtara girer (yoksa "yeri değişti" yanlış mala denir)
   if (!told.dup && win.ks.length < 4 && win.ks.some(k => lotName(name(k))) && !win.ks.some(k => stock(k) || shelfName(name(k)) || line.includes(k))) {
     const kod = extra.find(k => stock(k) && keyName(name(k))) ?? extra.find(stock), { mate, step } = score(win.ks);
-    if (kod != null && mate.some((j, q) => j >= 0 && !sameCell(A, B, pairs[kod], A.rows[q * step], B.rows[j])) && single([...win.ks, kod])) win = { ks: [...win.ks, kod], ...score([...win.ks, kod]) };
+    if (kod != null && mate.some((j, q) => j >= 0 && !sameCell(A, B, pairs[kod], A.rows[q * step], B.rows[j])) && told.torn(win.ks, [kod]).g < 0.5 && single([...win.ks, kod])) win = { ks: [...win.ks, kod], ...score([...win.ks, kod]) };
   }
   // Stok yerinde anahtar daha geniş olabilir (Lokasyon + SKU + Lot mu, Depo ile birlikte mi): öteki yer sütunu eklenmiş hâli de rakiptir
   const spot = k => (isWord(SPOT_WORD, lastWord(name(k))) || siteName(name(k))) && !skip.has(k) && cands.includes(k), place = win.ks.some(spot) && win.ks.length < 4 ? cands.filter(k => spot(k) && !win.ks.includes(k)).slice(0, 2).map(k => [...win.ks, k]) : [];
@@ -666,7 +678,9 @@ function contest(A, B, pairs, found, { cands, lines, docs, skip, isNamed, isId, 
   const code = k => !shelfName(name(k)) && A.columns[pairs[k].a].type !== 'date' && (line.includes(k) || isNamed(k) || spot(k));
   rivals.forEach(ks => { const more = ks.filter(k => !win.ks.includes(k)); ks.mute = ks === told.beaten || (told.dup && told.beaten.every(k => ks.includes(k))) || !more.every(code); ks.weak = (firm && !near(ks)) || (more.some(stock) && win.ks.every(k => ks.includes(k) || code(k))); });
   if (told.doubt) { const q = [...told.doubt.ks]; if (!big) q.mate = told.doubt.mate; rivals.unshift(q); }
-  return { found: { ks: win.ks.slice().sort((x, y) => x - y), r: told.dup ? { a: told.dup.a, b: told.dup.b, unique: false } : { a: 0, b: 0, unique: true } }, rivals };
+  // Anahtardaki adı kimlik olmayan sütun değişen bilgi mi taşıyor? Onsuz birebir eşlenen satırlarda o sütun farklı, geri kalanı aynıysa öyledir (guessWith onsuz yeniden arar)
+  const moving = told.dup || win.ks.length < 2 ? [] : win.ks.filter(k => !line.includes(k) && (!isNamed(k) || (stock(k) && win.ks.some(z => z !== k && isNamed(z))))).filter(k => told.shifts(win.ks.filter(z => z !== k), k));
+  return { moving, found: { ks: win.ks.slice().sort((x, y) => x - y), r: told.dup ? { a: told.dup.a, b: told.dup.b, unique: false } : { a: 0, b: 0, unique: true } }, rivals };
 }
 /**
  * Kazanan anahtar ile bir aday aynı satırı başka satırlarla eşliyorsa hangisi doğru? İçerik söyler: aynı satırın geri kalan hücreleri çoğunlukla aynı kalır, ilgisiz
@@ -742,15 +756,17 @@ function byContent(A, B, pairs, win, rank, { cands, big, vol, stock, single, sco
   };
   // Aday bazı satırları ayıramıyorsa (aynı ürünün iki bedeni) onları ayıran metin sütunlarıyla yarışır: renk ile beden gibi en çok iki sütun birlikte.
   // Eklenince eşi kopan satırların geri kalanı aynıysa o sütun satırın kimliği değil değişen bilgisidir, eklenmez.
+  const torn = (b, l) => { const o = of(b), w = scale(b, [...b, ...l]); let n = 0, g = 0; o.mate.forEach((j, q) => { if (j >= 0 && !o.pick?.[q] && !l.every(k => eq(q * step, j, k))) { n++; g += w(q * step, j)[0]; } }); return { n, g }; };
+  const shifts = (b, k) => { const known = [...near.keys()].find(x => x.length === b.length && x.every(z => b.includes(z))), r = known ? null : nearScore(A, B, b.map(z => pairs[z]), step, null, null); if (!known && !r) return false; if (r) near.set(b, r); return torn(known || b, [k]).g >= 6; };
   const widen = b => {
-    if (!dups(b)) return b; const o = of(b); let top = null;
+    if (!dups(b)) return b; let top = null;
     // Yalnız yinelenen satırlara bakılır: sütunlar onları ayırıyorsa birleşim bütün satırları ayırır
-    const twin = [[A, 'a'], [B, 'b']].map(([T, side]) => { const idx = b.map(k => pairs[k][side]), m = new Map(); for (const r of T.rows) { if (blankKey(r, idx)) continue; const id = keyOf(T, r, idx), l = m.get(id); if (l) l.push(r); else m.set(id, [r]); } return { T, side, g: [...m.values()].filter(l => l.length > 1) }; });
+    const twin = near.get(b).twin.map((g, n) => ({ T: n ? B : A, side: n ? 'b' : 'a', g }));
     const apart = (l, all) => { const t = twin.map(({ T, side, g }) => [g, r => keyOf(T, r, l.map(k => pairs[k][side]))]), tek = ([g, f]) => x => new Set(x.map(f)).size === (all ? x.length : 1); return all ? t.every(q => q[0].every(tek(q))) : t.some(q => !q[0].every(tek(q))); };
-    const C = cands.filter(k => !b.includes(k) && !kalem.includes(k) && !vol.includes(k) && A.columns[pairs[k].a].type === 'text' && !fixedBy(b, k) && apart([k], false));
+    const C = [...new Set([...cands, ...vol])].filter(k => !b.includes(k) && !kalem.includes(k) && A.columns[pairs[k].a].type !== 'number' && !fixedBy(b, k) && apart([k], false)).sort((x, y) => vol.includes(x) - vol.includes(y));
     for (const l of [...C.map(k => [k]), ...C.flatMap((k, i) => C.slice(i + 1).map(q => [k, q]))]) {
       if (b.length + l.length > 4 || (top && l.length > top.l.length)) break; if (!apart(l, true)) continue;
-      const ks = [...b, ...l], w = scale(b, ks); let n = 0, g = 0; o.mate.forEach((j, q) => { if (j >= 0 && !o.pick[q] && !l.every(k => eq(q * step, j, k))) { n++; g += w(q * step, j)[0]; } });
+      const { n, g } = torn(b, l), ks = [...b, ...l];
       if (g < 0.5 && (!top || n < top.n)) top = { l, ks, n };
     }
     return top ? top.ks : b;
@@ -758,10 +774,12 @@ function byContent(A, B, pairs, win, rank, { cands, big, vol, stock, single, sco
   const tie = (x, y) => (dups(y) > 0) - (dups(x) > 0) || y.filter(k => !named(k)).length - x.filter(k => !named(k)).length || y.length - x.length || dups(y) - dups(x);
   // Belge numarasını bırakan ya da satırları ayıramayan aday tek satırlık rastlantıyla öne geçmesin: iki sütunun karşı kanıtı (2 x ln 20) kadar üstünlük aranır
   const load = ks => (dups(ks) ? 6 : 0) + (numara === 'yeni' && !belge.every(k => ks.includes(k)) ? 6 : 0);
+  // Kazananın eşleyemediği hiçbir satırı bulmayan aday öne geçemez: numara gerçekten kaydıysa kod kaymış satırı bulur; bulmuyorsa numara yerindedir, kodu değişen satır aynı satırdır
+  const finds = ks => { const o = of(ks), m = score(win.ks).mate, w = scale(ks, win.ks); return o.mate.some((j, q) => { if (j < 0 || j === m[q]) return false; const [v, u] = w(q * step, j); return o.pick?.[q] ? v > 0 : u > -2; }); };
   // Yeniden numaralanan siparişte adaylar kazananla da böyle karşılaştırılır; kalem taşıyan aday yarışmaz. Kazananla aynı eşi bulan aday yalnız ötekileri sınar
   const g0 = new Map(), pool = [...near.keys(), ...other].filter(ks => {
     const kanit = against(ks) > 0; if (numara !== 'yeni') return kanit; if (ks.some(k => kalem.includes(k))) return false;
-    const g = duel(ks, win.ks); g0.set(ks, kanit || g > 0); return (kanit && g > -3) || (g >= 0 && belge.every(k => ks.includes(k)));
+    const g = duel(ks, win.ks); g0.set(ks, (kanit || g > 0) && finds(ks)); return (kanit && g > -3) || (g >= 0 && belge.every(k => ks.includes(k)));
   });
   if (numara === 'yeni' && !(pool.includes(best?.ks) && g0.get(best.ks))) { const ks = pool.find(x => g0.get(x)); best = ks ? { t: 1, ks } : null; }
   if (best) {
@@ -769,7 +787,7 @@ function byContent(A, B, pairs, win, rank, { cands, big, vol, stock, single, sco
     for (const x of pool) if (x !== first) { const ks = widen(x); if ((duel(ks, best.ks) + load(best.ks) - load(ks) || tie(ks, best.ks)) > 0) { best = { t: against(x), ks }; from = x; } }
     if (numara === 'yeni' && !g0.get(from) && best.ks === from) best = null;
   }
-  if (best && near.has(best.ks) && near.get(best.ks).a + near.get(best.ks).b) return { win: { ks: best.ks, ...score(best.ks) }, beaten: win.ks, dup: near.get(best.ks) };
+  if (best && near.has(best.ks) && near.get(best.ks).a + near.get(best.ks).b) return { win: { ks: best.ks, ...score(best.ks) }, beaten: win.ks, dup: near.get(best.ks), torn, shifts };
   // Numara yeniden veriliyor, kalem anahtarda kaldı ama aynı numaralı bazı satırlarda malzeme başka: kanıt yetmedi, sonuç yine de kuşkuludur; sessiz kalınmaz (keyRival)
   let doubt = null; if (!best && numara === 'yeni') for (const [ks, r] of near) { const own = ks.filter(k => !win.ks.includes(k)); if (score(win.ks).mate.some((j, q) => j >= 0 && r.mate[q] !== j && r.mate[q] !== -2 && !own.every(k => eq(q * step, j, k)))) { doubt = { ks, mate: r.mate }; break; } }
   const lotsIn = (g, k) => { const m = new Map(), idx = g.map(q => pairs[q].a); return A.rows.some(r => { const id = keyOf(A, r, idx), v = keyOf(A, r, [pairs[k].a]); if (m.has(id) && m.get(id) !== v) return true; m.set(id, v); return false; }); };
@@ -789,7 +807,7 @@ function byContent(A, B, pairs, win, rank, { cands, big, vol, stock, single, sco
     const ayri = (stock(k) || (lot(k) && win.ks.some(w => !stock(w) && !isWord(HOUSE_WORD, lastWord(name(w))) && !siteName(name(w)) && lotsIn(win.ks.filter(z => z !== w), k)))) && apart.filter(([i, j]) => R.every(q => eq(i, j, q))).length <= apart.length / 2;
     if ((ayri || (sa < c && (2 * c - sa) * apart.length * R.length >= 1.5)) && single([...win.ks, k])) win = { ks: [...win.ks, k], ...score([...win.ks, k]) };
   }
-  return { win, beaten, doubt };
+  return { win, beaten, doubt, torn, shifts };
 }
 /** wide ile eşlenip narrow'da ayrı düşen satırların geri kalanı (narrow sütunları dışında) çoğunlukla aynı mı? Öyleyse fark, o sütundaki bilgi değişikliğidir. */
 function sameApartFrom(A, B, pairs, wide, narrow) {
@@ -904,8 +922,8 @@ function pickKey(A, B, map, skip, vol, cost) {
   if (!found) found = choose(idSets());
   // Dört sütunlu iş anahtarı (Depo + Lokasyon + SKU + Lot): yalnız kimlik ve metin sütunlarından
   if (!found) { const t = [...new Set([...idCols, ...top])].slice(0, 7), l = []; for (let a = 0; a < t.length; a++) for (let b = a + 1; b < t.length; b++) for (let c = b + 1; c < t.length; c++) for (let d = c + 1; d < t.length; d++) l.push([t[a], t[b], t[c], t[d]]); found = choose(l); }
-  let rivals = [];
-  if (found) ({ found, rivals } = contest(A, B, pairs, found, { cands: cands.map(c => c.k), lines, docs, skip, isNamed, isId, single, vol }));
+  let rivals = [], moving = [];
+  if (found) ({ found, rivals, moving } = contest(A, B, pairs, found, { cands: cands.map(c => c.k), lines, docs, skip, isNamed, isId, single, vol }));
   // K72: kısmen boş sütun (ör. bazı satırlarda boş "Alt Kod") tek başına anahtar olamaz, ama dolu bir sütunla birlikte
   // satırları benzersiz kılıyorsa bileşik anahtara girer: "Grup" yinelenirken "Grup + Kod" benzersizse o seçilir.
   if (!found) {
@@ -929,7 +947,7 @@ function pickKey(A, B, map, skip, vol, cost) {
     const solo = bestOf(singles), two = bestOf(duo), best = two && (!solo || two.s > solo.s * 1.2) ? two : solo;
     ks = best ? best.l : []; const r = ks.length ? test(ks) : { a: 0, b: 0 }; unique = false; dupA = r.a; dupB = r.b; reason = ks.length ? 'notUnique' : 'none';
   }
-  return { cols: ks, unique, dupA, dupB, overlap: ks.length ? overlap(A, B, ks.map(k => pairs[k])) : 0, reason, rivals, sure: unique || !!(found && ks.length) };
+  return { cols: ks, unique, dupA, dupB, overlap: ks.length ? overlap(A, B, ks.map(k => pairs[k])) : 0, reason, rivals, moving, sure: unique || !!(found && ks.length) };
 }
 // o.ci: "büyük/küçük harf duyarsız" seçeneği anahtara da uygulanır (Türkçe kuralla: İ→i, I→ı) (GH-019).
 // o.zeros: "anahtarda baştaki sıfırları yok say" ayarı (varsayılan kapalı; GH-019: "001" ile "1" iki ayrı sicil olabilir).
@@ -984,7 +1002,8 @@ function nearScore(A, B, ps, step, alike, prefer) {
     const c = []; for (const i of la) for (const j of lb) c.push([i, j, alike(i, j) + (i % step === 0 && prefer[i / step] === j ? 0.5 : 0)]);
     const ua = new Set(), ub = new Set(); for (const [i, j] of c.sort((x, y) => y[2] - x[2])) if (!ua.has(i) && !ub.has(j)) { ua.add(i); ub.add(j); put(i, j); if (i % step === 0) pick[i / step] = 1; }
   });
-  return { a: a.d, b: b.d, mate, pick };
+  const twin = [a, b].map(({ m }, n) => { const g = [], R = (n ? B : A).rows; m.forEach(l => { if (l.length > 1) g.push(l.map(i => R[i])); }); return g; });
+  return { a: a.d, b: b.d, mate, pick, twin };
 }
 function dupCount(T, idx, all = null) { const s = new Set(); let d = 0; T.rows.forEach(r => { if (all && blankKey(r, idx)) return; const k = keyOf(T, r, idx); if (s.has(k)) d++; else s.add(k); }); return d; }
 function overlap(A, B, ps) {

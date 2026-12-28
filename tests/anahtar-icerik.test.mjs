@@ -145,3 +145,31 @@ test('rakamdan oluşan "Item Code" kalem numarası sanılmaz: yeniden numaralana
     assert.deepEqual(adlar(yanlis(h, kod(A), kod(B)).r), ['Item Code', 'Order No'], `tablo ${t}`);
   }
 });
+// Dokuzuncu deneme: "aynı lot başka üründe de olabilir" kuralı satırın geri kalanına bakmıyordu; tek satırın kodu düzeltilince kod anahtara giriyor, satır "kalktı + eklendi" oluyordu
+test('partili stokta malzeme kodu düzeltilse de aynı parti aynı satırdır; no\'su yinelenen parti başka üründe ayrı satırdır (40 tablo)', () => {
+  const h = ['Depo', 'Raf', 'SKU', 'Ürün Adı', 'Parti No', 'SKT', 'Miktar'];
+  for (let t = 1; t <= 40; t++) {
+    const x = uret(t * 613 + 1), R = k => Math.floor(x() * k), stok = (i, p) => [i, ['D' + (1 + R(2)), 'A-' + (10 + R(40)), 'SK' + (100 + i % 40), 'Ürün ' + i % 40, 'P' + p, `${10 + R(18)}.0${1 + R(9)}.2027`, 1 + R(900)]];
+    const A = Array.from({ length: 90 }, (_, i) => stok(i, 70000 + i * 13)), B = A.map(([k, r]) => { const y = r.slice(); if (k % 30 === t % 30) y[2] = 'SK9' + (100 + k); if (x() < 0.2) y[6] = 1 + R(900); return [k, y]; });
+    if (t % 2) { const { r, n } = yanlis(h, A, B); assert.equal(n, 0, `tablo ${t}: ${adlar(r)}`); assert.deepEqual([r.diff.added.length, r.diff.removed.length], [0, 0]); continue; }
+    const [k, p] = [t % 60, A[t % 60][1][4].slice(1)], C = A.map(q => (q[0] === k ? stok(901, p) : q)), { r, n } = yanlis(h, A, C); assert.equal(n, 0, `tablo ${t}: ${adlar(r)}`); assert.deepEqual([r.diff.added.length, r.diff.removed.length], [1, 1]);
+  }
+});
+// Belge no tanınmayınca dört sütunlu arama durum ve bitiş tarihini anahtara alıyor, durumu değişen satır uyarısız kopuyordu
+test('değişen bilgi taşıyan sütun adı tanınmasa da anahtar olmaz: "İş Emri" sayı, durum sütunu "Drm" (40 tablo)', () => {
+  const OP = ['Kesim', 'Dikim', 'Ütü', 'Paket', 'Kontrol'];
+  for (let t = 1; t <= 40; t++) {
+    const x = uret(t * 271 + 3), R = k => Math.floor(x() * k), A = []; let no = 70000 + R(500), id = 0; const h = t % 2 ? ['İş Emri', 'Op', 'İşlem', 'Mamul', 'Plan', 'Drm', 'Bitiş'] : ['Alan1', 'Alan2', 'Alan3', 'Alan4', 'Alan5', 'Alan6', 'Alan7'];
+    for (let i = 0; i < 30; i++) { no += 1 + R(3); const m = 'M' + (100 + R(25)), n = 2 + R(4); for (let q = 0; q < n; q++) A.push([id++, [no, 10 * (q + 1), OP[q], m, 10 + R(400), DU[R(4)], `${10 + R(18)}.${10 + R(3)}.2026`]]); }
+    const B = A.filter(() => x() > 0.04).map(([k, r]) => { const y = r.slice(); if (x() < 0.4) y[5] = DU[R(4)]; if (x() < 0.2) y[4] = 10 + R(400); return [k, y]; }), { r, n } = yanlis(h, A, B); assert.equal(n, 0, `tablo ${t}: ${n} satır, ${adlar(r)}`); assert.ok(!adlar(r).includes(h[5]), `tablo ${t}: ${adlar(r)}`);
+  }
+});
+test('pozisyonu sabit reçetede kodu ve adı birlikte değişen bileşen aynı pozisyondur (40 tablo)', () => {
+  const h = ['Mamul Kodu', 'Mamul Adı', 'Pozisyon', 'Bileşen Kodu', 'Bileşen Adı', 'Birim Miktar', 'Ölçü Birimi'];
+  for (let t = 1; t <= 40; t++) {
+    const x = uret(t * 887 + 5), R = k => Math.floor(x() * k), A = [], B = []; let id = 0;
+    for (let i = 0; i < 12; i++) { const g = new Set(), n = 3 + R(5); while (g.size < n) g.add(R(80)); const l = [...g].map((c, q) => [id++, ['MM' + (100 + i), 'Mamul ' + i, 10 * (q + 1), 'B' + (1000 + c), 'Bileşen ' + c, 1 + R(20), ['ad', 'kg', 'm'][c % 3]]]); A.push(...l);
+      const y = l.map(([k, r]) => [k, x() < 0.06 ? [...r.slice(0, 3), 'B' + (2000 + k), 'Yeni bileşen ' + k, r[5], r[6]] : r]); if (i % 4 === 1) y.pop(); if (i % 4 === 2) y.push(['+' + i, [...l[0][1].slice(0, 2), 10 * (n + 1), 'B' + (3000 + i), 'Ek ' + i, 4, 'ad']]); B.push(...y); }
+    const { r, n } = yanlis(h, A, B); assert.equal(n, 0, `tablo ${t}: ${n} satır, ${adlar(r)}`);
+  }
+});
