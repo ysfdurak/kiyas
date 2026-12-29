@@ -171,10 +171,6 @@ test('dönem kararı iki dosya için birlikte: tek aykırı hücre bütün satı
   const y = kart('Dönem', i => (i % 12 + 1) + '.2026', B => B.forEach(r => { r[2] = iki(+r[2].split('.')[0]) + '.2026'; })); assert.deepEqual(sayi(y), [0, 0, 0]); assert.equal(y.A.rows[0][2], '01.2026');
   assert.equal(kart('Dönem', () => 9.202, B => { B[1][2] = 9.5; }).A.columns[2].type, 'number', '9,202 (2020 mi?) belirsiz: sayı kalır');
 });
-test('Aylar: dönem bir dosyada tutmuyorsa hiçbirinde çevrilmez, kalemler bölünmez', () => {
-  const ay = t => ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs'][t] + ' 2026', kur = bozuk => Array.from({ length: 5 }, (_, t) => ({ name: ay(t), pct: [], rows: [['Masraf Yeri', 'Dönem', 'Tutar'], ...Array.from({ length: 36 }, (_, i) => ['MY' + (i / 3 | 0), [9, 10, 11][i % 3] + '.2026', 1000 + i * 10 + t]), ...(t === bozuk ? Array.from({ length: 9 }, (_, i) => ['X' + i, 'yok', 5]) : [])] }));
-  for (const b of [-1, 0, 1, 2, 3, 4]) { const S = seriesOf(kur(b)); assert.ok(S.ok, b); const M = S.items.filter(it => it.label.startsWith('MY')); assert.ok(b < 0 ? M.length === 36 : [12, 36].includes(M.length), `bozuk dosya ${b}: ${M.length}`); assert.ok(M.every(it => it.v.every(v => v != null)), `bozuk dosya ${b}: kalem bölünmedi`); }
-});
 test('birkaç sütunluk listede ilk kayıt düşmez; elle "alttaki satır da kayıttır" denebilir', () => {
   for (const ilk of [['Pzt', 'Sal', 'Çar'], ['C', 'C', 'P'], ['S', 'S', 'M']]) for (const h of [['Ad', '1. Ziyaret', '2. Ziyaret', '3. Ziyaret'], ['Ad', 1, 2, 3]]) { const T = toTable([h, ['Ali', ...ilk], ['Ece', 'Sal', 'Per', 'Cum'], ['Can', 'P', 'S', 'S']]); assert.deepEqual([T.rows.length, T.headMore.length], [3, 0], ilk.join()); }
   const s5 = toTable([['Ad', 1, 2, 3, 4, 5], ...['Ali', 'Ece', 'Can', 'Nil'].map(x => [x, ...GUN.slice(0, 5)])]); assert.equal(s5.rows.length, 4, 'gün adı satırının altında yine gün adları varsa hepsi kayıttır');
@@ -183,18 +179,19 @@ test('birkaç sütunluk listede ilk kayıt düşmez; elle "alttaki satır da kay
 });
 
 /* ---------- Sürüm denemesi 13 ---------- */
-test('Aylar: dönemi başka yazan tek dosya kalemi bölmez, gerçek sıçrama kaçmaz', () => {
-  const Y = { '09.2026': m => iki(m) + '.2026', '9.2026': m => m + '.2026', sayı: m => +(m + '.2026'), '09/2026': m => iki(m) + '/2026', '9/2026': m => m + '/2026', 9: m => m, '2026-09': m => '2026-' + iki(m), 'Eylül 2026': m => ['Eylül', 'Ekim', 'Kasım'][m - 9] + ' 2026' };
-  const kur = (a, b, bozuk) => ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs'].map((x, t) => ({ name: x + ' 2026', pct: [], rows: [['Masraf Yeri', 'Kod', 'Dönem', 'Tutar'], ...Array.from({ length: 14 }, (_, i) => [9, 10, 11].map(m => ['Yer ' + i, 'MY' + (100 + i), Y[t === bozuk ? b : a](m), (1000 + i * 50 + m) * (1 + t / 100) * (i === 4 && t === 4 ? 1.74 : 1)])).flat()] }));
-  for (const [a, b] of [['09.2026', '9/2026'], ['09.2026', '09/2026'], ['9.2026', '9/2026'], ['sayı', '9/2026'], ['09/2026', '09.2026'], ['9/2026', '9.2026'], ['9', '09.2026'], ['9', 'sayı'], ['9', '9/2026'], ['9', '2026-09'], ['9', 'Eylül 2026'], ['09.2026', '9'], ['9/2026', '9']]) for (let z = 0; z < 5; z++) {
-    const S = seriesOf(kur(a, b, z)), F = findJumps(S), ne = `${a} içinde ${b}, dosya ${z}`; if (!S.keyNames.includes('Dönem') || S.items.length !== 42) assert.equal(S.items.length, 14, ne);
-    assert.ok(S.items.every(i => i.v.every(v => v != null)), ne + ': kalem bölünmedi'); assert.ok(F.jumps.length > 0 && F.jumps.every(j => /MY104/.test(j.it.label) || /Yer 4/.test(j.it.label)), ne + ': sıçrama bulundu');
-  }
-});
 test('10.2030 metin, 10,203 Excel sayısı aynı dönemdir; katsayının 1.5000 ile 1,5 yazımı değişiklik değildir', () => {
   const yaz = (ad, f, g, h) => { const s = i => ['K-' + (100 + i), 'Ürün ' + i, i * 3 + 1], b = ['Kod', 'Ad', 'Adet', ad], X = u => [b, ...Array.from({ length: 60 }, (_, i) => [...s(i), u(f(i))])]; return compare(X(g), X(h)); };
   const skt = i => (i % 12 + 1) + '.' + (i % 20 === 9 ? 2030 : 2026 + i % 4), say_ = v => +v, metin = v => String(+v);
   for (const ad of ['SKT', 'Dönem']) for (const [g, h] of [[v => v, say_], [say_, v => v], [v => v.padStart(7, '0'), say_], [v => v, metin]]) { const r = yaz(ad, skt, g, h); assert.deepEqual([r.months, sayi(r)], [[ad], [0, 0, 0]], ad); assert.equal(r.B.rows[9][3], '10.2030'); }
   for (const ad of ['Dönem Katsayısı', 'Gün', 'SKT Katsayısı']) for (const f of [i => 9.2015 + i % 20 / 1e4, i => (i % 20 === 3 ? 1.5 : 1.2015 + i % 15 / 1e4), i => (i % 20 === 3 ? 2 : 1.2015 + i % 15 / 1e4), i => (i % 20 === 3 ? 1234.5 : 1.2015 + i % 15 / 1e4)]) for (const [g, h] of [[v => v.toFixed(4), v => +v.toFixed(4)], [v => +v.toFixed(4), v => v.toFixed(4)], [v => v.toFixed(4), v => String(+v.toFixed(4))], [v => String(+v.toFixed(4)), v => +v.toFixed(4)]]) assert.deepEqual(sayi(yaz(ad, f, g, h)), [0, 0, 0], ad);
+  const u = i => iki(i % 12 + 1) + '.' + (i === 7 ? 1990 : 2026 + i % 3); assert.deepEqual(sayi(yaz('SKT', u, v => v, say_)), [0, 0, 0], '08.1990 ile 8,199');
   const k = kart('SKT', i => (i % 12 + 1) + '.' + (2026 + i % 3), B => { B[4][2] = 1.5; }); assert.equal(k.B.rows[4][2], '1.5', '1,5 ay yapılmaz (5000 yılı)'); assert.deepEqual(sayi(k), [1, 0, 0]);
+});
+
+/* ---------- Sürüm denemesi 14 ---------- */
+test('Aylar: sayı okunan dönem anahtara girmez; kayan "son 3 / 6 ay" raporunda gerçek sıçrama kaçmaz', () => {
+  const Y = [(m, y) => iki(m) + '.' + y, (m, y) => m + '.' + y, (m, y) => +(m + '.' + y), m => m];
+  const kur = (H, w, y, kayan, ad = 'Tutar') => Array.from({ length: H }, (_, t) => ({ name: iki(t + 1) + '.2026', pct: [], rows: [['Kod', 'Masraf Yeri', 'Dönem', ad], ...Array.from({ length: 14 }, (_, i) => Array.from({ length: w }, (_, j) => { const a = (kayan ? t : 0) + j, son = j === w - 1; return ['MY' + (100 + i), 'Yer ' + i, y(a % 12 + 1, 2026 + (a / 12 | 0)), (500 + i * 70 + (a * 7 + i * 3) % 11) * (i === 4 && t === H - 1 && (!kayan || w === 3 || son) ? (w === 6 ? 3 : 2) : 1)]; })).flat()] }));
+  for (const H of [5, 8]) for (const w of [3, 6]) for (const y of Y) for (const kayan of [true, false]) { const S = seriesOf(kur(H, w, y, kayan)), ne = [H, w, y(9, 2026), kayan].join(); assert.deepEqual(S.keyNames, ['Kod'], ne); assert.equal(S.items.length, 14, ne); assert.deepEqual(findJumps(S).jumps.map(j => [j.it.label, j.tag]), [['MY104', 'new']], ne); }
+  const r = compare(kur(5, 3, Y[0], false)[0].rows, kur(5, 3, Y[0], false)[1].rows); assert.deepEqual(r.key.cols.map(k => r.A.columns[r.map.pairs[k].a].name).includes('Dönem'), true, 'iki sürüm kıyasında dönem anahtardadır');
 });

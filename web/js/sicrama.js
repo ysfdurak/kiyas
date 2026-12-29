@@ -25,33 +25,25 @@ export function periodSheets(wb) { const l = wb.sheets.filter(s => !s.hidden && 
 const med = l => { if (!l.length) return 0; const s = [...l].sort((a, b) => a - b), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
 const CUT = Math.log(1.1), K = 4;
 
-/** Sütun dönemi nasıl yazıyor: 'ay' (9), 'yılay' (09.2026), 'öteki' (2026-09, Eylül 2026, tarih); dönem değilse null. En çok 300 satıra bakılır. */
-function periodForm(T, i) {
-  const l = T.rows.slice(0, 300).map(r => r[i]).filter(v => v != null && String(v).trim()).map(v => String(v).trim()), pay = f => l.length > 0 && l.filter(f).length >= 0.8 * l.length;
-  return pay(v => /^(0?[1-9]|1[0-2])$/.test(v)) ? 'ay' : pay(v => /^(0?[1-9]|1[0-2])[./](19|20)\d{2}$/.test(v)) ? 'yılay' : pay(v => { const p = periodOf(v); return p && (p.y != null || p.m != null); }) ? 'öteki' : null;
-}
 /**
  * Kalem × dönem tablosu. Anahtar ve izlenen sütun son iki dönemin karşılaştırmasından gelir (settings ile değiştirilebilir).
+ * series: "09.2026", 9 gibi sayı okunan dönem burada anahtara girmez, yalnız iki sürüm kıyasında girer. Kayan "son 3 ay" raporunda her kalem × dönem birkaç dosyada görünür, sıçrama kaçardı (sürüm denemesi 14).
  * Dönüş: { ok, periods, key, keyNames, measure, kind, options, items: [{ key, label, v: [değer | null] }], dups, blocked }
  */
-export function seriesOf(periods, settings = {}, noMonth = [], keyCols = null) {
-  const n = periods.length, last = periods[n - 1], opt = (a, b) => ({ pctA: a.pct || [], pctB: b.pct || [], noMonth });
-  const R = compare(periods[n - 2].rows, last.rows, { ...(settings.measure ? { measure: settings.measure } : {}), ...(settings.kind ? { measureKind: settings.kind } : {}), ...(keyCols ? { key: keyCols } : {}) }, opt(periods[n - 2], last));
+export function seriesOf(periods, settings = {}) {
+  const n = periods.length, last = periods[n - 1], opt = (a, b) => ({ pctA: a.pct || [], pctB: b.pct || [], series: true });
+  const R = compare(periods[n - 2].rows, last.rows, { ...(settings.measure ? { measure: settings.measure } : {}), ...(settings.kind ? { measureKind: settings.kind } : {}) }, opt(periods[n - 2], last));
   if (R.blocked || !R.key.cols.length) return { ok: false, blocked: R.blocked || 'noKey' };
   const nums = R.map.pairs.filter((p, k) => R.B.columns[p.b].type === 'number' && !R.key.cols.includes(k)).map(p => R.B.columns[p.b].name);
   const k = R.track ? R.track.k : R.askKind != null ? R.askKind : null; if (k == null) return { ok: false, blocked: 'noMeasure' };
   const B = R.B, kb = R.key.cols.map(c => R.map.pairs[c].b), mb = R.map.pairs[k].b, sum = R.track && R.track.kind === 'sum' && R.track.why !== 'picked';
   const ctx = B.columns.map((c, i) => i).filter(i => B.columns[i].type === 'text' && B.columns[i].distinct > 1 && !kb.includes(i)).slice(0, 4);   // kalemi tanıtan sütunlar (depo, grup, ad)
-  const items = new Map(); let dups = 0; const missing = [], badNums = [], heads = [], tekrar = [], ayri = new Set();
+  const items = new Map(); let dups = 0; const missing = [], badNums = [], heads = [];
   periods.forEach((p, t) => {
     let T = B, ki = kb, mi = mb, ci = ctx;
     if (t < n - 1) {
       const S = t === n - 2 ? R : compare(p.rows, last.rows, { key: undefined }, opt(p, last)), by = j => { const x = S.map.pairs.find(q => q.b === j); return x ? x.a : -1; };
-      // "09.2026" bir ayda dönem, ötekinde sayı okunmaz: bütün dosyalarda tutmuyorsa hiçbirinde çevrilmez
-      const fark = B.columns.map((c, i) => i).filter(i => by(i) >= 0 && R.map.pairs.some(q => q.b === i) && R.months.includes(B.columns[i].name) !== S.months.includes(B.columns[i].name)).map(i => B.columns[i].name); if (fark.length) { tekrar.push(...fark); return; }
       T = S.A; ki = kb.map(by); mi = by(mb); ci = ctx.map(by); if (mi < 0 || ki.some(x => x < 0)) { missing.push(p.name); return; }
-      // Dönem bir dosyada 9, ötekinde 09.2026: kalem tanınmaz, ikiye bölünür ve sıçrama kaçar. Yazımlar çevrilemiyorsa dönem anahtardan çıkar, kalem dönemlerin toplamıyla izlenir
-      kb.forEach((j, c) => { const f = periodForm(B, j), g = periodForm(T, ki[c]); if (!f || !g || f === g || ayri.size + 1 >= kb.length) return; const var_ = new Set(B.rows.map(r => norm(r[j]))); if (!T.rows.some(r => r[ki[c]] != null && var_.has(norm(r[ki[c]])))) ayri.add(j); });
     }
     if (T.headMore.length) heads.push({ name: p.name, x: T.headMore.map(m => m.text).join(' / ') });
     const seen = new Set(), bad = [];
@@ -63,8 +55,6 @@ export function seriesOf(periods, settings = {}, noMonth = [], keyCols = null) {
     });
     if (bad.length) badNums.push({ name: p.name, n: bad.length, ex: bad[0] });
   });
-  if (tekrar.length) return seriesOf(periods, settings, [...noMonth, ...tekrar], keyCols);
-  if (ayri.size) return seriesOf(periods, settings, noMonth, R.key.cols.map(c => R.map.pairs[c]).filter(q => !ayri.has(q.b)).map(q => R.A.columns[q.a].name));
   return { ok: true, periods: periods.map(p => p.name), keyNames: kb.map(i => B.columns[i].name), measure: B.columns[mb].name, kind: R.track ? R.track.kind : 'unit', options: nums, pct: !!B.columns[mb].percent, items: [...items.values()], dups: sum ? 0 : dups, missing, badNums, heads, asked: !settings.measure || [R.A, B].some(X => X.columns.some(c => norm(c.name) === norm(settings.measure))) };
 }
 

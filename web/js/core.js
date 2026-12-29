@@ -456,20 +456,20 @@ function monthCells(T, i) {
   const y = [...yil.keys()].sort((p, q) => p - q), orta = y[y.length >> 1]; return y.filter(q => Math.abs(q - orta) <= 10).length >= 0.5 * y.length ? { m, sifir, sep, orta } : null;
 }
 /**
- * Ay sayılan sütunun hücresi tek yazıma iner: iki haneli ay, ikinci dosyanın ayracı ("09.2026" ile "9/2026" aynı aydır; Aylar'da ikinci dosya hep son dosyadır).
+ * Ay sayılan sütunun hücresi tek yazıma iner: iki haneli ay, ikinci dosyanın ayracı ("09.2026" ile "9/2026" aynı aydır).
  * Excel sayısı ve ondan kaydedilen CSV sondaki sıfırı yutar (10.2030 → 10,203): sütun ay sayıldıktan sonra böyle hücre dört ondalıkla yeniden okunur, yalnız yıl ötekilere yakınsa ya da o ay öteki dosyada yazılıysa.
  * Yine uymayan sayı ("1.5000" ile 1,5) sayı değeriyle yazılır; yoksa yalnız yazımı farklı satır "değişti" çıkardı.
  */
 function monthText(v, x, y) {
   let z = x.m.get(v); if (z) return z[0] + y.sep + z[1]; if (isErr(v)) return v;
   const s = String(v).trim(), n = typeof v === 'number' ? v : /^\d+\.\d+$/.test(s) ? +s : null;
-  if (n != null && (z = MONTH_CELL.exec(n.toFixed(4))) && Math.abs(+z[0] - n) < 1e-9 && ([x, y].some(q => Math.abs(z[3] - q.orta) <= 10) || x.m.has(z[0]) || y.m.has(z[0]))) return z[1].padStart(2, '0') + y.sep + z[3];
+  if (n != null && (z = MONTH_CELL.exec(n.toFixed(4))) && Math.abs(+z[0] - n) < 1e-9 && ([x, y].some(q => Math.abs(z[3] - q.orta) <= 10) || [x, y].some(q => q.m.has(z[0]) || q.m.has('0' + z[0])))) return z[1].padStart(2, '0') + y.sep + z[3];
   return n != null ? String(n) : s;
 }
-/** İki dosyada da ay olan eşli sütunları metne çevirir (monthText). kapali: Aylar ekranında öteki dosyalardan birinde tutmayan sütun adları. Dönüş: çevrilen sütunlar (B'deki ad). */
-function monthPairs(A, B, map, kapali = []) {
+/** İki dosyada da ay olan eşli sütunları metne çevirir (monthText). Dönüş: çevrilen sütunlar (B'deki ad). */
+function monthPairs(A, B, map) {
   const out = []; map.pairs.forEach(p => {
-    const ca = A.columns[p.a], cb = B.columns[p.b]; if (kapali.includes(cb.name) || nameKind(ca.name) || nameKind(cb.name) || ca.pctCells || cb.pctCells) return;
+    const ca = A.columns[p.a], cb = B.columns[p.b]; if (nameKind(ca.name) || nameKind(cb.name) || ca.pctCells || cb.pctCells) return;
     const x = monthCells(A, p.a), y = x && monthCells(B, p.b); if (!y) return;
     const ad = c => MONTH_NAME.test(c.name) || DATE_NAME.test(c.name) || isPeriodName(c.name); if (!ad(ca) && !ad(cb) && !x.sifir && !y.sifir) return;
     [[A, p.a, x, y], [B, p.b, y, { ...x, sep: y.sep }]].forEach(([T, i, q, o]) => { T.rows.forEach(r => { if (r[i] != null) r[i] = monthText(r[i], q, o); }); Object.assign(T.columns[i], asText(T.rows, i), { month: true, percent: false, flag: false, numBad: null }); const n = T.rows.filter(r => r[i] != null).length; T.columns[i].unique = T.columns[i].distinct / Math.max(1, n); });
@@ -666,11 +666,14 @@ const notAdditive = name => KEY_NAME.test(name) || norm(name).split(/[^\p{L}\p{N
 /**
  * Her iki dosyada da satırı benzersiz kılan en kısa sütun kombinasyonu (en çok 4).
  * Sayısal sütun (adı kod/no/id değilse) ve çok boş sütun aday olmaz; adı "kod/no/id" olan öne çıkar.
+ * series: Aylar ekranı; dönem gibi sayı yazılmış boyutlar aranmaz, kalem dönemlerin toplamıyla izlenir.
  * Dönüş: { cols: [eşleşme indisi], unique, dupA, dupB, overlap, reason }
  */
-export function guessKey(A, B, map) {
+export function guessKey(A, B, map, series = false) {
   // Sıra numarası (1, 2, 3 …) satırı tanımaz: önce onsuz, sonra sayı yazılmış kod ve boyut sütunlarıyla aranır; numaraya ancak hiçbiri satırları ayırmıyorsa dönülür
   const seq = sequencePairs(A, B, map), sirali = x => x.cols.some(k => seq.includes(k)), tam = x => x && x.unique && x.cols.length > 0 && !sirali(x), son = seq.length === 0;
+  const eskisi = () => { const x = guessWith(A, B, map, []); if (x.sure && x.cols.length) return x; const l = map.pairs.map((p, k) => k).filter(k => costColumn(A, map.pairs[k].a) && costColumn(B, map.pairs[k].b)), c = l.length ? guessWith(A, B, map, l) : null; return c && c.unique && c.cols.length ? c : x; };
+  if (series) return eskisi();
   const r = guessWith(A, B, map, [], [], son); if (r.sure && r.cols.length && !sirali(r) && (r.unique || son)) return r;
   // Sayı yazılı masraf yeri kod sayılmadan satırlar ayrılmıyorsa kod sayılır (Masraf Yeri + Hesap + Ay + Proje); ayrılıyorsa sonuç değişmez
   const cost = map.pairs.map((p, k) => k).filter(k => costColumn(A, map.pairs[k].a) && costColumn(B, map.pairs[k].b)), c = cost.length ? guessWith(A, B, map, cost, [], son) : null; if (tam(c)) return c;
@@ -682,8 +685,7 @@ export function guessKey(A, B, map) {
     const e = guessWith(A, B, map, [...cost, ...l], [], false); if (tam(e) && fixedDims(A, B, map, e.cols, l)) return e;
   }
   if (son) return r;
-  const eski = guessWith(A, B, map, []); if (eski.sure && eski.cols.length) return eski;
-  const ec = cost.length ? guessWith(A, B, map, cost) : null; return ec && ec.unique && ec.cols.length ? ec : eski;
+  return eskisi();
 }
 /**
  * Sayı yazılmış boyut sütunu (Dönem 9, 10, 11 · Masraf Çeşidi 770100): eksisiz tam sayı, değerleri dosyada yineleniyor ve iki dosyada hemen hemen aynı; adı da tutar ya da
@@ -1682,12 +1684,12 @@ export function compare(rawA, rawB, settings = {}, meta = {}) {
   // Bölge satırları iki dosyada da tanınırsa çıkar; yalnız birinde tanınırsa (toplam tutmuyorsa) satır kıyasta kalır ki fark görünsün
   { const pa = parentRows(A), pb = parentRows(B); if (pa && pb) { dropRows(A, pa); dropRows(B, pb); } }
   settings = fitSettings(A, B, settings); const auto = mapColumns(A, B);
-  const map = settings.pairs ? applyPairs(A, B, settings.pairs, auto, settings.source) : auto, months = monthPairs(A, B, map, meta.noMonth);
+  const map = settings.pairs ? applyPairs(A, B, settings.pairs, auto, settings.source) : auto, months = meta.series ? [] : monthPairs(A, B, map);   // meta.series: Aylar ekranı
   const styleAsk = resolveStyles(A, B, map, settings.styles);
   const dates = dateIssues(A, B, map);
   // meta.keys: kullanıcının aynı başlıklı raporlarda elle seçtiği anahtarlar [[başlık imzası, [sütun adları]]]; bütün sütunları eşliyse kullanılır
   const kept = meta.keys && meta.keys.length ? (meta.keys.find(x => x[0] === headSig(A)) || [])[1] : null, last = kept && namesToKey(A, map, kept, 'remembered');
-  const key = settings.key && !settings.keyAuto ? namesToKey(A, map, settings.key, settings.keyFrom === 'file' ? 'saved' : settings.source) : last && last.cols.length === kept.length ? last : guessKey(A, B, map);
+  const key = settings.key && !settings.keyAuto ? namesToKey(A, map, settings.key, settings.keyFrom === 'file' ? 'saved' : settings.source) : last && last.cols.length === kept.length ? last : guessKey(A, B, map, meta.series);
   const tol = settings.tol || 0, ci = !!settings.ci, zeros = !!settings.zeros;
   const farkla = () => diffTables(A, B, map, { key: key.cols, tol, ci, zeros, skip: sequencePairs(A, B, map) }); let d = farkla();
   const ok = [rawA.okuma, rawB.okuma], tA = unreadTwins(A, 'a', B, map, key.cols, d.removed, ok[1], { ci, zeros }), tB = unreadTwins(B, 'b', A, map, key.cols, d.added, ok[0], { ci, zeros });
