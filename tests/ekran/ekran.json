@@ -127,6 +127,7 @@
   },
   {
    "ad": "Aylar",
+   "hata_haric": "ul.jumps p.err",
    "adimlar": [
     {
      "tikla": "[data-mode=months]"
@@ -194,6 +195,13 @@
  },
  "kayma": {
   "bekle": "#summary:not(:empty)"
+ },
+ "hoyrat": {
+  "_aciklama": "Dosya: ayar dosyası alanı (JSON) iki sürüm ekranınındır; Aylar açıkken düğmesi görünmez, orada denenmez. Aylar kendi düğmesiyle denenir.",
+  "dosya": [
+   {},
+   {"ad": "Aylar", "adimlar": [{"tikla": "[data-mode=months]"}, {"bekle": 900}], "sec": "[data-mo=pick]", "kabul": ".xlsx,.xlsm,.csv,.txt,.xls"}
+  ]
  },
  "zaman": {"_aciklama": "Zaman matrisi: Aylar ekranındaki kırmızı satır (p.err) veride bulunan 10 kat sıçramadır, hata kutusu değil.", "hata_haric": "ul.jumps p.err"}
 }

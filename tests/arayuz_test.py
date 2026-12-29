@@ -540,6 +540,16 @@ def main():
         kontrol('Sayfa listesinden sayfa açılır', page.eval_on_selector('select[data-sheet=b]', 'e => e.selectedOptions[0].text') == 'Tuzla' and page.is_visible('#allBox'))
         kontrol('Bütün sayfalar telefonda taşmaz', page.evaluate('document.documentElement.scrollWidth') <= 390, page.evaluate('document.documentElement.scrollWidth'))
 
+        # Ağ yokken Aylar sekmesi ve Excel indirme: sessiz kalmaz, bağlantı gelince çalışır (hoyrat testi, 29 Aralık 2026)
+        agsiz = br.new_context(viewport={'width': 390, 'height': 844}, locale='tr-TR'); g = agsiz.new_page(); yakalanmayan = []
+        g.on('pageerror', lambda e: yakalanmayan.append(str(e))); g.goto(url); g.wait_for_selector('#export'); agsiz.set_offline(True)
+        g.click('[data-mode=months]'); g.wait_for_timeout(600)
+        kontrol('Ağ yokken Aylar: neden yazılır', 'yüklenemedi' in g.inner_text('#months'), g.inner_text('#months')[:80])
+        g.click('[data-mode=two]'); g.click('#export'); g.wait_for_timeout(600)
+        kontrol('Ağ yokken Excel: neden yazılır', 'hazırlanamadı' in g.inner_text('#exMsg'), g.inner_text('#exMsg'))
+        agsiz.set_offline(False); g.click('[data-mode=months]'); g.wait_for_timeout(1500)
+        kontrol('Ağ gelince Aylar açılır', '3 kalem' in g.inner_text('#months'), g.inner_text('#months')[:80])
+        kontrol('Ağ yokken yakalanmamış hata yok', not yakalanmayan, yakalanmayan); agsiz.close()
         # Aylar kipi: örnek, dört dosya, üç dosyada etiket yok, geri dönüş, dil değişimi
         for ay in range(1, 6):
             w = openpyxl.Workbook(); sh = w.active; sh.append(['Kod', 'Ad', 'Birim Fiyat'])

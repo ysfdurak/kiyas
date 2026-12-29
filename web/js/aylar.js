@@ -61,7 +61,7 @@ export function start({ box, lang, read, zip, download, compute }) {
       const list = g[st.tag] || [], why = F.ready && ['normal', 'fresh', 'gone', 'unread'].includes(st.tag) ? `<p class="muted fs13">${esc(t('mo.why.' + st.tag))}</p>` : '', vals = v => v.map((x, i) => t('mo.chart', { k: lb(i), v: x == null ? '—' : fmt(L, x) })).join(' · ');
       h += why + (list.length ? `<ul class="jumps">${list.slice(0, st.limit).map(j => `<li><div><b>${esc(j.it.label)}</b>${j.it.ctx ? ` <span class="muted">${esc(j.it.ctx.length > 110 ? j.it.ctx.slice(0, 109) + '…' : j.it.ctx)}</span>` : ''}<p${j.factor ? ' class="err"' : ''}>${esc(j.t != null ? jumpText(t, L, S, j) : vals(j.it.v))}</p></div>${spark(j.it.v, j)}</li>`).join('')}</ul>` : `<p class="muted">${esc(t('mo.none'))}</p>`);
       if (list.length > st.limit) h += `<button class="btn morebtn" type="button" data-mo="more">${esc(t('mo.more', { n: fmt(L, list.length - st.limit) }))}</button>`;
-      if (F.ready) h += `<div class="btns"><button class="btn" type="button" data-mo="export">${esc(t('mo.export'))}</button></div>`;
+      if (F.ready) h += `<div class="btns"><button class="btn" type="button" data-mo="export">${esc(t('mo.export'))}</button><span id="moMsg" class="muted fs13" role="status"></span></div>`;
     }
     box.innerHTML = h;
   }
@@ -82,7 +82,7 @@ export function start({ box, lang, read, zip, download, compute }) {
     else if (a === 'del') { order(st.list.filter((_, k) => k !== i)); run(); }
     else if (a === 'tag') { st.tag = b.dataset.k; st.limit = PAGE; draw(); again(`[data-k="${st.tag}"]`); }
     else if (a === 'more') { st.limit += 200; draw(); again('[data-mo=more]'); }
-    else if (a === 'export') save();
+    else if (a === 'export') save().catch(() => { const m = box.querySelector('#moMsg'); if (m) m.textContent = t('net.export'); });
   });
   box.addEventListener('change', e => { if (e.target.id === 'moInput') { const f = [...e.target.files]; if (f.length) add(f); } else if (e.target.id === 'moMeasure') { st.measure = e.target.value; run(); } });
   /** Kip açılınca ve dil değişince: örnek o dilde kurulur, kullanıcı dosyası varsa yalnız metin yenilenir */
