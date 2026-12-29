@@ -8,6 +8,8 @@ import { katla } from './ortak-metin.js';
 import { yerelGun } from './ortak-zaman.js';
 
 const $ = s => document.querySelector(s);
+/** Sonradan yüklenen parça. Yeni Chrome, bir kez yüklenemeyen adresi sayfa kapanana kadar yeniden denemez; ikinci deneme bu yüzden başka adresle istenir. */
+const denemeler = {}, yukle = yol => import(yol + (denemeler[yol] ? '?deneme=' + denemeler[yol] : '')).catch(e => { denemeler[yol] = (denemeler[yol] || 0) + 1; throw e; });
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* özel pencere */ } } };
 const PAGE = 200;
@@ -470,7 +472,7 @@ const ascii = x => x.replace(/[çÇğĞıİöÖşŞüÜ]/g, ch => ({ ç: 'c', Ç
 async function exportXlsx() {
   const R = state.res; if (!R || R.blocked) return; commitKey(true);
   const sh = side => (state.wb[side] && state.wb[side].kind === 'xlsx' ? state.wb[side].sheets[state.sheet[side]].name : '');
-  const { diffSheets, buildXlsx } = await import('./export.js');   // yalnız indirmede gerekir; açılışta yüklenmez
+  const { diffSheets, buildXlsx } = await yukle('./export.js');   // yalnız indirmede gerekir; açılışta yüklenmez
   const sheets = diffSheets(t, lang, R, { fileA: state.name.a, fileB: state.name.b, sheetA: sh('a'), sheetB: sh('b'), filter: state.settings.filter, date: yerelGun() });
   const bytes = await buildXlsx(await zip(), sheets, { pts: t('ex.pts') }), name = (ascii(state.name.b.replace(/\.[^.]+$/, '')) || 'kiyas') + (lang === 'tr' ? '-farklar.xlsx' : '-differences.xlsx');
   await download(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name);
@@ -598,7 +600,7 @@ async function setMode(mode) {
   document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
   if (!on) { if (location.hash === '#aylar') history.replaceState(null, '', location.pathname + location.search); render(); return; }
   if (location.hash !== '#aylar') history.replaceState(null, '', '#aylar');
-  let parca; if (!aylar) try { parca = await import('./aylar.js'); } catch (e) {   // ağ yokken sekmeye basan boş ekran görüyordu
+  let parca; if (!aylar) try { parca = await yukle('./aylar.js'); } catch (e) {   // ağ yokken sekmeye basan boş ekran görüyordu
     if (document.body.classList.contains('months-on')) $('#months').innerHTML = `<div class="notice err" role="alert"><span>${esc(t('net.part'))}</span></div>`; return;
   }
   aylar ||= parca.start({ box: $('#months'), lang: () => lang, read: async f => readWorkbook(new Uint8Array(await f.arrayBuffer()), f.name, await zip().catch(() => undefined), xls), zip, download,
