@@ -12,7 +12,7 @@ Bu belge projeyi kendi cümlelerinle anlatabilmen için yazıldı. Kod bilmeden 
 | Kimin için | Her ay aynı raporu kontrol eden analist, kontrolör, operasyon yöneticisi |
 | Canlı | https://kiyas.ysfdurak.com (Türkçe ve İngilizce) |
 | Depo | github.com/ysfdurak/kiyas · lisans Apache-2.0 |
-| Durum | 0.7.0 (28 Aralık 2026); güncel durum her zaman `DURUM.md`'de |
+| Durum | 0.8.0 (29 Aralık 2026); güncel durum her zaman `DURUM.md`'de |
 | Sunucu | Yok. Dosya tarayıcıda okunur, hiçbir yere gönderilmez |
 | Claude ile | Aynı hesap, bilgisayarda çalışan bir MCP sunucusu olarak da kullanılır (5 araç) |
 
@@ -287,7 +287,7 @@ Hızlanma sonucu değiştirmesin diye eski ve yeni kod yan yana çalıştırıld
 
 ## 15. Değişiklik günlüğü
 
-- **Sıradaki sürüm (yayımlanmadı):** Kodu değişen satır için cümle ve düğme; aylık puantajda başlık, başlık satırını elle seçme; sayı yazılmış boyutlar (dönem, masraf çeşidi) anahtara girer; ayar başka rapora taşınmaz. Ders: yeni düğme, uygulandığında hangi satırların oynayacağı hesaplanmadan gösterilmemeli.
+- **29 Aralık 2026 · 0.8.0:** Kodu değişen satır için cümle ve düğme; aylık puantajda başlık, başlık satırını elle seçme; sayı yazılmış boyutlar (dönem, masraf çeşidi) anahtara girer; ayar başka rapora taşınmaz. Dersler: yeni düğme, uygulandığında hangi satırların oynayacağı hesaplanmadan gösterilmemeli; sütunun türüne dosya başına değil, karşılaştırılan bütün dosyalar için birlikte karar verilmeli (1,2 ay sanılmıştı).
 - **28 Aralık 2026 · 0.7.0:** Kod ve anahtar sütunu metin; tarih yazımları genişledi, tanınmayan söylenir; kalemli siparişte doğru anahtar ve anahtarın ekranda yazması; bozuk CSV satırı bildirilir; sondaki eksi.
 - **24 Aralık 2026 · 0.6.2:** Hesap sürerken eski sonuç gizlenir, satır sayısı ve Vazgeç çıkar; sütun profili tek geçişte. Belge `PROJE_REHBERI.md` adından `PROJE.md`'ye geçti, bugünkü koda göre yeniden yazıldı.
 - **23 Aralık 2026 · 0.6.0, 0.6.1:** Aylar ekranı; başlıksız liste, hata hücresi, depo-gün anahtarı, `.xls` adlı web sayfası, birleşik hücre.
