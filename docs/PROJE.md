@@ -174,6 +174,8 @@ if (!b) show(false); else if (rows > BIG_ROWS) show(true); else busyTimer = setT
 
 Her ay %20 oynayan kalemin %25 artması olağandır; her ay %3 artanınki değildir. `findJumps()` kalemi kendi geçmişiyle ölçer: önce o ay herkesin yaptığı ortak hareketi çıkarır (zam ayı), sonra kalemin öteki aylardaki ortancasına ve yayılımına bakar. Sapma yayılımın 4 katını ve %10'u geçerse ve kalem bunu daha önce hiç görmemişse listeye girer. Ortalama yerine ortanca kullanılır, çünkü tek bir sıçrama ortalamayı kendine çeker ve kendini gizler. En az dört ay ister: üç ayda iki değişim olur, birine bakıp öbürüne "olağan dışı" denemez.
 
+Dönem sütunu anahtardaysa bütün dosyalarda aynı yazılmalıdır, yoksa aynı kalem ikiye bölünür ve sıçrama kaçar. `09.2026` ile `9/2026` tek yazıma iner (`monthText`); biri `9`, öteki `09.2026` ise dönem anahtardan çıkar ve kalem dönemlerinin toplamıyla izlenir (`periodForm`).
+
 ### 6.5 Fiyat mı, miktar mı?
 
 Dosyada miktar × birim fiyat = tutar ise fark ikiye bölünür. Miktar etkisi = (yeni − eski miktar) × eski fiyat; fiyat etkisi = (yeni − eski fiyat) × yeni miktar. İkisinin toplamı tam olarak farkı verir. İkisi birden değişince doğan ortak pay fiyata yazılır; bu bir seçimdir, sorulursa söyle.

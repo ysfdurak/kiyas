@@ -445,23 +445,34 @@ function dropRows(T, set) {
  * "09.2026" ve "9/2026" ay mı, ondalık sayı mı (9,2026)? Ay sayı sanılırsa toplanır ve satırı tanıtamaz; sayı ay sanılırsa bütün satırlar "değişti" çıkar. İkincisi daha kötüdür:
  * emin olunmayan sütun sayı kalır. Karar iki dosya için birliktedir (monthPairs); dosya başına verilince bir dosyada ay, ötekinde sayı oluyordu (sürüm denemesi 12).
  * Sayı hücresi yalnız dört ondalıkla duruyorsa aydır: 1,2 "1.2000" diye okunmaz, 9,202 (2020 mi, 9,202 mi) belirsizdir. Birkaç aykırı hücre ("-", "Süresiz") kararı bozmaz.
- * Dönüş: { m: değer → "09.2026", sifir: başında sıfırı ya da eğik çizgisi olan yazım var } ya da null.
+ * Dönüş: { m: değer → ["09", 2026], sifir: başında sıfırı ya da eğik çizgisi olan yazım var, sep: ilk hücrenin ayracı, orta: ortadaki yıl } ya da null.
  */
 const MONTH_CELL = /^\s*(0?[1-9]|1[0-2])([./])((?:19|20)\d{2})\s*$/, MONTH_NAME = /(^|[^\p{L}])(dönem\p{L}*|donem\p{L}*|period|periode|perio|monat|skt|expiry|expiration|vade\p{L}*|termin\p{L}*)($|[^\p{L}])/iu;
 function monthCells(T, i) {
-  const m = new Map(), yil = new Map(); let n = 0, ay = 0, sifir = false;
-  for (const r of T.rows) { const v = r[i]; if (v == null || isErr(v)) continue; n++; if (m.has(v)) { ay++; continue; } const x = MONTH_CELL.exec(String(v)); if (!x) continue; ay++; m.set(v, x[1].padStart(2, '0') + x[2] + x[3]); yil.set(+x[3], 1); if (typeof v === 'string' && (x[1][0] === '0' || x[2] === '/')) sifir = true; }
+  const m = new Map(), yil = new Map(); let n = 0, ay = 0, sifir = false, sep = '';
+  for (const r of T.rows) { const v = r[i]; if (v == null || isErr(v)) continue; n++; if (m.has(v)) { ay++; continue; } const x = MONTH_CELL.exec(String(v)); if (!x) continue; ay++; m.set(v, [x[1].padStart(2, '0'), +x[3]]); sep ||= x[2]; yil.set(+x[3], 1); if (typeof v === 'string' && (x[1][0] === '0' || x[2] === '/')) sifir = true; }
   if (!ay || n - ay > Math.max(ay >= 3 ? 1 : 0, 0.1 * n)) return null;
   // Dönemler birkaç yıla yayılır; uzak yıl ("12.2099": süresiz) sütunu bozmaz ama yılların çoğu birbirine yakın olmalıdır
-  const y = [...yil.keys()].sort((p, q) => p - q), orta = y[y.length >> 1]; return y.filter(q => Math.abs(q - orta) <= 10).length >= 0.5 * y.length ? { m, sifir } : null;
+  const y = [...yil.keys()].sort((p, q) => p - q), orta = y[y.length >> 1]; return y.filter(q => Math.abs(q - orta) <= 10).length >= 0.5 * y.length ? { m, sifir, sep, orta } : null;
 }
-/** İki dosyada da ay olan eşli sütunları metne çevirir, tek haneli ayı iki haneye tamamlar. kapali: Aylar ekranında öteki dosyalardan birinde tutmayan sütun adları. Dönüş: çevrilen sütunlar (B'deki ad). */
+/**
+ * Ay sayılan sütunun hücresi tek yazıma iner: iki haneli ay, ikinci dosyanın ayracı ("09.2026" ile "9/2026" aynı aydır; Aylar'da ikinci dosya hep son dosyadır).
+ * Excel sayısı ve ondan kaydedilen CSV sondaki sıfırı yutar (10.2030 → 10,203): sütun ay sayıldıktan sonra böyle hücre dört ondalıkla yeniden okunur, yalnız yıl ötekilere yakınsa ya da o ay öteki dosyada yazılıysa.
+ * Yine uymayan sayı ("1.5000" ile 1,5) sayı değeriyle yazılır; yoksa yalnız yazımı farklı satır "değişti" çıkardı.
+ */
+function monthText(v, x, y) {
+  let z = x.m.get(v); if (z) return z[0] + y.sep + z[1]; if (isErr(v)) return v;
+  const s = String(v).trim(), n = typeof v === 'number' ? v : /^\d+\.\d+$/.test(s) ? +s : null;
+  if (n != null && (z = MONTH_CELL.exec(n.toFixed(4))) && Math.abs(+z[0] - n) < 1e-9 && ([x, y].some(q => Math.abs(z[3] - q.orta) <= 10) || x.m.has(z[0]) || y.m.has(z[0]))) return z[1].padStart(2, '0') + y.sep + z[3];
+  return n != null ? String(n) : s;
+}
+/** İki dosyada da ay olan eşli sütunları metne çevirir (monthText). kapali: Aylar ekranında öteki dosyalardan birinde tutmayan sütun adları. Dönüş: çevrilen sütunlar (B'deki ad). */
 function monthPairs(A, B, map, kapali = []) {
   const out = []; map.pairs.forEach(p => {
     const ca = A.columns[p.a], cb = B.columns[p.b]; if (kapali.includes(cb.name) || nameKind(ca.name) || nameKind(cb.name) || ca.pctCells || cb.pctCells) return;
     const x = monthCells(A, p.a), y = x && monthCells(B, p.b); if (!y) return;
     const ad = c => MONTH_NAME.test(c.name) || DATE_NAME.test(c.name) || isPeriodName(c.name); if (!ad(ca) && !ad(cb) && !x.sifir && !y.sifir) return;
-    [[A, p.a, x.m], [B, p.b, y.m]].forEach(([T, i, m]) => { T.rows.forEach(r => { if (r[i] != null) r[i] = m.get(r[i]) ?? (isErr(r[i]) ? r[i] : String(r[i]).trim()); }); Object.assign(T.columns[i], asText(T.rows, i), { month: true, percent: false, flag: false, numBad: null }); const n = T.rows.filter(r => r[i] != null).length; T.columns[i].unique = T.columns[i].distinct / Math.max(1, n); });
+    [[A, p.a, x, y], [B, p.b, y, { ...x, sep: y.sep }]].forEach(([T, i, q, o]) => { T.rows.forEach(r => { if (r[i] != null) r[i] = monthText(r[i], q, o); }); Object.assign(T.columns[i], asText(T.rows, i), { month: true, percent: false, flag: false, numBad: null }); const n = T.rows.filter(r => r[i] != null).length; T.columns[i].unique = T.columns[i].distinct / Math.max(1, n); });
     out.push(cb.name);
   }); return out;
 }
