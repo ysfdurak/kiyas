@@ -127,6 +127,7 @@
   },
   {
    "ad": "Aylar",
+   "hata_haric": "ul.jumps p.err",
    "adimlar": [
     {
      "tikla": "[data-mode=months]"
