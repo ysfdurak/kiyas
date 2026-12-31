@@ -1,6 +1,6 @@
 // Kıyas · aylar kipi ekranı. Hesap sicrama.js'te (Worker'da çalışır), metinler aylar-metin.js'te.
 import { makeT, fmt, noteText } from './i18n.js';
-import { sortPeriods, periodSheets } from './sicrama.js';
+import { sortPeriods, periodSheets, periodOf } from './sicrama.js';
 import { jumpText, usualText, periodLabel } from './aylar-metin.js';
 import { sampleRows } from './sample.js';
 
@@ -19,7 +19,10 @@ export function sampleMonths(lang) {
 export function start({ box, lang, read, zip, download, compute }) {
   const st = { sample: true, list: [], sorted: true, gaps: false, res: null, busy: false, tag: null, limit: PAGE, fails: [], measure: null, run: 0, sampleLang: null };
   const t = (k, p) => makeT(lang())(k, p), lb = i => periodLabel(lang(), st.res.S.periods[i]);
-  function order(l) { const o = sortPeriods(l); st.list = o.list; st.sorted = o.sorted; st.gaps = o.gaps; st.wrap = !!o.wrap; }
+  function order(l) { const o = sortPeriods(l); st.list = o.list; st.sorted = o.sorted; st.gaps = o.gaps; st.wrap = !!o.wrap; st.calendar = !!o.calendar; st.manual = false; }
+  // Sırayı kullanıcı düzelttiyse dosya eklemek ya da çıkarmak onu bozmaz; adlardan kesin sıra çıkıyorsa o kullanılır
+  function reorder(l) { const o = sortPeriods(l); if (st.manual && (!o.sorted || o.wrap)) st.list = l; else order(l); }
+  const byUser = () => { st.manual = true; st.sorted = false; st.wrap = st.calendar = st.gaps = false; }, yearless = () => !st.sample && (st.wrap || st.calendar);
   async function run() {
     const my = ++st.run; st.res = null; st.limit = PAGE; if (st.list.length < 2) { st.busy = false; draw(); return; } st.busy = true; draw();
     let r = null; try { r = await compute(st.list.map(x => ({ name: x.name, rows: x.rows, pct: x.pct })), { measure: st.measure || undefined }); } catch (e) { r = { S: { ok: false, blocked: 'noMeasure' }, F: null }; }
@@ -32,7 +35,7 @@ export function start({ box, lang, read, zip, download, compute }) {
     if (!got.length) { st.busy = false; draw(); return; }
     if (st.sample) { st.sample = false; st.list = []; st.measure = null; }   // okuma başlarken değil biterken bakılır: iki seçim üst üste gelince ikincisi siliniyordu
     got.forEach(x => { st.list = st.list.filter(y => y.name !== x.name); st.list.push(x); });   // aynı adlı dosya yenisiyle değişir
-    order(st.list.slice(0, MAX)); run();
+    reorder(st.list.slice(0, MAX)); run();
   }
   function spark(v, j) {
     const has = v.map((x, i) => [i, x]).filter(p => p[1] != null), lo = Math.min(...has.map(p => p[1])), hi = Math.max(...has.map(p => p[1])), X = i => 4 + i * 142 / Math.max(1, v.length - 1), Y = x => 38 - (hi > lo ? (x - lo) / (hi - lo) : 0.5) * 32;
@@ -41,9 +44,10 @@ export function start({ box, lang, read, zip, download, compute }) {
   function draw() {
     const L = lang(), R = st.res, S = R && R.S, F = R && R.F;
     let h = `<p>${esc(t('mo.lead'))}</p><div class="btns"><button class="btn primary" type="button" data-mo="pick">${esc(t(st.sample ? 'mo.pick' : 'mo.add'))}</button>${st.sample ? `<span class="muted fs13">${esc(t('mo.sample'))}</span>` : `<button class="btn" type="button" data-mo="reset">${esc(t('mo.reset'))}</button>`}</div><input type="file" id="moInput" multiple hidden accept=".xlsx,.xlsm,.csv,.txt,.xls">`;
-    h += `<ol class="periods">${st.list.map((x, i) => { const n = periodLabel(L, x.name); return `<li><span title="${esc(x.name)}">${esc(n)}</span>${!st.sample && !st.sorted && i ? `<button type="button" data-mo="up" data-i="${i}" aria-label="${esc(t('mo.up', { p: n }))}">←</button>` : ''}${st.sample ? '<span></span>' : `<button type="button" data-mo="del" data-i="${i}" aria-label="${esc(t('mo.del', { p: n }))}">×</button>`}</li>`; }).join('')}</ol>`;
+    h += `<ol class="periods">${st.list.map((x, i) => { const n = periodLabel(L, x.name); return `<li><span title="${esc(x.name)}">${esc(n)}</span>${!st.sample && (!st.sorted || st.wrap) && i ? `<button type="button" data-mo="up" data-i="${i}" aria-label="${esc(t('mo.up', { p: n }))}">←</button>` : ''}${st.sample ? '<span></span>' : `<button type="button" data-mo="del" data-i="${i}" aria-label="${esc(t('mo.del', { p: n }))}">×</button>`}</li>`; }).join('')}</ol>`;
     const note = (x, c = '') => `<div class="notice${c}"><span>${esc(x)}</span></div>`;
-    st.fails.forEach(x => { const n = x.neden && noteText(t, 'okuma', x); h += note(n ? n.text : t('mo.fail', { name: x.name }), ' err'); }); st.list.forEach(m => { const k = m.rows.okuma && m.rows.okuma.atlananlar.length; if (k) h += note(t('mo.skip', { name: m.name, n: k, r: m.rows.okuma.atlananlar[0].satir }), ' err'); }); if (!st.sorted && st.list.length > 1) h += note(t('mo.order')); if (st.wrap) h += note(t('mo.wrap'), ' info'); if (st.gaps) h += note(t('mo.gaps'), ' info');
+    st.fails.forEach(x => { const n = x.neden && noteText(t, 'okuma', x); h += note(n ? n.text : t('mo.fail', { name: x.name }), ' err'); }); st.list.forEach(m => { const k = m.rows.okuma && m.rows.okuma.atlananlar.length; if (k) h += note(t('mo.skip', { name: m.name, n: k, r: m.rows.okuma.atlananlar[0].satir }), ' err'); }); if (st.calendar) h += note(t('mo.calendar', { p: periodLabel(L, st.list[0].name) })); else if (!st.sorted && st.list.length > 1) h += note(t('mo.order')); if (st.wrap) h += note(t('mo.wrap'), ' info');
+    if (yearless()) h += `<label class="fs13">${esc(t('mo.first'))} <select id="moFirst" class="sort">${st.list.map((x, i) => [periodOf(x.name).m, `<option value="${i}"${i ? '' : ' selected'}>${esc(periodLabel(L, x.name))}</option>`]).sort((a, b) => a[0] - b[0]).map(x => x[1]).join('')}</select></label>`; if (st.gaps) h += note(t('mo.gaps'), ' info');
     if (st.busy) h += `<p role="status">${esc(t('mo.busy'))}</p>`;
     if (st.list.length < 4 && !st.busy) h += note(t('mo.few', { n: st.list.length }));
     if (S && !S.ok) h += note(t('mo.bad.' + S.blocked), ' err');
@@ -78,13 +82,14 @@ export function start({ box, lang, read, zip, download, compute }) {
     const b = e.target.closest('[data-mo]'); if (!b) return; const a = b.dataset.mo, i = +b.dataset.i, again = s => { const x = box.querySelector(s); if (x) x.focus(); };
     if (a === 'pick') box.querySelector('#moInput').click();
     else if (a === 'reset') { st.sample = true; st.sampleLang = null; st.measure = null; st.fails = []; render(); }
-    else if (a === 'up') { [st.list[i - 1], st.list[i]] = [st.list[i], st.list[i - 1]]; run(); }
-    else if (a === 'del') { order(st.list.filter((_, k) => k !== i)); run(); }
+    else if (a === 'up') { [st.list[i - 1], st.list[i]] = [st.list[i], st.list[i - 1]]; byUser(); run(); }
+    else if (a === 'del') { reorder(st.list.filter((_, k) => k !== i)); run(); }
     else if (a === 'tag') { st.tag = b.dataset.k; st.limit = PAGE; draw(); again(`[data-k="${st.tag}"]`); }
     else if (a === 'more') { st.limit += 200; draw(); again('[data-mo=more]'); }
     else if (a === 'export') save().catch(() => { const m = box.querySelector('#moMsg'); if (m) m.textContent = t('net.export'); });
   });
-  box.addEventListener('change', e => { if (e.target.id === 'moInput') { const f = [...e.target.files]; if (f.length) add(f); } else if (e.target.id === 'moMeasure') { st.measure = e.target.value; run(); } });
+  box.addEventListener('change', e => { if (e.target.id === 'moFirst') { const i = +e.target.value; st.list = [...st.list.slice(i), ...st.list.slice(0, i)]; byUser(); run(); }
+    else if (e.target.id === 'moInput') { const f = [...e.target.files]; if (f.length) add(f); } else if (e.target.id === 'moMeasure') { st.measure = e.target.value; run(); } });
   /** Kip açılınca ve dil değişince: örnek o dilde kurulur, kullanıcı dosyası varsa yalnız metin yenilenir */
   function render() { if (st.sample && st.sampleLang !== lang()) { st.sampleLang = lang(); order(sampleMonths(lang())); run(); } else draw(); }
   return { render, add, dirty: () => !st.sample && st.list.length > 0, state: st };

@@ -174,6 +174,10 @@ if (!b) show(false); else if (rows > BIG_ROWS) show(true); else busyTimer = setT
 
 Her ay %20 oynayan kalemin %25 artması olağandır; her ay %3 artanınki değildir. `findJumps()` kalemi kendi geçmişiyle ölçer: önce o ay herkesin yaptığı ortak hareketi çıkarır (zam ayı), sonra kalemin öteki aylardaki ortancasına ve yayılımına bakar. Sapma yayılımın 4 katını ve %10'u geçerse ve kalem bunu daha önce hiç görmemişse listeye girer. Ortalama yerine ortanca kullanılır, çünkü tek bir sıçrama ortalamayı kendine çeker ve kendini gizler. En az dört ay ister: üç ayda iki değişim olur, birine bakıp öbürüne "olağan dışı" denemez.
 
+**Sıfır ayrıca aranır.** Sıfırın oranı hesaplanamaz, adım atlanır; bu yüzden sıfıra düşen kalem eskiden "Seyrinde" görünüyordu. `sifirOlayi()` son sıfır dönemini bulur. Kalem ayrı ayrı üç kez sıfır görmüşse kesikli satan kalemdir ve listeye girmez: bir kez istisna olabilir, "olağanı bu" demek için bu olaydan başka en az iki örnek aranır. Eski düzeyine dönen kalem "geri döndü", başka düzeye dönen kalem döndüğü ayda sıçramış sayılır.
+
+**Ay sırası addan gelir.** Yıl varsa (`2026`, `Kasım 26`, `11.26`) sıra yıldandır. Yıl yoksa Kasım, Aralık, Ocak gibi tek kesintisiz dizi yıl sonunu geçmiş sayılır. Arada yalnız bir iki ay eksikse ya da 12 ayın hepsi varsa mali yıl mı takvim yılı mı bilinemez: takvim sırası kullanılır, not çıkar, ilk ay seçilir. Ay sonu günü (`Ocak 31`) yıl sanılmasın diye iki haneli yıl gelecek yılı geçemez.
+
 Dönem sütunu iki sürüm kıyasında satırı tanıtır, Aylar'da `09.2026` ya da `9` yazılmışsa tanıtmaz (`compare`'e `series` geçilir); kalem dosyadaki dönemlerin toplamıyla izlenir. Tanıtsaydı her dosyası kayan "son 3 ay"ı taşıyan raporda her kalem × dönem birkaç dosyada görünür, sıçrama kaçardı. `9/2026` ve `2026-09` metin olduğu için anahtara girer; bu bilinen sınırdır.
 
 ### 6.5 Fiyat mı, miktar mı?
