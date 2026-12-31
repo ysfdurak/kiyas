@@ -30,7 +30,7 @@ export function start({ box, lang, read, zip, download, compute }) {
     const first = st.sample; const got = []; st.fails = []; st.busy = true; draw();
     for (const f of [...files].slice(0, MAX)) { try { const wb = await read(f), ps = files.length === 1 && first ? periodSheets(wb) : null; if (ps) ps.forEach(s => got.push({ name: s.name, rows: s.rows, pct: s.pct })); else { const vis = wb.sheets.filter(s => !s.hidden), n = s => s.rows.filter(r => r && r.some(v => v != null)).length, s = (vis.length ? vis : wb.sheets).reduce((a, b) => (n(b) > n(a) ? b : a)); got.push({ name: f.name, rows: s.rows, pct: s.pct }); } } catch (e) { st.fails.push({ name: f.name, neden: e && e.neden, satir: e && e.satir }); } }
     if (!got.length) { st.busy = false; draw(); return; }
-    if (first) { st.sample = false; st.list = []; st.measure = null; }
+    if (st.sample) { st.sample = false; st.list = []; st.measure = null; }   // okuma başlarken değil biterken bakılır: iki seçim üst üste gelince ikincisi siliniyordu
     got.forEach(x => { st.list = st.list.filter(y => y.name !== x.name); st.list.push(x); });   // aynı adlı dosya yenisiyle değişir
     order(st.list.slice(0, MAX)); run();
   }

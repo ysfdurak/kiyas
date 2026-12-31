@@ -31,6 +31,7 @@ jobs:
         with: { python-version: '3.13' }
       - run: pip install playwright==1.63.0 openpyxl==3.1.5 && python -m playwright install chromium
       - run: python tests/arayuz_test.py
+      - run: python tests/gec_dosya_test.py   # büyük dosya okunurken başka dosya seçilirse eskisi ekrana yazılmaz
       # Ortak ekran testi (ysfdurak.com/sablonlar/ekran-testleri): köprü = liste, TR/EN sayılar, geçersiz tolerans, telefon düzeni,
       # indirilen Excel, tohumlu rastgele kullanım (19 Aralık 2026 kararı)
       - name: Ortak ekran testi

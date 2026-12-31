@@ -123,7 +123,9 @@ function cancelRun() {
 }
 
 /* ---------- Dosya okuma ---------- */
+const okuma = { a: 0, b: 0 };   // süren okumanın sırası: okuma bitmeden o tarafa başka dosya ya da örnek gelirse geç biten eski dosya yazılmaz
 async function load(side, file) {
+  const benim = ++okuma[side];
   // Yarım kalan anahtar seçimi sıradaki dosyaya taşınmaz, anahtar yeniden önerilir
   if (state.keyPick && !commitKey()) state.settings = { ...state.settings, keyAuto: true };
   if (state.sameKey) state.settings = state.sameKey;   // kodu değişen satır için bir kez ada göre eşleştirildi; sonraki dosyada önceki ayara dönülür, anahtar yeniden önerilir
@@ -133,6 +135,7 @@ async function load(side, file) {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const wb = await readWorkbook(bytes, file.name, await zip().catch(() => undefined), xls);   // CSV JSZip istemez
+    if (benim !== okuma[side]) return;
     if (state.sample) { state.sample = false; state.wb = { a: null, b: null }; state.name = { a: '', b: '' }; }
     state.wb[side] = wb; state.name[side] = file.name;
     const vis = wb.sheets.map((s, i) => ({ s, i })).filter(x => !x.s.hidden);
@@ -142,6 +145,7 @@ async function load(side, file) {
     const same = ow ? wb.sheets.findIndex(s => s.name === ow.sheets[state.sheet[other]].name) : -1;
     state.sheet[side] = same >= 0 ? same : best.i;
   } catch (e) {
+    if (benim !== okuma[side]) return;
     // Okunamayan dosya o tarafı boşaltır: eski dosyanın (ya da örneğin) sonucu yeni dosyanınmış gibi görünmesin
     if (state.sample) { state.sample = false; state.wb = { a: null, b: null }; state.name = { a: '', b: '' }; }
     state.wb[side] = null; state.name[side] = '';
@@ -151,6 +155,7 @@ async function load(side, file) {
   if (state.wb.a && state.wb.b) run(); else { state.run++; dropRun(); setBusy(false); state.res = null; render(); }   // süren hesabın sonucu artık başka dosyaya aittir
 }
 function loadSample() {
+  okuma.a++; okuma.b++;
   const S = sampleRows(lang), N = sampleNames(lang);
   state.sample = true; state.all = null; state.sameKey = null; state.dropped = null; state.settings = {}; state.notes = []; state.setMsg = '';
   state.wb = { a: { sheets: [{ name: 'Rapor', rows: S.a }] }, b: { sheets: [{ name: 'Rapor', rows: S.b }] } };
@@ -589,7 +594,7 @@ document.addEventListener('drop', e => {
   const files = [...(e.dataTransfer.files || [])]; if (!files.length) return;
   if (aylar && document.body.classList.contains('months-on')) { aylar.add(files); return; }
   const box = e.target.closest && e.target.closest('.drop');
-  if (files.length >= 2) { const [x, y] = files.slice(0, 2).sort((p, q) => p.lastModified - q.lastModified); load('a', x).then(() => load('b', y)); return; }
+  if (files.length >= 2) { const [x, y] = files.slice(0, 2).sort((p, q) => p.lastModified - q.lastModified); const sira = okuma.b; load('a', x).then(() => { if (sira === okuma.b) load('b', y); }); return; }
   load(box ? box.dataset.side : (!state.sample && state.wb.a && !state.wb.b ? 'b' : 'a'), files[0]);
 });
 
