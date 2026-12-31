@@ -28,17 +28,20 @@ export function sortPeriods(list) {
   const P = list.map(x => donem(x.name)), n = P.length, ay = l => l.map(x => x[0]), delik = l => l.some((x, i) => i && x - l[i - 1] > 1);
   if (P.some(p => !p)) return { list, sorted: false, gaps: false };
   const diz = v => P.map((p, i) => [v(p), list[i]]).sort((a, b) => a[0] - b[0]), tek = v => new Set(P.map(v)).size === n;
-  let yilsiz = P.every(p => p.m != null && p.y == null);
+  const azalan = p => { const q = [...p].sort((a, b) => a.m - b.m); return q.every((x, i) => !i || (x.m - q[i - 1].m === 1 && x.y === q[i - 1].y - 1)); };
+  let yilsiz = P.every(p => p.m != null && p.y == null), emin = true;
   if (P.every(p => p.y != null && p.m != null)) {
     const v = p => p.y * 12 + p.m, o = diz(v), l = ay(o);
     // Yıl iki haneliyse ve dosyalar arasında bir yıldan uzun boşluk çıkıyorsa o sayı yıl değildir ("Ocak 15", "Şubat 12": gün)
     if (P.some(p => p.kisa) && l.some((x, i) => i && x - l[i - 1] > 12)) yilsiz = true;
+    // Takvimde art arda aylar ve her ay bir azalan sayı ("Ocak 26, Şubat 25, Mart 24"): yıl değil gün olabilir; ikisi de mümkün, kesin denmez
+    else if (n > 2 && P.every(p => p.kisa) && azalan(P)) { yilsiz = true; emin = false; }
     else return tek(v) ? { list: o.map(x => x[1]), sorted: true, gaps: delik(l) } : { list, sorted: false, gaps: false };
   }
   if (!yilsiz) { const v = p => p.y; if (!P.every(p => p.y != null && p.m == null) || !tek(v)) return { list, sorted: false, gaps: false }; const o = diz(v); return { list: o.map(x => x[1]), sorted: true, gaps: delik(ay(o)) }; }
   if (!tek(p => p.m)) return { list, sorted: false, gaps: false };
   const o = diz(p => p.m), l = ay(o), art = P.every((p, i) => !i || (p.m - P[i - 1].m + 12) % 12 === 1);
-  if (!delik(l) && n < 12) return { list: o.map(x => x[1]), sorted: true, gaps: false };
+  if (!delik(l) && n < 12 && emin) return { list: o.map(x => x[1]), sorted: true, gaps: false };
   // Kitaptaki sayfalar gibi zaten art arda ve yıl sonunu geçerek verilmişse sıra odur (Temmuz … Haziran)
   if (art && P[0].m > P[n - 1].m) return { list, sorted: true, gaps: false, wrap: true };
   // Kasım, Aralık, Ocak: takvim sırası ortada en az üç aylık delik bırakıyor, yıl sonunu geçince tek kesintisiz dizi oluyorsa sıra odur.

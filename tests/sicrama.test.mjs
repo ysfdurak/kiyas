@@ -70,6 +70,8 @@ test('yıl varsa sıra yıldan gelir: eksik aylı yıl, mali yıl, yıl geçişi
   tam(['Ocak 26', 'Şubat 26', 'Kasım 26', 'Aralık 26']); tam(AYLAR12.filter(a => a !== 'Ağustos').map(a => a + ' 26')); tam(MALI.map((a, i) => `${a} ${i < 6 ? 26 : 27}`)); tam(["Kas'26", "Ara'26", "Oca'27", "Şub'27"]);
   tam(['11.25', '12.25', '01.26', '02.26']); tam(['Ocak 26', 'Şubat 2026', 'Mart 26']); tam([...AYLAR12.map(a => a + ' 25'), 'Ocak 26']);
   assert.deepEqual(sira(['Ocak 15', 'Şubat 12', 'Mart 20', 'Nisan 17']), [['Ocak 15', 'Şubat 12', 'Mart 20', 'Nisan 17'], true, false, false]);   // günler
+  const azalan = ['Ocak 26', 'Şubat 25', 'Mart 24', 'Nisan 23']; assert.deepEqual(sira(azalan), [azalan, false, false, true], 'gün de olabilir: not ve oklar');
+  tam(['Nisan 2023', 'Mart 2024', 'Şubat 2025', 'Ocak 2026']); tam(['Mart 24', 'Mart 25', 'Mart 26']);
 });
 test('yıl yazmıyorsa ve sıra belirsizse takvim sırası, not ve düzeltme; tahmin yok', () => {
   const sira = l => { const o = sortPeriods(l.map(name => ({ name }))); return [o.list.map(x => x.name), o.sorted, !!o.wrap, !!o.calendar]; }, eksik = AYLAR12.filter(a => a !== 'Ağustos');
