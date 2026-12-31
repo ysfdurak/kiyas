@@ -1,5 +1,15 @@
 # Sürüm notları
 
+## 0.8.1 · 1 Ocak 2027
+
+- **Aylar, yılsız dosya adları.** Kasım, Aralık, Ocak, Şubat, Mart dosyaları doğru sırada okunur. Eskiden Ocak başa geliyor, Mart'taki artış yanlış yerde görünüyordu. Sıra anlaşılmıyorsa sana bırakılır.
+- **Sıfıra düşen kalem söylenir.** Hep satan kalem son ayda sıfıra düşünce "seyrinde" sayılıyordu; artık sıçrayanlarda.
+- **Son seçtiğin dosya kalır.** Büyük dosya okunurken başkasını seçince eskisi geri gelmez.
+
+**Eski dosyalarında ne değişir?** İki sürüm kıyası aynı. Aylar ekranında yalnız yukarıdaki iki durumda sonuç değişir.
+
+- **English.** Months screen: file names without a year are ordered correctly across the year end, and an item that drops to zero is now reported. Choosing another file while a large one is loading no longer brings the old one back.
+
 ## 0.8.0 · 29 Aralık 2026
 
 - **Başka rapor açınca eski sütun eşleştirmesi taşınmıyor.** Toleransı ya da başka bir ayarı değiştirip bambaşka bir rapor açınca Kıyas eski raporun sütunlarını arıyor, bulamayınca "satır farkı yok" diyordu. Artık dokunmadığın eşleştirme, anahtar ve ölçü her raporda yeniden bulunur. Ayar dosyan ya da elle kurduğun eşleştirme yeni dosyalara uymuyorsa bırakılır ve bu yazar.

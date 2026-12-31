@@ -16,7 +16,13 @@ export function periodOf(name) {
 export function sortPeriods(list) {
   const P = list.map(x => periodOf(x.name)), full = P.every(p => p && p.y != null && p.m != null), onlyM = P.every(p => p && p.m != null && p.y == null), onlyY = P.every(p => p && p.y != null && p.m == null);
   const v = p => (full ? p.y * 12 + p.m : onlyM ? p.m : p.y); if (!(full || onlyM || onlyY) || new Set(P.map(v)).size !== P.length) return { list, sorted: false, gaps: false };
-  const o = list.map((x, i) => [v(P[i]), x]).sort((a, b) => a[0] - b[0]);
+  let o = list.map((x, i) => [v(P[i]), x]).sort((a, b) => a[0] - b[0]);
+  // Yıl yazmıyor: Kasım, Aralık, Ocak… yıl dönümünü geçiyor olabilir. En büyük boşluktan sonraki aydan başlatınca aylar art arda geliyorsa
+  // sıra odur; boşluk kalıyorsa hangisinin önce olduğu bilinmez, kullanıcıya bırakılır.
+  if (onlyM && o.length < 12) {
+    const bos = o.map((x, i) => (i ? x[0] - o[i - 1][0] : x[0] + 12 - o[o.length - 1][0])), en = Math.max(...bos), i = bos.indexOf(en);
+    if (i > 0 && bos[0] < en) { o = [...o.slice(i), ...o.slice(0, i).map(([m, x]) => [m + 12, x])]; const art = !o.some((x, k) => k && x[0] - o[k - 1][0] > 1); return { list: o.map(x => x[1]), sorted: art, gaps: false, wrap: art }; }
+  }
   return { list: o.map(x => x[1]), sorted: true, gaps: o.some((x, i) => i && x[0] - o[i - 1][0] > 1) };
 }
 /** Tek kitapta dönem sayfaları ("Ocak", "Şubat"…): en az üç görünür sayfanın adında dönem varsa o sayfalar, yoksa null. */
@@ -77,6 +83,11 @@ export function findJumps(S) {
     if (it.dup || it.v.some(x => x != null && x < 0)) { rep.unread.push(it); return; }
     if (it.v[n - 1] == null) { rep.gone.push(it); return; }
     if (have < Math.min(n, 4)) { rep.fresh.push(it); return; }
+    // Hep satan kalem sıfıra düştü: oran hesaplanamadığı için adım atlanıyor, kalem "seyrinde" sayılıyordu
+    let z = n; while (z > 0 && it.v[z - 1] === 0) z--;
+    if (rep.ready && z < n && z >= 3 && it.v[z - 1] > 0 && it.v.slice(0, z).every(x => x == null || x > 0)) {
+      const o = raw.get(it).slice(1, z).filter(x => x != null); if (o.length) { rep.jumps.push({ it, t: z, change: -1, dev: -Math.log(1e6), lo: Math.exp(Math.min(...o)) - 1, hi: Math.exp(Math.max(...o)) - 1, factor: null, tag: z === n - 1 ? 'new' : 'stay', before: it.v[z - 1], value: 0 }); return; }
+    }
     const r = raw.get(it), e = r.map((x, t) => (x == null ? null : x - common[t])); if (e.filter(x => x != null).length < 3) { rep.unread.push(it); return; }
     work.push({ it, r, e });
   });

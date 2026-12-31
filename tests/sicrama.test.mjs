@@ -45,3 +45,16 @@ test('sütun sırası ve başlıktaki ay değişse de seri kurulur; anahtarı ol
 test('örnek veri iki dilde aynı sonucu verir: 3 yeni (biri 10 kat), 1 kalan, 1 dönen, ocakta ortak artış', () => {
   for (const L of ['tr', 'en']) { const F = findJumps(seriesOf(sampleMonths(L))); assert.deepEqual(F.jumps.map(j => j.tag), ['new', 'new', 'new', 'stay', 'back'], L); assert.equal(F.jumps.filter(j => j.factor).length, 1); assert.deepEqual(F.common.map(c => c.t), [3]); }
 });
+
+test('yılsız adlar yıl sonunu geçer; sırası belirsizse kullanıcıya bırakılır (1 Ocak 2027)', () => {
+  const sira = l => { const o = sortPeriods(l.map(name => ({ name }))); return [o.list.map(x => x.name).join(' '), o.sorted, !!o.wrap]; };
+  assert.deepEqual(sira(['Ocak', 'Şubat', 'Mart', 'Kasım', 'Aralık']), ['Kasım Aralık Ocak Şubat Mart', true, true]);
+  assert.deepEqual(sira(['Mart', 'Ocak', 'Şubat']), ['Ocak Şubat Mart', true, false]);
+  assert.deepEqual(sira(['Aralık', 'Mart', 'Haziran', 'Eylül']), ['Mart Haziran Eylül Aralık', true, false]);
+  assert.equal(sira(['Kasım', 'Aralık', 'Şubat', 'Mart'])[1], false);
+});
+test('hep satan kalem sıfıra düşünce sıçrama sayılır; ara sıra sıfır olan sayılmaz', () => {
+  const [, F] = kur(6, 12, (i, t) => (i === 3 && t === 5) || (i === 5 && t >= 4) || (i === 7 && t % 2) ? 0 : ol(i, t)), g = say(F);
+  assert.deepEqual([g.K3, g.K5, g.K7], ['new', 'stay', undefined]);
+  assert.deepEqual(F.jumps.filter(j => ['K3', 'K5'].includes(j.it.label)).map(j => [j.change, j.value]), [[-1, 0], [-1, 0]]);
+});
