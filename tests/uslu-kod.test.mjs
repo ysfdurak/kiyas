@@ -13,6 +13,11 @@ test('300 satırda yalnız aynı sayıya düşen kod değişir, tek fark o satı
   const s = Array.from({ length: 300 }, (_, i) => [`${10 + i % 90}E${i % 9}`, i % 7, 'R' + i]), h = ['Raf', 'Adet', 'Ad'], b = s.map(r => r.slice()); s[40][0] = '10E4'; b[40][0] = '1E5';
   const r = kiyas(s, b, h); assert.equal(r.tur, 'text'); assert.equal(r.degisen + r.yeni, 1);
 });
+test('öbür dosyada ondalıklı ya da eksi sayı taşıyan sütun ölçümdür, 1E5 sayı okunur; yalnız tam sayıysa fark gizlenmez', () => {
+  const h = ['Ad', 'Ölçüm'], A = [['A', '1E5'], ['B', '2E3'], ['C', '12']], f = b => { const r = compare([h, ...A], [h, ...b]); return [r.diff.changed.length, r.diff.added.length, r.diff.removed.length]; };
+  assert.deepEqual(f([['A', '1E+05'], ['B', '2000'], ['C', '12,5']]), [1, 0, 0]); assert.deepEqual(f([['A', 100000], ['B', 2000], ['C', -12]]), [1, 0, 0]);
+  assert.deepEqual(f([['A', '1E+05'], ['B', '2E+03'], ['C', '12']]), [2, 0, 0], 'Excel 1E5 kodunu da böyle yazar');
+});
 test('gerçek bilimsel gösterim sayı okunur', () => {
   for (const [a, b] of [['1.5E+06', '1500000'], ['1E+05', '100000'], ['2.5e3', '2500']]) assert.deepEqual(kiyas([['A', a], ['B', '1E5'], ['C', '12']], [['A', b], ['B', '1E5'], ['C', '12']], ['Kod', 'Ölçüm']).degisen, 0, a);
   assert.equal(kiyas([['A', '1E3'], ['B', '2E3']], [['A', '1000'], ['B', '2E3']], ['Kod', 'Tutar']).degisen, 0);

@@ -503,7 +503,7 @@ function profile(vals, pctCells = 0, forced = null, name = '', anyDate = false) 
   if (dates >= 0.9 && yearFirst(strs)) dates = 0;
   // Baştaki sıfırlı metin ("001", "0042") kod/sicil demektir: sayıya çevrilirse "001" ile "1" aynı anahtar olur (GH-019).
   const leadingZero = strs.some(v => /^\s*0\d+\s*$/.test(v));
-  const type = numeric >= 0.9 && !leadingZero && (nameKind(name) || !expCodes(kinds)) ? 'number' : dates >= 0.9 ? 'date' : 'text';
+  const type = numeric >= 0.9 && !leadingZero && (forced || nameKind(name) || !expCodes(kinds)) ? 'number' : dates >= 0.9 ? 'date' : 'text';
   let dateSure = true;
   if (type === 'date') { style = forced === 'mdy' || forced === 'dmy' ? forced : ord.order; dateSure = ord.sure || style === forced; }
   // Benzersizlik anahtar kuralıyla sayılır: "1E3" ile "1000" iki ayrı değerdir (K3); yoksa kod sütunu benzersiz görünmez ve anahtar genişler
@@ -1541,6 +1541,13 @@ function resolveStyles(A, B, map, styles) {
     [[A, p.a, cb], [B, p.b, ca]].forEach(([T, i, o]) => {
       const c = T.columns[i]; if (c.type !== 'text' || o.type !== 'date' || CODE_NAME.test(c.name) || KEY_NAME.test(c.name)) return;
       const x = profile(T.rows.map(r => r[i]), c.pctCells, null, c.name, true); if (x.type === 'date') Object.assign(c, x);
+    });
+    // "1E5" yazan sütun kod sayıldı, ama öbür dosyada aynı sütun ondalıklı ya da eksi sayı taşıyorsa ölçümdür: kod, sayıya dönse de ondalıklı ya da eksi olmaz.
+    // Öbür dosya yalnız tam sayıysa (100000, 1E+05) karar verilmez: Excel, 1E5 kodunu açıp kaydedince de böyle yazar; fark gizlenmesin diye gösterilir
+    [[A, p.a, B, p.b], [B, p.b, A, p.a]].forEach(([T, i, O, j]) => {
+      const c = T.columns[i], o = O.columns[j]; if (c.type !== 'text' || o.type !== 'number' || KEY_NAME.test(c.name) || (CODE_NAME.test(c.name) && !/(^|[^\p{L}])ölçüm/iu.test(c.name))) return;   // "Ölçü" ebat kodudur (10x20), "Ölçüm" değildir
+      const v = T.rows.map(r => r[i]); if (!expCodes(new Set(v.filter(x => x != null && !isErr(x))))) return;
+      if (!o.integer || O.rows.some(r => parseNumber(r[j], o.style) < 0)) Object.assign(c, profile(v, c.pctCells, o.style, c.name));
     });
     // "27.01.26" ile "2026/01/27": iki yazım da tek başına kuşkulu. İki dosyada yazım farklı ama günler aynıysa sütun tarihtir (dateTwins)
     if (ca.type === 'text' && cb.type === 'text' && !CODE_NAME.test(ca.name) && !KEY_NAME.test(ca.name)) dateTwins(A, p.a, B, p.b);
