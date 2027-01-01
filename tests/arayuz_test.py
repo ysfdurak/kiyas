@@ -570,6 +570,22 @@ def main():
         with page.expect_download() as ind:
             page.click('[data-mo=export]')
         ind.value.save_as(p('inen.xlsx')); w = openpyxl.load_workbook(p('inen.xlsx')); kontrol('Aylar: Excel iner', w.sheetnames == ['Jumped', 'All items'] and w['Jumped'].max_row == 2 and w['All items'].max_row == 21, w.sheetnames)
+        # Dosya adında yıl yok, 12 ay: takvim sırası yazılır, ilk ay seçilir, seçilen sıra dosya çıkarınca bozulmaz (1 Ocak 2027)
+        page.click('[data-mo=reset]'); page.wait_for_timeout(300); page.click('#langSwitch'); page.wait_for_timeout(300)
+        TA = 'Temmuz Ağustos Eylül Ekim Kasım Aralık Ocak Şubat Mart Nisan Mayıs Haziran'.split()
+        def ayDosya(ad, i): return {'name': ad + '.csv', 'mimeType': 'text/csv', 'buffer': ('Kod;Ad;Tutar\n' + ''.join(f"M{k};Kalem {k};{round((100 + k) * 1.01 ** i * (1.8 if k == 4 and i == 11 else 1), 2):.2f}\n" for k in range(12)).replace('.', ',')).encode()}
+        ayBekle = lambda n: page.wait_for_function(f"document.querySelectorAll('.periods li').length === {n} && document.querySelector('#months h2') && !document.querySelector('#months [role=status]:not(#moMsg)')")
+        page.set_input_files('#moInput', sorted([ayDosya(a, i) for i, a in enumerate(TA)], key=lambda f: f['name'])); ayBekle(12)
+        kontrol('Aylar: yılsız 12 ayda ilk ay söylenir', 'Ocak ilk ay sayıldı' in page.inner_text('#months') and page.locator('[data-mo=up]').count() == 11, page.locator('#months .notice').all_inner_texts())
+        if page.locator('#moFirst').count():
+            page.select_option('#moFirst', label='Temmuz'); page.wait_for_timeout(600); ayBekle(12)
+        kontrol('Aylar: ilk ay seçilince sıra döner, son aydaki sıçrama yazılır', page.inner_text('.periods').startswith('Temmuz') and page.inner_text('#months h2').startswith('Haziran: 1 kalem'), page.inner_text('#months h2'))
+        page.click('.periods li:nth-child(2) [data-mo=del]'); page.wait_for_timeout(600); ayBekle(11)
+        kontrol('Aylar: dosya çıkarınca düzeltilen sıra kalır', page.inner_text('.periods').startswith('Temmuz') and page.inner_text('#months h2').startswith('Haziran: 1 kalem'), page.inner_text('#months h2'))
+        kontrol('Aylar: ilk ay seçimi telefonda taşmaz', page.evaluate('document.documentElement.scrollWidth') <= page.viewport_size['width'])
+        page.click('[data-mo=reset]'); page.wait_for_timeout(300)
+        page.set_input_files('#moInput', sorted([ayDosya(f"{a} {26 if i < 6 else 27}", i) for i, a in enumerate(TA)], key=lambda f: f['name'])); ayBekle(12)
+        kontrol('Aylar: iki haneli yılla mali yıl kendiliğinden sıralanır', page.inner_text('.periods').startswith('Temmuz 2026') and page.inner_text('#months h2').startswith('Haziran 2027: 1 kalem') and page.locator('[data-mo=up]').count() == 0, page.inner_text('#months h2'))
         page.click('[data-mode=two]'); page.wait_for_timeout(200); kontrol('Aylar: iki sürüme dönülür', page.is_visible('#summary') and not page.is_visible('#months'))
 
         # Betik çalışmadan önceki sayfa ile sonraki aynı yükseklikte: sonradan gelen "Örnek: …" yazısı ya da dil değişimi altını itmez

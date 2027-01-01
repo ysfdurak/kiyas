@@ -50,11 +50,41 @@ test('yılsız adlar yıl sonunu geçer; sırası belirsizse kullanıcıya bıra
   const sira = l => { const o = sortPeriods(l.map(name => ({ name }))); return [o.list.map(x => x.name).join(' '), o.sorted, !!o.wrap]; };
   assert.deepEqual(sira(['Ocak', 'Şubat', 'Mart', 'Kasım', 'Aralık']), ['Kasım Aralık Ocak Şubat Mart', true, true]);
   assert.deepEqual(sira(['Mart', 'Ocak', 'Şubat']), ['Ocak Şubat Mart', true, false]);
-  assert.deepEqual(sira(['Aralık', 'Mart', 'Haziran', 'Eylül']), ['Mart Haziran Eylül Aralık', true, false]);
+  assert.deepEqual(sira(['Aralık', 'Mart', 'Haziran', 'Eylül']), ['Mart Haziran Eylül Aralık', false, false]);   // Eylül, Aralık, Mart… da olabilir: takvim sırası, not ve oklar
   assert.equal(sira(['Kasım', 'Aralık', 'Şubat', 'Mart'])[1], false);
 });
 test('hep satan kalem sıfıra düşünce sıçrama sayılır; ara sıra sıfır olan sayılmaz', () => {
   const [, F] = kur(6, 12, (i, t) => (i === 3 && t === 5) || (i === 5 && t >= 4) || (i === 7 && t % 2) ? 0 : ol(i, t)), g = say(F);
   assert.deepEqual([g.K3, g.K5, g.K7], ['new', 'stay', undefined]);
   assert.deepEqual(F.jumps.filter(j => ['K3', 'K5'].includes(j.it.label)).map(j => [j.change, j.value]), [[-1, 0], [-1, 0]]);
+});
+
+const AYLAR12 = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'], MALI = [...AYLAR12.slice(6), ...AYLAR12.slice(0, 6)], karis = l => [...l].sort((a, b) => a.localeCompare(b, 'tr'));
+test('iki haneli yıl okunur; ay sonu günü, sürüm ve ölçü yıl sanılmaz', () => {
+  for (const [a, y, m] of [['Kasım 26', 2026, 11], ["Kas'26", 2026, 11], ['Kas’26.xlsx', 2026, 11], ['Oca-27', 2027, 1], ['stok_aralık_26.csv', 2026, 12], ['Dec 25', 2025, 12], ['Kasım 26 (2).xlsx', 2026, 11], ['11.26', 2026, 11], ['rapor 01-27.xlsx', 2027, 1], ['31.12.26', 2026, 12], ['Ara 2026', 2026, 12], ['2026-11', 2026, 11]]) assert.deepEqual(periodOf(a), { y, m }, a);
+  for (const [a, m] of [['Ocak 31', 1], ['Nisan 30.xlsx', 4], ['Ocak 05', 1], ['Ocak 15-31', 1], ['28 Şubat', 2]]) assert.deepEqual(periodOf(a), { y: null, m }, a);
+  for (const a of ['ara rapor', 'haz', 'depo 12', 'v1.26', 'rapor 1.26', '26.11', 'ölçü 12.26.5']) assert.equal(periodOf(a), null, a);
+});
+test('yıl varsa sıra yıldan gelir: eksik aylı yıl, mali yıl, yıl geçişi', () => {
+  const sira = l => { const o = sortPeriods(karis(l).map(name => ({ name }))); return [o.list.map(x => x.name), o.sorted, !!o.wrap, !!o.calendar]; }, tam = l => assert.deepEqual(sira(l), [l, true, false, false]);
+  tam(['Ocak 26', 'Şubat 26', 'Kasım 26', 'Aralık 26']); tam(AYLAR12.filter(a => a !== 'Ağustos').map(a => a + ' 26')); tam(MALI.map((a, i) => `${a} ${i < 6 ? 26 : 27}`)); tam(["Kas'26", "Ara'26", "Oca'27", "Şub'27"]);
+  tam(['11.25', '12.25', '01.26', '02.26']); tam(['Ocak 26', 'Şubat 2026', 'Mart 26']); tam([...AYLAR12.map(a => a + ' 25'), 'Ocak 26']);
+  assert.deepEqual(sira(['Ocak 15', 'Şubat 12', 'Mart 20', 'Nisan 17']), [['Ocak 15', 'Şubat 12', 'Mart 20', 'Nisan 17'], true, false, false]);   // günler
+  const azalan = ['Ocak 26', 'Şubat 25', 'Mart 24', 'Nisan 23']; assert.deepEqual(sira(azalan), [azalan, false, false, true], 'gün de olabilir: not ve oklar');
+  tam(['Nisan 2023', 'Mart 2024', 'Şubat 2025', 'Ocak 2026']); tam(['Mart 24', 'Mart 25', 'Mart 26']);
+});
+test('yıl yazmıyorsa ve sıra belirsizse takvim sırası, not ve düzeltme; tahmin yok', () => {
+  const sira = l => { const o = sortPeriods(l.map(name => ({ name }))); return [o.list.map(x => x.name), o.sorted, !!o.wrap, !!o.calendar]; }, eksik = AYLAR12.filter(a => a !== 'Ağustos');
+  assert.deepEqual(sira(karis(eksik)), [eksik, false, false, true]); assert.deepEqual(sira(karis(AYLAR12)), [AYLAR12, false, false, true]); assert.deepEqual(sira(['Aralık', 'Kasım', 'Mart', 'Şubat']), [['Şubat', 'Mart', 'Kasım', 'Aralık'], false, false, true]);
+  assert.deepEqual(sira(MALI), [MALI, true, true, false]);   // kitaptaki sayfa sırası zaten mali yıl
+  assert.deepEqual(sira(['Mart', 'Kasım 26', 'Aralık']), [['Mart', 'Kasım 26', 'Aralık'], false, false, false]);
+});
+test('sıfıra düşüş: geçmişteki tek sıfır ve ortadaki sıfır "seyrinde" değil; üçüncü kez sıfır olan kesikli kalemdir', () => {
+  const V = { ilk: [0, 690, 710, 705, 698, 703, 706, 0], bir: [700, 690, 0, 705, 698, 703, 706, 0], orta: [700, 690, 710, 0, 698, 703, 706, 701], ikiAy: [700, 690, 710, 0, 0, 703, 706, 701], kat: [700, 690, 710, 0, 7000, 7100, 7050, 7120], yeniKat: [700, 690, 710, 705, 698, 703, 0, 7000], sonra: [700, 0, 710, 705, 698, 703, 706, 1300], kesik: [700, 0, 710, 690, 0, 705, 699, 0], kesik2: [0, 710, 700, 0, 705, 690, 0, 700], basta: [0, 0, 700, 690, 710, 705, 698, 703] }, ad = Object.keys(V);
+  const S = seriesOf(Array.from({ length: 8 }, (_, t) => ay(t, [...ad.map(k => [k, 'Ad ' + k, V[k][t]]), ...Array.from({ length: 12 }, (_, i) => ['K' + i, 'Ad ' + i, ol(i, t)])]))), F = findJumps(S), g = Object.fromEntries(F.jumps.map(j => [j.it.label, [j.tag, j.t, j.value]]));
+  assert.deepEqual(g, { ilk: ['new', 7, 0], bir: ['new', 7, 0], orta: ['back', 3, 0], ikiAy: ['back', 3, 0], kat: ['stay', 4, 7000], yeniKat: ['new', 7, 7000], sonra: ['new', 7, 1300] });
+  assert.deepEqual(F.jumps.filter(j => j.factor).map(j => j.it.label).sort(), ['kat', 'yeniKat']); assert.deepEqual([...kim(F.normal), ...kim(F.unread)].filter(k => V[k]).sort(), ['basta', 'kesik', 'kesik2']);
+});
+test('ara sıra sıfır gören çok kalemde yalnız olağan dışı sıfır listelenir', () => {
+  const [, F] = kur(9, 60, (i, t) => (i < 30 ? ((t + i) % 3 ? ol(i, t) : 0) : i === 40 && t === 8 ? 0 : ol(i, t))); assert.deepEqual(say(F), { K40: 'new' });
 });

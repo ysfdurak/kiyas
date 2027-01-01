@@ -3,27 +3,52 @@
 import { compare, parseNumber, norm, isErr, isDash } from './core.js';
 
 const AY = [['ocak', 'january', 'jan'], ['şubat', 'subat', 'february', 'feb'], ['mart', 'march', 'mar'], ['nisan', 'april', 'apr'], ['mayıs', 'mayis', 'may'], ['haziran', 'june', 'jun'], ['temmuz', 'july', 'jul'], ['ağustos', 'agustos', 'august', 'aug'], ['eylül', 'eylul', 'september', 'sept', 'sep'], ['ekim', 'october', 'oct'], ['kasım', 'kasim', 'november', 'nov'], ['aralık', 'aralik', 'december', 'dec']];
-/** Dosya ya da sayfa adındaki dönem: { y, m } (biri yoksa null). "Fiyat Şubat 2026.xlsx", "stok_2026-03", "03.2026", "202603", "Ocak". Yoksa null. */
-export function periodOf(name) {
-  const s = norm(name).replace(/i\u0307/g, 'i').replace(/\.(xlsx|xlsm|xls|csv|txt)$/, ''), w = s.split(/[^\p{L}]+/u);
-  let m = AY.findIndex(l => l.some(x => w.includes(x))); m = m < 0 ? null : m + 1;
+// "Kas", "Oca" gibi kısa adlar yalnız yanında yıl varsa ay sayılır: "ara rapor", "haz" günlük sözcüktür.
+const KISA = [['oca'], ['şub', 'sub'], [], ['nis'], [], ['haz'], ['tem'], ['ağu', 'agu'], ['eyl'], ['eki'], ['kas'], ['ara']];
+const AYYIL = new RegExp(`(?<!\\p{L})(${AY.flatMap((l, i) => [...l, ...KISA[i]]).sort((a, b) => b.length - a.length).join('|')})(?!\\p{L})[\\s._'’ʼ\`-]{0,3}((?:19|20)\\d{2}|\\d{2})(?!\\d|[-.]\\d)`, 'u');
+// İki haneli yıl gelecek yılı geçmez: "Ocak 31", "Nisan 30" ay sonu tarihidir, 2031 değil.
+const ikiHane = (x, en) => (+x >= en && 2000 + +x <= new Date().getFullYear() + 1 ? 2000 + +x : null);
+/** Dosya ya da sayfa adındaki dönem: { y, m } (biri yoksa null). "Fiyat Şubat 2026.xlsx", "stok_2026-03", "03.2026", "202603", "Kasım 26", "Kas'26", "11.26", "Ocak". Yoksa null. */
+export function periodOf(name) { const p = donem(name); return p && { y: p.y, m: p.m }; }
+function donem(name) {
+  const s = norm(name).replace(/i\u0307/g, 'i').replace(/\.(xlsx|xlsm|xls|csv|txt)$/, ''), w = s.split(/[^\p{L}]+/u), k = AYYIL.exec(s);
+  let m = AY.findIndex(l => l.some(x => w.includes(x))); if (m < 0 && k) m = KISA.findIndex(l => l.includes(k[1])); m = m < 0 ? null : m + 1;
   let r = /(?<!\d)((?:19|20)\d{2})[-_. ]?(0[1-9]|1[0-2])(?!\d)/.exec(s); if (r && m == null) return { y: +r[1], m: +r[2] };
   r = /(?<!\d)(0?[1-9]|1[0-2])[-_. ]((?:19|20)\d{2})(?!\d)/.exec(s); if (r && m == null) return { y: +r[2], m: +r[1] };
-  r = /(?<!\d)((?:19|20)\d{2})(?!\d)/.exec(s); const y = r ? +r[1] : null;
-  return y == null && m == null ? null : { y, m };
+  r = /(?<!\d)((?:19|20)\d{2})(?!\d)/.exec(s); if (r) return { y: +r[1], m };
+  if (m != null) { const y = k && k[2].length === 2 ? ikiHane(k[2], 10) : null; return y ? { y, m, kisa: true } : { y: null, m }; }
+  r = /(?<![\p{L}\d])(0[1-9]|1[0-2])[-_.](\d{2})(?![-_.]?\d)/u.exec(s); const y = r ? ikiHane(r[2], 20) : null;   // "11.26"; "26.11" gün.ay olabilir, okunmaz
+  return y ? { y, m: +r[1], kisa: true } : null;
 }
-/** Dönemleri sırala. Hepsinin dönemi okunabiliyor ve birbirinden farklıysa ona göre; değilse verilen sıra korunur (sorted: false, kullanıcı düzeltir). */
+/**
+ * Dönemleri sırala. sorted: sıra adlardan kesin çıktı (ya da wrap: yılsız aylar yıl sonunu geçiyor sayıldı).
+ * Kesin değilse sorted false: calendar ise yılsız aylar takvim sırasındadır, değilse verilen sıra durur; ikisinde de kullanıcı düzeltir.
+ */
 export function sortPeriods(list) {
-  const P = list.map(x => periodOf(x.name)), full = P.every(p => p && p.y != null && p.m != null), onlyM = P.every(p => p && p.m != null && p.y == null), onlyY = P.every(p => p && p.y != null && p.m == null);
-  const v = p => (full ? p.y * 12 + p.m : onlyM ? p.m : p.y); if (!(full || onlyM || onlyY) || new Set(P.map(v)).size !== P.length) return { list, sorted: false, gaps: false };
-  let o = list.map((x, i) => [v(P[i]), x]).sort((a, b) => a[0] - b[0]);
-  // Yıl yazmıyor: Kasım, Aralık, Ocak… yıl dönümünü geçiyor olabilir. En büyük boşluktan sonraki aydan başlatınca aylar art arda geliyorsa
-  // sıra odur; boşluk kalıyorsa hangisinin önce olduğu bilinmez, kullanıcıya bırakılır.
-  if (onlyM && o.length < 12) {
-    const bos = o.map((x, i) => (i ? x[0] - o[i - 1][0] : x[0] + 12 - o[o.length - 1][0])), en = Math.max(...bos), i = bos.indexOf(en);
-    if (i > 0 && bos[0] < en) { o = [...o.slice(i), ...o.slice(0, i).map(([m, x]) => [m + 12, x])]; const art = !o.some((x, k) => k && x[0] - o[k - 1][0] > 1); return { list: o.map(x => x[1]), sorted: art, gaps: false, wrap: art }; }
+  const P = list.map(x => donem(x.name)), n = P.length, ay = l => l.map(x => x[0]), delik = l => l.some((x, i) => i && x - l[i - 1] > 1);
+  if (P.some(p => !p)) return { list, sorted: false, gaps: false };
+  const diz = v => P.map((p, i) => [v(p), list[i]]).sort((a, b) => a[0] - b[0]), tek = v => new Set(P.map(v)).size === n;
+  const azalan = p => { const q = [...p].sort((a, b) => a.m - b.m); return q.every((x, i) => !i || (x.m - q[i - 1].m === 1 && x.y === q[i - 1].y - 1)); };
+  let yilsiz = P.every(p => p.m != null && p.y == null), emin = true;
+  if (P.every(p => p.y != null && p.m != null)) {
+    const v = p => p.y * 12 + p.m, o = diz(v), l = ay(o);
+    // Yıl iki haneliyse ve dosyalar arasında bir yıldan uzun boşluk çıkıyorsa o sayı yıl değildir ("Ocak 15", "Şubat 12": gün)
+    if (P.some(p => p.kisa) && l.some((x, i) => i && x - l[i - 1] > 12)) yilsiz = true;
+    // Takvimde art arda aylar ve her ay bir azalan sayı ("Ocak 26, Şubat 25, Mart 24"): yıl değil gün olabilir; ikisi de mümkün, kesin denmez
+    else if (n > 2 && P.every(p => p.kisa) && azalan(P)) { yilsiz = true; emin = false; }
+    else return tek(v) ? { list: o.map(x => x[1]), sorted: true, gaps: delik(l) } : { list, sorted: false, gaps: false };
   }
-  return { list: o.map(x => x[1]), sorted: true, gaps: o.some((x, i) => i && x[0] - o[i - 1][0] > 1) };
+  if (!yilsiz) { const v = p => p.y; if (!P.every(p => p.y != null && p.m == null) || !tek(v)) return { list, sorted: false, gaps: false }; const o = diz(v); return { list: o.map(x => x[1]), sorted: true, gaps: delik(ay(o)) }; }
+  if (!tek(p => p.m)) return { list, sorted: false, gaps: false };
+  const o = diz(p => p.m), l = ay(o), art = P.every((p, i) => !i || (p.m - P[i - 1].m + 12) % 12 === 1);
+  if (!delik(l) && n < 12 && emin) return { list: o.map(x => x[1]), sorted: true, gaps: false };
+  // Kitaptaki sayfalar gibi zaten art arda ve yıl sonunu geçerek verilmişse sıra odur (Temmuz … Haziran)
+  if (art && P[0].m > P[n - 1].m) return { list, sorted: true, gaps: false, wrap: true };
+  // Kasım, Aralık, Ocak: takvim sırası ortada en az üç aylık delik bırakıyor, yıl sonunu geçince tek kesintisiz dizi oluyorsa sıra odur.
+  // 10-11 ayda delik bir iki aydır; eksik dosya da olabilir, mali yıl da. O zaman tahmin edilmez.
+  const i = l.findIndex((x, k) => k && x - l[k - 1] > 1);
+  if (i > 0 && l[i] - l[i - 1] > 3 && l[0] === 1 && l[n - 1] === 12 && !delik(l.slice(0, i)) && !delik(l.slice(i))) return { list: [...o.slice(i), ...o.slice(0, i)].map(x => x[1]), sorted: true, gaps: false, wrap: true };
+  return { list: o.map(x => x[1]), sorted: false, gaps: delik(l), calendar: true };
 }
 /** Tek kitapta dönem sayfaları ("Ocak", "Şubat"…): en az üç görünür sayfanın adında dönem varsa o sayfalar, yoksa null. */
 export function periodSheets(wb) { const l = wb.sheets.filter(s => !s.hidden && periodOf(s.name)); return l.length >= 3 ? l : null; }
@@ -65,6 +90,18 @@ export function seriesOf(periods, settings = {}) {
 }
 
 /**
+ * Sıfıra düşüş: oran hesaplanamadığı için (log 0) adım atlanır, ayrıca aranır. En son sıfır dönemini verir: { t: sıfırın ilk dönemi, once: önceki değer, ret: dönüş ya da null }.
+ * Kalem ayrı ayrı üç kez sıfır görmüşse kesikli satan kalemdir, sıfır onun olağanıdır: null. Bir kez istisna olabilir; olağan demek için bu olaydan başka en az iki örnek aranır.
+ * Sıfırdan farklı en az üç değer ister; yoksa olağanı bilinmez.
+ */
+function sifirOlayi(v) {
+  const d = v.map((x, t) => [t, x]).filter(p => p[1] != null); if (d.filter(p => p[1] > 0).length < 3) return null;
+  const bas = d.map((p, i) => i).filter(i => d[i][1] === 0 && (!i || d[i - 1][1] > 0)); if (!bas.length || bas.length > 2) return null;
+  const i = bas[bas.length - 1]; if (!i) return null;   // yalnız baştaki sıfır: kalem sonradan başlamış
+  const j = d.findIndex((p, k) => k > i && p[1] > 0); return { t: d[i][0], once: d[i - 1][0], ret: j < 0 ? null : d[j][0] };
+}
+
+/**
  * Sıçrayanlar. En az 4 dönem gerekir (3 değişim); azında ready: false döner, etiket yazılmaz.
  *  1. Değişim oran olarak ölçülür (log). Her dönemin ortak hareketi (kalemlerin ortancası, en az 8 kalem) çıkarılır: zam ayında herkes artar.
  *  2. Kalemin öteki dönemleri "olağan"ıdır: ortanca ve yayılım. Az dönemde yayılım güvenilmez, bütün kalemlerin tipik yayılımıyla harmanlanır.
@@ -83,18 +120,23 @@ export function findJumps(S) {
     if (it.dup || it.v.some(x => x != null && x < 0)) { rep.unread.push(it); return; }
     if (it.v[n - 1] == null) { rep.gone.push(it); return; }
     if (have < Math.min(n, 4)) { rep.fresh.push(it); return; }
-    // Hep satan kalem sıfıra düştü: oran hesaplanamadığı için adım atlanıyor, kalem "seyrinde" sayılıyordu
-    let z = n; while (z > 0 && it.v[z - 1] === 0) z--;
-    if (rep.ready && z < n && z >= 3 && it.v[z - 1] > 0 && it.v.slice(0, z).every(x => x == null || x > 0)) {
-      const o = raw.get(it).slice(1, z).filter(x => x != null); if (o.length) { rep.jumps.push({ it, t: z, change: -1, dev: -Math.log(1e6), lo: Math.exp(Math.min(...o)) - 1, hi: Math.exp(Math.max(...o)) - 1, factor: null, tag: z === n - 1 ? 'new' : 'stay', before: it.v[z - 1], value: 0 }); return; }
-    }
-    const r = raw.get(it), e = r.map((x, t) => (x == null ? null : x - common[t])); if (e.filter(x => x != null).length < 3) { rep.unread.push(it); return; }
-    work.push({ it, r, e });
+    const r = raw.get(it), e = r.map((x, t) => (x == null ? null : x - common[t])), z = rep.ready ? sifirOlayi(it.v) : null;
+    if (e.filter(x => x != null).length < 3 && !(z && r.some(x => x != null))) { rep.unread.push(it); return; }
+    work.push({ it, r, e, z });
   });
   if (!rep.ready) { rep.normal = work.map(w => ({ it: w.it })); return rep; }
   const spread = l => { const c = med(l); return 1.4826 * med(l.map(x => Math.abs(x - c))); };
+  function sifirSicramasi(it, r, e, z) {
+    const o = r.filter(x => x != null), oe = e.filter(x => x != null), B = it.v[z.once], son = { it, lo: Math.exp(Math.min(...o)) - 1, hi: Math.exp(Math.max(...o)) - 1, factor: null, before: B };
+    const dus = { ...son, t: z.t, change: -1, dev: -Math.log(1e6), value: 0 };
+    if (z.ret == null) return { ...dus, tag: z.t === n - 1 ? 'new' : 'stay' };
+    // Eski düzeyine döndüyse olay sıfırdır; bambaşka bir düzeye döndüyse (710, 0, 7.000) asıl olay odur
+    const C = it.v[z.ret], fark = Math.log(C / B) - common.slice(z.once + 1, z.ret + 1).reduce((x, y) => x + y, 0) - med(oe) * (z.ret - z.once);
+    if (Math.abs(fark) <= Math.max(CUT, K * Math.max(typical, spread(oe)))) return { ...dus, tag: 'back' };
+    return { ...son, t: z.ret, change: C / B - 1, dev: fark, value: C, tag: z.ret === n - 1 ? 'new' : 'stay', factor: [10, 100, 1000].find(f => Math.abs(Math.abs(Math.log(C / B)) - Math.log(f)) < Math.log(1.15)) || null };
+  }
   const typical = med(work.map(w => spread(w.e.filter(x => x != null))).filter(x => x > 0)) || 0;
-  work.forEach(({ it, r, e }) => {
+  work.forEach(({ it, r, e, z }) => {
     let hit = null;
     for (let t = n - 1; t >= 1; t--) {
       if (e[t] == null) continue;
@@ -108,6 +150,7 @@ export function findJumps(S) {
       if (hit && pair.includes(hit.t)) { hit = { t, dev, o: r.filter((x, q) => q && x != null && q !== t && q !== hit.t) }; continue; }   // asıl olay ilk adımdır
       if (!hit) hit = { t, dev, o: r.filter((x, q) => q && x != null && q !== t && !pair.includes(q)) };
     }
+    if (z && !(hit && hit.t > (z.ret ?? n))) { rep.jumps.push(sifirSicramasi(it, r, e, z)); return; }   // sıfırdan sonra ayrı bir sıçrama varsa o yazılır
     if (!hit) { rep.normal.push({ it }); return; }
     const { t, dev, o } = hit, before = it.v[t - 1], ratio = it.v[t] / before, end = it.v[n - 1], after = common.slice(t).reduce((x, y) => x + y, 0), drift = Math.log(end / before) - after;
     const ten = [10, 100, 1000].find(f => [Math.log(ratio), dev].some(x => Math.abs(Math.abs(x) - Math.log(f)) < Math.log(1.15))) || null;   // zam ayında ortak artış çıkarılmış hâline de bakılır

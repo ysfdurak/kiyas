@@ -59,6 +59,9 @@ test('MCP: kiyasla, farklari_listele, farklari_kaydet; izinli klasör ve üzerin
   try {
     assert.deepEqual((await client.listTools()).tools.map(x => x.name).sort(), ['farklari_kaydet', 'farklari_listele', 'kiyasla', 'sayfalari_karsilastir', 'sicramalari_bul']);
     assert.match((await client.callTool({ name: 'sicramalari_bul', arguments: { dosyalar: [fa, fb] } })).content[0].text, /en az 4 ay/);
+    // Adında yıl olmayan, sırası belirsiz aylar: yanıt hangi ayın ilk sayıldığını söyler (1 Ocak 2027)
+    const aylar = []; for (const [i, ad] of ['Mart', 'Haziran', 'Eylül', 'Aralık'].entries()) { const f = path.join(dir, `stok ${ad}.csv`); await writeFile(f, 'Kod;Ad;Tutar\n' + Array.from({ length: 10 }, (_, k) => `K${k};Kalem ${k};${(100 + k) * (k === 2 && i === 3 ? 0 : 1)}`).join('\n')); aylar.push(f); }
+    const yanit = async dil => (await client.callTool({ name: 'sicramalari_bul', arguments: { dosyalar: aylar, dil } })).content[0].text; assert.match(await yanit('tr'), /yıl yok; Mart ilk ay sayıldı/); assert.match(await yanit('en'), /March was taken as the first month/);
     // Yeri değişen mal: özet, sayım ve listeler (28 Aralık 2026)
     const st = Array.from({ length: 12 }, (_, i) => ['A-' + i, 'SK-' + (i % 5), 'L' + i, String(100 + i)]), H = ['Raf', 'Stok Kodu', 'Lot No', 'Miktar'], ra = path.join(dir, 'stok1.csv'), rb = path.join(dir, 'stok2.csv');
     await writeFile(ra, csv([H, ...st])); await writeFile(rb, csv([H, ...st.map((r, i) => (i === 3 ? ['C-1', ...r.slice(1)] : i === 7 ? ['C-2', r[1], r[2], '50'] : r))]));

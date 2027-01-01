@@ -1,5 +1,15 @@
 # Sürüm notları
 
+## 0.8.2 · 1 Ocak 2027
+
+- **Eksik aylı dosyalar doğru sıralanır.** 0.8.1'de "Ocak 26, Şubat 26, Kasım 26, Aralık 26" dosyaları Kasım'dan başlıyordu. Artık "Kasım 26", "Kas'26" ve "11.26" yılına göre okunur; eksik ay ya da Temmuz-Haziran mali yılı sırayı bozmaz.
+- **Sıra kesin değilse söylenir.** Not çıkar; ilk ayı seçebilir, dosyaları oklarla taşıyabilirsin. Yılsız 12 ay Ocak'tan başlatılır.
+- **Arada bir ay sıfıra düşen kalem de söylenir.** "Sıçradı, geri döndü"ye geçer. Üç ayrı kez sıfır görülen kalem için sıfır olağandır, listeye girmez.
+
+**Eski dosyalarında ne değişir?** İki sürüm kıyası aynı. Aylar ekranında yalnız yukarıdaki durumlarda sonuç değişir. Eksik aylı dosyaları 0.8.1 ile açtıysan yeniden aç.
+
+- **English.** Months screen: two-digit years ("Nov 26", "11.26") are read, so a missing month no longer breaks the order (a bug in 0.8.1). When the order is unclear you can choose the first month. An item that drops to zero for one month is reported, unless it is often zero.
+
 ## 0.8.1 · 1 Ocak 2027
 
 - **Aylar, yılsız dosya adları.** Kasım, Aralık, Ocak, Şubat, Mart dosyaları doğru sırada okunur. Eskiden Ocak başa geliyor, Mart'taki artış yanlış yerde görünüyordu. Sıra anlaşılmıyorsa sana bırakılır.
