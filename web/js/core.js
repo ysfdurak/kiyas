@@ -663,6 +663,27 @@ const costColumn = (T, i) => {
   let n = 0; for (const r of T.rows) { const x = parseNumber(r[i], c.style); if (x == null) continue; const k = x < 0 ? 0 : String(x).length; if (k < 3 || (n && k !== n)) return false; n = k; } return n > 0;
 };
 const notAdditive = name => KEY_NAME.test(name) || norm(name).split(/[^\p{L}\p{N}]+/u).some(w => NOT_ADDITIVE.has(w));
+/** Satırın kalemi anlatan hücreleri (metin; adı tutar ya da adet demeyen tam sayı) iki dosyada aynı mı? Tarih ve ölçüler aydan aya değişir, bakılmaz. */
+export function sameRowText(T, r, U, q, cols) {
+  return cols.every(([i, j]) => {
+    const c = T.columns[i], d = U.columns[j], anlatir = x => x.type === 'text' || (x.type === 'number' && x.integer && !x.percent && !nameKind(x.name)); if (c.type === 'date' || d.type === 'date' || !(anlatir(c) || anlatir(d))) return true;
+    const x = r[i] == null ? '' : norm(r[i]), y = q[j] == null ? '' : norm(q[j]); return x === y || keyOf(T, r, [i]) === keyOf(U, q, [j]);
+  });
+}
+/**
+ * Dosyalardan birinde tek satır varsa: o sütunda tek değer olduğu için hiçbir sütun "ayırt edici" görünmez ve anahtar bulunamadı denirdi. Yalnız adı kimlik diyen
+ * (kod, no, id) sütun anahtar olur, o da tek satırdaki bütün kimlikler ötekinde aynı satırda duruyorsa. Ortak "Para Birimi", "Depo" kalemi tanımaz. Satırın adı gibi öteki bilgileri
+ * de aynı kalmalıdır: "Şirket Kodu" 100 olan Boru ile Kablo tek kalem değildir. Biri tutmazsa tahmin edilmez, olağan arama sürer.
+ */
+function singleRowKey(A, B, map) {
+  if (!A.rows.length || !B.rows.length || Math.min(A.rows.length, B.rows.length) > 1) return null;
+  const [T, U, t, u] = A.rows.length === 1 ? [A, B, 'a', 'b'] : [B, A, 'b', 'a'], ks = map.pairs.map((p, k) => k).filter(k => {
+    const i = map.pairs[k][t], c = T.columns[i]; return keyName(A.columns[map.pairs[k].a].name) && T.rows[0][i] != null && c.type !== 'date' && !(c.type === 'number' && !c.integer);
+  }), at = x => ks.map(k => map.pairs[k][x]), hepsi = x => map.pairs.map(p => p[x]);
+  if (!ks.length || ![[A, 'a'], [B, 'b']].every(([X, x]) => isUniqueKey(X, at(x), hepsi(x)))) return null;
+  const aranan = keyOf(T, T.rows[0], at(t)), es = U.rows.find(r => keyOf(U, r, at(u)) === aranan); if (!es || !sameRowText(T, T.rows[0], U, es, map.pairs.filter((p, k) => !ks.includes(k)).map(p => [p[t], p[u]]))) return null;
+  return { cols: ks, unique: true, dupA: 0, dupB: 0, overlap: 1, reason: 'single', rivals: [], moving: [], sure: true };
+}
 /**
  * Her iki dosyada da satırı benzersiz kılan en kısa sütun kombinasyonu (en çok 4).
  * Sayısal sütun (adı kod/no/id değilse) ve çok boş sütun aday olmaz; adı "kod/no/id" olan öne çıkar.
@@ -670,6 +691,7 @@ const notAdditive = name => KEY_NAME.test(name) || norm(name).split(/[^\p{L}\p{N
  * Dönüş: { cols: [eşleşme indisi], unique, dupA, dupB, overlap, reason }
  */
 export function guessKey(A, B, map, series = false) {
+  const tek = singleRowKey(A, B, map); if (tek) return tek;
   // Sıra numarası (1, 2, 3 …) satırı tanımaz: önce onsuz, sonra sayı yazılmış kod ve boyut sütunlarıyla aranır; numaraya ancak hiçbiri satırları ayırmıyorsa dönülür
   const seq = sequencePairs(A, B, map), sirali = x => x.cols.some(k => seq.includes(k)), tam = x => x && x.unique && x.cols.length > 0 && !sirali(x), son = seq.length === 0;
   const eskisi = () => { const x = guessWith(A, B, map, []); if (x.sure && x.cols.length) return x; const l = map.pairs.map((p, k) => k).filter(k => costColumn(A, map.pairs[k].a) && costColumn(B, map.pairs[k].b)), c = l.length ? guessWith(A, B, map, l) : null; return c && c.unique && c.cols.length ? c : x; };

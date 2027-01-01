@@ -1,5 +1,10 @@
 # Sürüm notları
 
+## Yayınlanmadı
+
+- **Tek kalemli dosyada kalem izlenir.** Aylar ekranı, içinde Kalem No sütunu olan tek satırlı dosyalara "kalemleri tanıyan bir sütun bulunamadı" diyordu. Yalnız adı numara, kod ya da id olan sütuna bakılır; numara ya da satırın adı tutmuyorsa kalem eşlenmez ve "anahtar yok" yazar.
+- **English.** Files with a single item are tracked; the "no column identifies the items" message no longer appears when there is an item number.
+
 ## 0.8.2 · 1 Ocak 2027
 
 - **Eksik aylı dosyalar doğru sıralanır.** 0.8.1'de "Ocak 26, Şubat 26, Kasım 26, Aralık 26" dosyaları Kasım'dan başlıyordu. Artık "Kasım 26", "Kas'26" ve "11.26" yılına göre okunur; eksik ay ya da Temmuz-Haziran mali yılı sırayı bozmaz.
