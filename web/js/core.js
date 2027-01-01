@@ -477,6 +477,15 @@ function monthPairs(A, B, map) {
   }); return out;
 }
 
+/**
+ * 10E4, 1E5, 2E3: rakam, E, rakam. Raf ve ürün kodu böyle yazılır; sayıya dönünce 10E4 ile 1E5 aynı 100000 oluyor, kodun değiştiği görünmüyordu (1 Ocak 2027).
+ * Değerlerin sayı yazımında olanlarının hepsi düz rakam ya da bu biçimdeyse sütun koddur; ondalıklı ya da işaretli tek değer (1.5E+06, 1E+05, -3) sütunu sayı yapar. Adı tutar ya da adet diyen sütun sayıdır.
+ */
+function expCodes(kinds) {
+  let k = false;
+  for (const v of kinds) { const s = typeof v === 'number' ? String(v) : v.trim(); if (DIGITS.test(s)) continue; if (/^\d+e\d+$/i.test(s) && typeof v === 'string') k = true; else if (typeof v === 'number' || parseNumber(v, 'tr') != null || parseNumber(v, 'en') != null) return false; }
+  return k;
+}
 /** Sütun profili: tür (number/date/text), sayı biçimi, boşluk oranı, benzersizlik, yüzde sütunu mu. pctCells: Excel yüzde biçimli hücre sayısı.
  *  forced: 'tr' | 'en' verilirse yazım buna göre (öbür dosyadan ya da kullanıcıdan gelen karar). */
 function profile(vals, pctCells = 0, forced = null, name = '', anyDate = false) {
@@ -494,7 +503,7 @@ function profile(vals, pctCells = 0, forced = null, name = '', anyDate = false) 
   if (dates >= 0.9 && yearFirst(strs)) dates = 0;
   // Baştaki sıfırlı metin ("001", "0042") kod/sicil demektir: sayıya çevrilirse "001" ile "1" aynı anahtar olur (GH-019).
   const leadingZero = strs.some(v => /^\s*0\d+\s*$/.test(v));
-  const type = numeric >= 0.9 && !leadingZero ? 'number' : dates >= 0.9 ? 'date' : 'text';
+  const type = numeric >= 0.9 && !leadingZero && (nameKind(name) || !expCodes(kinds)) ? 'number' : dates >= 0.9 ? 'date' : 'text';
   let dateSure = true;
   if (type === 'date') { style = forced === 'mdy' || forced === 'dmy' ? forced : ord.order; dateSure = ord.sure || style === forced; }
   // Benzersizlik anahtar kuralıyla sayılır: "1E3" ile "1000" iki ayrı değerdir (K3); yoksa kod sütunu benzersiz görünmez ve anahtar genişler

@@ -1,5 +1,10 @@
 # Sürüm notları
 
+## Yayınlanmadı
+
+- **10E4 gibi kodlar sayı sanılmaz.** Raf ya da ürün kodu 10E4'ten 1E5'e değişince ikisi de 100000 okunuyor, fark görünmüyordu. 1,5E+06 gibi bilimsel gösterim ve adı tutar diyen sütun sayı okunmaya devam eder.
+- **English.** Codes such as 10E4 and 1E5 are no longer read as the same number, so a changed code is reported.
+
 ## 0.8.2 · 1 Ocak 2027
 
 - **Eksik aylı dosyalar doğru sıralanır.** 0.8.1'de "Ocak 26, Şubat 26, Kasım 26, Aralık 26" dosyaları Kasım'dan başlıyordu. Artık "Kasım 26", "Kas'26" ve "11.26" yılına göre okunur; eksik ay ya da Temmuz-Haziran mali yılı sırayı bozmaz.
