@@ -19,7 +19,7 @@ export function sampleMonths(lang) {
 export function start({ box, lang, read, zip, download, compute }) {
   const st = { sample: true, list: [], sorted: true, gaps: false, res: null, busy: false, tag: null, limit: PAGE, fails: [], measure: null, run: 0, sampleLang: null };
   const t = (k, p) => makeT(lang())(k, p), lb = i => periodLabel(lang(), st.res.S.periods[i]);
-  function order(l) { const o = sortPeriods(l); st.list = o.list; st.sorted = o.sorted; st.gaps = o.gaps; }
+  function order(l) { const o = sortPeriods(l); st.list = o.list; st.sorted = o.sorted; st.gaps = o.gaps; st.wrap = !!o.wrap; }
   async function run() {
     const my = ++st.run; st.res = null; st.limit = PAGE; if (st.list.length < 2) { st.busy = false; draw(); return; } st.busy = true; draw();
     let r = null; try { r = await compute(st.list.map(x => ({ name: x.name, rows: x.rows, pct: x.pct })), { measure: st.measure || undefined }); } catch (e) { r = { S: { ok: false, blocked: 'noMeasure' }, F: null }; }
@@ -30,7 +30,7 @@ export function start({ box, lang, read, zip, download, compute }) {
     const first = st.sample; const got = []; st.fails = []; st.busy = true; draw();
     for (const f of [...files].slice(0, MAX)) { try { const wb = await read(f), ps = files.length === 1 && first ? periodSheets(wb) : null; if (ps) ps.forEach(s => got.push({ name: s.name, rows: s.rows, pct: s.pct })); else { const vis = wb.sheets.filter(s => !s.hidden), n = s => s.rows.filter(r => r && r.some(v => v != null)).length, s = (vis.length ? vis : wb.sheets).reduce((a, b) => (n(b) > n(a) ? b : a)); got.push({ name: f.name, rows: s.rows, pct: s.pct }); } } catch (e) { st.fails.push({ name: f.name, neden: e && e.neden, satir: e && e.satir }); } }
     if (!got.length) { st.busy = false; draw(); return; }
-    if (first) { st.sample = false; st.list = []; st.measure = null; }
+    if (st.sample) { st.sample = false; st.list = []; st.measure = null; }   // okuma başlarken değil biterken bakılır: iki seçim üst üste gelince ikincisi siliniyordu
     got.forEach(x => { st.list = st.list.filter(y => y.name !== x.name); st.list.push(x); });   // aynı adlı dosya yenisiyle değişir
     order(st.list.slice(0, MAX)); run();
   }
@@ -43,7 +43,7 @@ export function start({ box, lang, read, zip, download, compute }) {
     let h = `<p>${esc(t('mo.lead'))}</p><div class="btns"><button class="btn primary" type="button" data-mo="pick">${esc(t(st.sample ? 'mo.pick' : 'mo.add'))}</button>${st.sample ? `<span class="muted fs13">${esc(t('mo.sample'))}</span>` : `<button class="btn" type="button" data-mo="reset">${esc(t('mo.reset'))}</button>`}</div><input type="file" id="moInput" multiple hidden accept=".xlsx,.xlsm,.csv,.txt,.xls">`;
     h += `<ol class="periods">${st.list.map((x, i) => { const n = periodLabel(L, x.name); return `<li><span title="${esc(x.name)}">${esc(n)}</span>${!st.sample && !st.sorted && i ? `<button type="button" data-mo="up" data-i="${i}" aria-label="${esc(t('mo.up', { p: n }))}">←</button>` : ''}${st.sample ? '<span></span>' : `<button type="button" data-mo="del" data-i="${i}" aria-label="${esc(t('mo.del', { p: n }))}">×</button>`}</li>`; }).join('')}</ol>`;
     const note = (x, c = '') => `<div class="notice${c}"><span>${esc(x)}</span></div>`;
-    st.fails.forEach(x => { const n = x.neden && noteText(t, 'okuma', x); h += note(n ? n.text : t('mo.fail', { name: x.name }), ' err'); }); st.list.forEach(m => { const k = m.rows.okuma && m.rows.okuma.atlananlar.length; if (k) h += note(t('mo.skip', { name: m.name, n: k, r: m.rows.okuma.atlananlar[0].satir }), ' err'); }); if (!st.sorted && st.list.length > 1) h += note(t('mo.order')); if (st.gaps) h += note(t('mo.gaps'), ' info');
+    st.fails.forEach(x => { const n = x.neden && noteText(t, 'okuma', x); h += note(n ? n.text : t('mo.fail', { name: x.name }), ' err'); }); st.list.forEach(m => { const k = m.rows.okuma && m.rows.okuma.atlananlar.length; if (k) h += note(t('mo.skip', { name: m.name, n: k, r: m.rows.okuma.atlananlar[0].satir }), ' err'); }); if (!st.sorted && st.list.length > 1) h += note(t('mo.order')); if (st.wrap) h += note(t('mo.wrap'), ' info'); if (st.gaps) h += note(t('mo.gaps'), ' info');
     if (st.busy) h += `<p role="status">${esc(t('mo.busy'))}</p>`;
     if (st.list.length < 4 && !st.busy) h += note(t('mo.few', { n: st.list.length }));
     if (S && !S.ok) h += note(t('mo.bad.' + S.blocked), ' err');
