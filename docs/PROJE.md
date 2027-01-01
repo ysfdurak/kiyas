@@ -12,7 +12,7 @@ Bu belge projeyi kendi cümlelerinle anlatabilmen için yazıldı. Kod bilmeden 
 | Kimin için | Her ay aynı raporu kontrol eden analist, kontrolör, operasyon yöneticisi |
 | Canlı | https://kiyas.ysfdurak.com (Türkçe ve İngilizce) |
 | Depo | github.com/ysfdurak/kiyas · lisans Apache-2.0 |
-| Durum | 0.8.1 (1 Ocak 2027); güncel durum her zaman `DURUM.md`'de |
+| Durum | 0.8.2 (1 Ocak 2027); güncel durum her zaman `DURUM.md`'de |
 | Sunucu | Yok. Dosya tarayıcıda okunur, hiçbir yere gönderilmez |
 | Claude ile | Aynı hesap, bilgisayarda çalışan bir MCP sunucusu olarak da kullanılır (5 araç) |
 

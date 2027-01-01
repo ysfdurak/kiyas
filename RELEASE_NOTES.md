@@ -1,15 +1,24 @@
 # Sürüm notları
 
+## 0.8.2 · 1 Ocak 2027
+
+- **Eksik aylı dosyalar doğru sıralanır.** 0.8.1'de "Ocak 26, Şubat 26, Kasım 26, Aralık 26" dosyaları Kasım'dan başlıyordu. Artık "Kasım 26", "Kas'26" ve "11.26" yılına göre okunur; eksik ay ya da Temmuz-Haziran mali yılı sırayı bozmaz.
+- **Sıra kesin değilse söylenir.** Not çıkar; ilk ayı seçebilir, dosyaları oklarla taşıyabilirsin. Yılsız 12 ay Ocak'tan başlatılır.
+- **Arada bir ay sıfıra düşen kalem de söylenir.** "Sıçradı, geri döndü"ye geçer. Üç ayrı kez sıfır görülen kalem için sıfır olağandır, listeye girmez.
+
+**Eski dosyalarında ne değişir?** İki sürüm kıyası aynı. Aylar ekranında yalnız yukarıdaki durumlarda sonuç değişir. Eksik aylı dosyaları 0.8.1 ile açtıysan yeniden aç.
+
+- **English.** Months screen: two-digit years ("Nov 26", "11.26") are read, so a missing month no longer breaks the order (a bug in 0.8.1). When the order is unclear you can choose the first month. An item that drops to zero for one month is reported, unless it is often zero.
+
 ## 0.8.1 · 1 Ocak 2027
 
-- **Aylar, yılsız dosya adları.** Kasım, Aralık, Ocak, Şubat, Mart dosyaları doğru sırada okunur. Eskiden Ocak başa geliyor, Mart'taki artış yanlış yerde görünüyordu. Sıra kesin değilse not çıkar; ilk ayı seçebilir, dosyaları oklarla taşıyabilirsin. Yılsız 12 ay Ocak'tan başlatılır.
-- **İki haneli yıl okunur.** "Kasım 26", "Kas'26" ve "11.26" adlı dosyalar yılına göre sıralanır; eksik ay ya da Temmuz-Haziran mali yılı sırayı bozmaz.
-- **Sıfıra düşen kalem söylenir.** Son ayda ya da arada bir ay sıfıra düşen kalem "seyrinde" sayılıyordu; artık sıçrayanlarda. Üç ayrı kez sıfır görülen kalem için sıfır olağandır, listeye girmez.
+- **Aylar, yılsız dosya adları.** Kasım, Aralık, Ocak, Şubat, Mart dosyaları doğru sırada okunur. Eskiden Ocak başa geliyor, Mart'taki artış yanlış yerde görünüyordu. Sıra anlaşılmıyorsa sana bırakılır.
+- **Sıfıra düşen kalem söylenir.** Hep satan kalem son ayda sıfıra düşünce "seyrinde" sayılıyordu; artık sıçrayanlarda.
 - **Son seçtiğin dosya kalır.** Büyük dosya okunurken başkasını seçince eskisi geri gelmez.
 
-**Eski dosyalarında ne değişir?** İki sürüm kıyası aynı. Aylar ekranında yalnız yukarıdaki durumlarda sonuç değişir; ortadaki tek sıfır "Sıçradı, geri döndü"ye geçer.
+**Eski dosyalarında ne değişir?** İki sürüm kıyası aynı. Aylar ekranında yalnız yukarıdaki iki durumda sonuç değişir.
 
-- **English.** Months screen: file names without a year are ordered across the year end, two-digit years ("Nov 26", "11.26") are read, and you can choose the first month when the order is unclear. An item that drops to zero is now reported, unless it is often zero. Choosing another file while a large one is loading no longer brings the old one back.
+- **English.** Months screen: file names without a year are ordered correctly across the year end, and an item that drops to zero is now reported. Choosing another file while a large one is loading no longer brings the old one back.
 
 ## 0.8.0 · 29 Aralık 2026
 
