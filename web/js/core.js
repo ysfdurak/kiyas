@@ -555,8 +555,14 @@ export function normValue(v, type, style, o = {}) {
   return s;
 }
 
+/**
+ * 10E4 ile 1E5: ikisi de rakam, E, rakam ve yazıları farklıysa kod değişmiştir. Sütun sayı okunsa da (yazım hatası tek bir "12,5" ya da eksi hücre yeter)
+ * aynı 100000 sayılıp gizlenmez. 1E5 ile 100000 ya da 1E+05 aynı sayıdır. Adı tutar ya da adet diyen sütunda sayı sayıdır.
+ */
+const EXP_CODE = /^\s*\d+e\d+\s*$/i;
+const codeChanged = (x, y, name) => typeof x === 'string' && typeof y === 'string' && x !== y && EXP_CODE.test(x) && EXP_CODE.test(y) && x.trim() !== y.trim() && !nameKind(name);
 /** Eşlenen iki hücre aynı mı? Yazım aynıysa ham değerin aynılığı yeter. */
-const sameCell = (A, B, p, x, y) => { const ca = A.columns[p.a], sb = B.columns[p.b].style, v = x[p.a], w = y[p.b]; return (v === w && (ca.style === sb || ca.type === 'text')) || normValue(v, ca.type, ca.style) === normValue(w, ca.type, sb); };
+const sameCell = (A, B, p, x, y) => { const ca = A.columns[p.a], sb = B.columns[p.b].style, v = x[p.a], w = y[p.b]; if (ca.type === 'number' && codeChanged(v, w, ca.name)) return false; return (v === w && (ca.style === sb || ca.type === 'text')) || normValue(v, ca.type, ca.style) === normValue(w, ca.type, sb); };
 
 /* ---------------------------------------------------------------- Sütun eşleştirme */
 
@@ -1277,6 +1283,7 @@ export function diffTables(A, B, map, opts = {}) {
   // Adı kod/no/id olan sütun anahtar olmasa da kod sütunudur: "1E3" → "1000" değişikliktir (K3)
   const kopt = new Map(pairs.map(p => [p, KEY_NAME.test(A.columns[p.a].name) ? { ...opts, code: true } : opts]));
   const same = (x, y, ca, ct, cb, o = opts) => {
+    if (ca.type === 'number' && codeChanged(x, y, ca.name)) return false;
     const a = normValue(x, ca.type, ca.style, o), b = normValue(y, ca.type, cb.style, o);
     if (a == null && b == null) return true; if (a == null || b == null) return false;
     if (typeof a === 'number' && typeof b === 'number') return numSame(a, b, ct);
@@ -1287,7 +1294,7 @@ export function diffTables(A, B, map, opts = {}) {
   const changed = [], added = [], removed = [], unchanged = [];
   const diffCells = (ia, ib) => cmpCols.filter(c => { const p = pairs[c]; return !same(A.rows[ia][p.a], B.rows[ib][p.b], A.columns[p.a], colTol(A, B, p, tol), B.columns[p.b], kopt.get(p)); });
   // Satırın bütün eşlenen hücreleri, iki dosyanın kendi yazımıyla okunmuş hâliyle (tür A'dan)
-  const cellsOf = (T, side, i) => own.map(p => { const ca = A.columns[p.a], c = T.columns[p[side]]; const v = normValue(T.rows[i][p[side]], ca.type, c.style, kopt.get(p)); return v == null ? null : typeof v === 'number' ? +v.toPrecision(12) : v; });
+  const cellsOf = (T, side, i) => own.map(p => { const ca = A.columns[p.a], c = T.columns[p[side]], h = T.rows[i][p[side]]; if (ca.type === 'number' && typeof h === 'string' && EXP_CODE.test(h) && !nameKind(ca.name)) return h.trim(); const v = normValue(T.rows[i][p[side]], ca.type, c.style, kopt.get(p)); return v == null ? null : typeof v === 'number' ? +v.toPrecision(12) : v; });
   const memo = [new Map(), new Map()], cellsA = i => memo[0].get(i) || (memo[0].set(i, cellsOf(A, 'a', i)), memo[0].get(i)), cellsB = i => memo[1].get(i) || (memo[1].set(i, cellsOf(B, 'b', i)), memo[1].get(i));
   const sgA = new Map(), sgB = new Map(), sigOf = (m, f) => i => { let s = m.get(i); if (s === undefined) { s = JSON.stringify(f(i)); m.set(i, s); } return s; };
   const sigA = sigOf(sgA, cellsA), sigB = sigOf(sgB, cellsB);
