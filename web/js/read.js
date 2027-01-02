@@ -86,7 +86,7 @@ export function readHtml(text) {
         const a = m[1], num = /\bx:num="([^"]+)"/i.exec(a), txt = cellText(m[2]), v = num && Number.isFinite(Number(num[1])) ? Number(num[1]) : txt === '' ? null : txt;
         const w = Math.min(500, +(/\bcolspan\s*=\s*["']?(\d+)/i.exec(a) || [])[1] || 1), h = Math.min(100000, +(/\browspan\s*=\s*["']?(\d+)/i.exec(a) || [])[1] || 1);
         for (let k = 0; k < w; k++) { out[c] = k ? null : v; if (h > 1) span[c] = { v: k || typeof v !== 'string' ? null : v, left: h - 1 }; c++; }
-        if (v != null) { n++; if (++cells > LIMITS.cells) throw Object.assign(new Error('tooManyCells'), { code: 'tooManyCells' }); }
+        if (v != null) { n++; if (++cells > LIMITS.cells) throw Object.assign(new Error('tooLarge'), { code: 'tooLarge' }); }
       }
       take(); for (let k = 0; k < out.length; k++) if (out[k] === undefined) out[k] = null;
       rows.push(out);
@@ -194,7 +194,7 @@ function sheetRows(xml, shared, dateStyle, date1904, info = {}, pctStyle = []) {
       else if (vm && vm[1].trim() !== '') { const num = Number(vm[1]); v = dateStyle[s] ? serialToDate(num, date1904) ?? num : num;   // tarih biçimli ama tarih olamayacak kadar büyük değer kaybolmaz
         if (pctStyle[s] && typeof v === 'number') info.pct[ci] = (info.pct[ci] || 0) + 1; }
       if (v === '') v = null;
-      if (v != null) { out[ci] = v; if (++cells > LIMITS.cells) throw Object.assign(new Error('tooManyCells'), { code: 'tooManyCells' }); }
+      if (v != null) { out[ci] = v; if (++cells > LIMITS.cells) throw Object.assign(new Error('tooLarge'), { code: 'tooLarge' }); }
     }
     for (let k = 0; k < out.length; k++) if (out[k] === undefined) out[k] = null;
     rows[ri] = out;
@@ -260,7 +260,7 @@ export function readXls(bytes, XLSX) {
       if (c.t === 'n') { v = c.z && isDateFormat(c.z) && c.z !== 'General' ? serialToDate(c.v, d1904) : c.v; if (typeof v === 'number' && c.z && isPctFormat(c.z)) pct[a.c] = (pct[a.c] || 0) + 1; }
       else if (c.t === 's') v = c.v; else if (c.t === 'b') v = c.v ? 'TRUE' : 'FALSE'; else if (c.t === 'e') v = XLS_ERR[c.v] || c.w || null;
       if (v == null || v === '') continue;
-      if (++cells > LIMITS.cells) throw Object.assign(new Error('tooManyCells'), { code: 'tooManyCells' });
+      if (++cells > LIMITS.cells) throw Object.assign(new Error('tooLarge'), { code: 'tooLarge' });
       (rows[a.r] || (rows[a.r] = []))[a.c] = v;
     }
     for (let i = 0; i < rows.length; i++) { if (!rows[i]) rows[i] = []; for (let k = 0; k < rows[i].length; k++) if (rows[i][k] === undefined) rows[i][k] = null; }

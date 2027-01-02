@@ -1,6 +1,6 @@
 // Kıyas · üç ve daha çok dönem: kendi seyrinden kopan (sıçrayan) kalemler. DOM'a dokunmaz; web, MCP ve testler ortak kullanır.
 // Neden sabit eşik yok: her ay %20 oynayan kalemin %25'i olağandır, her ay %3 artanın %25'i değildir. Kalem kendi geçmişiyle ölçülür.
-import { compare, parseNumber, norm, isErr, isDash } from './core.js';
+import { sameRowText, compare, parseNumber, norm, isErr, isDash } from './core.js';
 
 const AY = [['ocak', 'january', 'jan'], ['şubat', 'subat', 'february', 'feb'], ['mart', 'march', 'mar'], ['nisan', 'april', 'apr'], ['mayıs', 'mayis', 'may'], ['haziran', 'june', 'jun'], ['temmuz', 'july', 'jul'], ['ağustos', 'agustos', 'august', 'aug'], ['eylül', 'eylul', 'september', 'sept', 'sep'], ['ekim', 'october', 'oct'], ['kasım', 'kasim', 'november', 'nov'], ['aralık', 'aralik', 'december', 'dec']];
 // "Kas", "Oca" gibi kısa adlar yalnız yanında yıl varsa ay sayılır: "ara rapor", "haz" günlük sözcüktür.
@@ -65,6 +65,12 @@ export function seriesOf(periods, settings = {}) {
   const n = periods.length, last = periods[n - 1], opt = (a, b) => ({ pctA: a.pct || [], pctB: b.pct || [], series: true });
   const R = compare(periods[n - 2].rows, last.rows, { ...(settings.measure ? { measure: settings.measure } : {}), ...(settings.kind ? { measureKind: settings.kind } : {}) }, opt(periods[n - 2], last));
   if (R.blocked || !R.key.cols.length) return { ok: false, blocked: R.blocked || 'noKey' };
+  // Tek satırdan tanınan anahtar son iki dosyaya bakar; önceki aylarda aynı kodun altında başka kalem varsa ("Şirket Kodu" 100: Boru, sonra Vida) kalem tanınmamıştır
+  if (R.key.reason === 'single') for (const p of periods.slice(0, n - 2)) {
+    const S = compare(p.rows, last.rows, { key: undefined }, opt(p, last)), q = R.key.cols.map(c => S.map.pairs.find(x => x.b === R.map.pairs[c].b)); if (q.some(x => !x)) continue;
+    const kod = (r, y) => q.map(x => (r[x[y]] == null ? '' : norm(r[x[y]]))).join('\u0001'), cols = S.map.pairs.filter(x => !q.includes(x)).map(x => [x.a, x.b]);
+    if (S.A.rows.some(r => { const e = S.B.rows.find(x => kod(x, 'b') === kod(r, 'a')); return e && !sameRowText(S.A, r, S.B, e, cols); })) return { ok: false, blocked: 'noKey' };
+  }
   const nums = R.map.pairs.filter((p, k) => R.B.columns[p.b].type === 'number' && !R.key.cols.includes(k)).map(p => R.B.columns[p.b].name);
   const k = R.track ? R.track.k : R.askKind != null ? R.askKind : null; if (k == null) return { ok: false, blocked: 'noMeasure' };
   const B = R.B, kb = R.key.cols.map(c => R.map.pairs[c].b), mb = R.map.pairs[k].b, sum = R.track && R.track.kind === 'sum' && R.track.why !== 'picked';

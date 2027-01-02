@@ -503,7 +503,7 @@ function profile(vals, pctCells = 0, forced = null, name = '', anyDate = false) 
   if (dates >= 0.9 && yearFirst(strs)) dates = 0;
   // Baştaki sıfırlı metin ("001", "0042") kod/sicil demektir: sayıya çevrilirse "001" ile "1" aynı anahtar olur (GH-019).
   const leadingZero = strs.some(v => /^\s*0\d+\s*$/.test(v));
-  const type = numeric >= 0.9 && !leadingZero && (nameKind(name) || !expCodes(kinds)) ? 'number' : dates >= 0.9 ? 'date' : 'text';
+  const type = numeric >= 0.9 && !leadingZero && (forced || nameKind(name) || !expCodes(kinds)) ? 'number' : dates >= 0.9 ? 'date' : 'text';
   let dateSure = true;
   if (type === 'date') { style = forced === 'mdy' || forced === 'dmy' ? forced : ord.order; dateSure = ord.sure || style === forced; }
   // Benzersizlik anahtar kuralıyla sayılır: "1E3" ile "1000" iki ayrı değerdir (K3); yoksa kod sütunu benzersiz görünmez ve anahtar genişler
@@ -555,8 +555,14 @@ export function normValue(v, type, style, o = {}) {
   return s;
 }
 
+/**
+ * 10E4 ile 1E5: ikisi de rakam, E, rakam ve yazıları farklıysa kod değişmiştir. Sütun sayı okunsa da (yazım hatası tek bir "12,5" ya da eksi hücre yeter)
+ * aynı 100000 sayılıp gizlenmez. 1E5 ile 100000 ya da 1E+05 aynı sayıdır. Adı tutar ya da adet diyen sütunda sayı sayıdır.
+ */
+const EXP_CODE = /^\s*\d+e\d+\s*$/i;
+const codeChanged = (x, y, name) => typeof x === 'string' && typeof y === 'string' && x !== y && EXP_CODE.test(x) && EXP_CODE.test(y) && x.trim() !== y.trim() && !nameKind(name);
 /** Eşlenen iki hücre aynı mı? Yazım aynıysa ham değerin aynılığı yeter. */
-const sameCell = (A, B, p, x, y) => { const ca = A.columns[p.a], sb = B.columns[p.b].style, v = x[p.a], w = y[p.b]; return (v === w && (ca.style === sb || ca.type === 'text')) || normValue(v, ca.type, ca.style) === normValue(w, ca.type, sb); };
+const sameCell = (A, B, p, x, y) => { const ca = A.columns[p.a], sb = B.columns[p.b].style, v = x[p.a], w = y[p.b]; if (ca.type === 'number' && codeChanged(v, w, ca.name)) return false; return (v === w && (ca.style === sb || ca.type === 'text')) || normValue(v, ca.type, ca.style) === normValue(w, ca.type, sb); };
 
 /* ---------------------------------------------------------------- Sütun eşleştirme */
 
@@ -672,6 +678,27 @@ const costColumn = (T, i) => {
   let n = 0; for (const r of T.rows) { const x = parseNumber(r[i], c.style); if (x == null) continue; const k = x < 0 ? 0 : String(x).length; if (k < 3 || (n && k !== n)) return false; n = k; } return n > 0;
 };
 const notAdditive = name => KEY_NAME.test(name) || norm(name).split(/[^\p{L}\p{N}]+/u).some(w => NOT_ADDITIVE.has(w));
+/** Satırın kalemi anlatan hücreleri (metin; adı tutar ya da adet demeyen tam sayı) iki dosyada aynı mı? Tarih ve ölçüler aydan aya değişir, bakılmaz. */
+export function sameRowText(T, r, U, q, cols) {
+  return cols.every(([i, j]) => {
+    const c = T.columns[i], d = U.columns[j], anlatir = x => x.type === 'text' || (x.type === 'number' && x.integer && !x.percent && !nameKind(x.name)); if (c.type === 'date' || d.type === 'date' || !(anlatir(c) || anlatir(d))) return true;
+    const x = r[i] == null ? '' : norm(r[i]), y = q[j] == null ? '' : norm(q[j]); return x === y || keyOf(T, r, [i]) === keyOf(U, q, [j]);
+  });
+}
+/**
+ * Dosyalardan birinde tek satır varsa: o sütunda tek değer olduğu için hiçbir sütun "ayırt edici" görünmez ve anahtar bulunamadı denirdi. Yalnız adı kimlik diyen
+ * (kod, no, id) sütun anahtar olur, o da tek satırdaki bütün kimlikler ötekinde aynı satırda duruyorsa. Ortak "Para Birimi", "Depo" kalemi tanımaz. Satırın adı gibi öteki bilgileri
+ * de aynı kalmalıdır: "Şirket Kodu" 100 olan Boru ile Kablo tek kalem değildir. Biri tutmazsa tahmin edilmez, olağan arama sürer.
+ */
+function singleRowKey(A, B, map) {
+  if (!A.rows.length || !B.rows.length || Math.min(A.rows.length, B.rows.length) > 1) return null;
+  const [T, U, t, u] = A.rows.length === 1 ? [A, B, 'a', 'b'] : [B, A, 'b', 'a'], ks = map.pairs.map((p, k) => k).filter(k => {
+    const i = map.pairs[k][t], c = T.columns[i]; return keyName(A.columns[map.pairs[k].a].name) && T.rows[0][i] != null && c.type !== 'date' && !(c.type === 'number' && !c.integer);
+  }), at = x => ks.map(k => map.pairs[k][x]), hepsi = x => map.pairs.map(p => p[x]);
+  if (!ks.length || ![[A, 'a'], [B, 'b']].every(([X, x]) => isUniqueKey(X, at(x), hepsi(x)))) return null;
+  const aranan = keyOf(T, T.rows[0], at(t)), es = U.rows.find(r => keyOf(U, r, at(u)) === aranan); if (!es || !sameRowText(T, T.rows[0], U, es, map.pairs.filter((p, k) => !ks.includes(k)).map(p => [p[t], p[u]]))) return null;
+  return { cols: ks, unique: true, dupA: 0, dupB: 0, overlap: 1, reason: 'single', rivals: [], moving: [], sure: true };
+}
 /**
  * Her iki dosyada da satırı benzersiz kılan en kısa sütun kombinasyonu (en çok 4).
  * Sayısal sütun (adı kod/no/id değilse) ve çok boş sütun aday olmaz; adı "kod/no/id" olan öne çıkar.
@@ -679,6 +706,7 @@ const notAdditive = name => KEY_NAME.test(name) || norm(name).split(/[^\p{L}\p{N
  * Dönüş: { cols: [eşleşme indisi], unique, dupA, dupB, overlap, reason }
  */
 export function guessKey(A, B, map, series = false) {
+  const tek = singleRowKey(A, B, map); if (tek) return tek;
   // Sıra numarası (1, 2, 3 …) satırı tanımaz: önce onsuz, sonra sayı yazılmış kod ve boyut sütunlarıyla aranır; numaraya ancak hiçbiri satırları ayırmıyorsa dönülür
   const seq = sequencePairs(A, B, map), sirali = x => x.cols.some(k => seq.includes(k)), tam = x => x && x.unique && x.cols.length > 0 && !sirali(x), son = seq.length === 0;
   const eskisi = () => { const x = guessWith(A, B, map, []); if (x.sure && x.cols.length) return x; const l = map.pairs.map((p, k) => k).filter(k => costColumn(A, map.pairs[k].a) && costColumn(B, map.pairs[k].b)), c = l.length ? guessWith(A, B, map, l) : null; return c && c.unique && c.cols.length ? c : x; };
@@ -1255,6 +1283,7 @@ export function diffTables(A, B, map, opts = {}) {
   // Adı kod/no/id olan sütun anahtar olmasa da kod sütunudur: "1E3" → "1000" değişikliktir (K3)
   const kopt = new Map(pairs.map(p => [p, KEY_NAME.test(A.columns[p.a].name) ? { ...opts, code: true } : opts]));
   const same = (x, y, ca, ct, cb, o = opts) => {
+    if (ca.type === 'number' && codeChanged(x, y, ca.name)) return false;
     const a = normValue(x, ca.type, ca.style, o), b = normValue(y, ca.type, cb.style, o);
     if (a == null && b == null) return true; if (a == null || b == null) return false;
     if (typeof a === 'number' && typeof b === 'number') return numSame(a, b, ct);
@@ -1265,7 +1294,7 @@ export function diffTables(A, B, map, opts = {}) {
   const changed = [], added = [], removed = [], unchanged = [];
   const diffCells = (ia, ib) => cmpCols.filter(c => { const p = pairs[c]; return !same(A.rows[ia][p.a], B.rows[ib][p.b], A.columns[p.a], colTol(A, B, p, tol), B.columns[p.b], kopt.get(p)); });
   // Satırın bütün eşlenen hücreleri, iki dosyanın kendi yazımıyla okunmuş hâliyle (tür A'dan)
-  const cellsOf = (T, side, i) => own.map(p => { const ca = A.columns[p.a], c = T.columns[p[side]]; const v = normValue(T.rows[i][p[side]], ca.type, c.style, kopt.get(p)); return v == null ? null : typeof v === 'number' ? +v.toPrecision(12) : v; });
+  const cellsOf = (T, side, i) => own.map(p => { const ca = A.columns[p.a], c = T.columns[p[side]], h = T.rows[i][p[side]]; if (ca.type === 'number' && typeof h === 'string' && EXP_CODE.test(h) && !nameKind(ca.name)) return h.trim(); const v = normValue(T.rows[i][p[side]], ca.type, c.style, kopt.get(p)); return v == null ? null : typeof v === 'number' ? +v.toPrecision(12) : v; });
   const memo = [new Map(), new Map()], cellsA = i => memo[0].get(i) || (memo[0].set(i, cellsOf(A, 'a', i)), memo[0].get(i)), cellsB = i => memo[1].get(i) || (memo[1].set(i, cellsOf(B, 'b', i)), memo[1].get(i));
   const sgA = new Map(), sgB = new Map(), sigOf = (m, f) => i => { let s = m.get(i); if (s === undefined) { s = JSON.stringify(f(i)); m.set(i, s); } return s; };
   const sigA = sigOf(sgA, cellsA), sigB = sigOf(sgB, cellsB);
@@ -1519,6 +1548,13 @@ function resolveStyles(A, B, map, styles) {
     [[A, p.a, cb], [B, p.b, ca]].forEach(([T, i, o]) => {
       const c = T.columns[i]; if (c.type !== 'text' || o.type !== 'date' || CODE_NAME.test(c.name) || KEY_NAME.test(c.name)) return;
       const x = profile(T.rows.map(r => r[i]), c.pctCells, null, c.name, true); if (x.type === 'date') Object.assign(c, x);
+    });
+    // "1E5" yazan sütun kod sayıldı, ama öbür dosyada aynı sütun ondalıklı ya da eksi sayı taşıyorsa ölçümdür: kod, sayıya dönse de ondalıklı ya da eksi olmaz.
+    // Öbür dosya yalnız tam sayıysa (100000, 1E+05) karar verilmez: Excel, 1E5 kodunu açıp kaydedince de böyle yazar; fark gizlenmesin diye gösterilir
+    [[A, p.a, B, p.b], [B, p.b, A, p.a]].forEach(([T, i, O, j]) => {
+      const c = T.columns[i], o = O.columns[j]; if (c.type !== 'text' || o.type !== 'number' || KEY_NAME.test(c.name) || (CODE_NAME.test(c.name) && !/(^|[^\p{L}])ölçüm/iu.test(c.name))) return;   // "Ölçü" ebat kodudur (10x20), "Ölçüm" değildir
+      const v = T.rows.map(r => r[i]); if (!expCodes(new Set(v.filter(x => x != null && !isErr(x))))) return;
+      if (!o.integer || O.rows.some(r => parseNumber(r[j], o.style) < 0)) Object.assign(c, profile(v, c.pctCells, o.style, c.name));
     });
     // "27.01.26" ile "2026/01/27": iki yazım da tek başına kuşkulu. İki dosyada yazım farklı ama günler aynıysa sütun tarihtir (dateTwins)
     if (ca.type === 'text' && cb.type === 'text' && !CODE_NAME.test(ca.name) && !KEY_NAME.test(ca.name)) dateTwins(A, p.a, B, p.b);
