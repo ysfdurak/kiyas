@@ -70,8 +70,8 @@ const filterOf = a => cleanFilter({ field: { eski: 'old', yeni: 'new' }[a.suzgec
 async function oku(p, dil) {
   const yol = await checkPath(p);
   try { return await readFile(yol); } catch (e) {
-    if (!e || e.code !== 'okuma') throw e;
-    const n = noteText(makeT(dil || 'tr'), 'okuma', { name: path.basename(yol), neden: e.neden, satir: e.satir }); throw new Error(`${n.title}: ${n.text}`);
+    if (!e || !/^(okuma|tooLarge|xls|protected|notTable|empty|webPage)$/.test(e.code)) throw e;
+    const n = noteText(makeT(dil || 'tr'), e.code, { name: path.basename(yol), neden: e.neden, satir: e.satir }); throw new Error(`${n.title}: ${n.text}`);
   }
 }
 async function run({ eski, yeni, sayfa_eski, sayfa_yeni, baslik_satiri_eski, baslik_satiri_yeni, alt_satir_kayit, anahtar, olcu, olcu_turu, boyut, tolerans, buyuk_kucuk_harf_yok, bastaki_sifir_yok, sayi_yazimi, dil }) {
