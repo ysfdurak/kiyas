@@ -4,8 +4,10 @@
 
 - **10E4 gibi kodlar sayı sanılmaz.** Raf ya da ürün kodu 10E4'ten 1E5'e değişince ikisi de 100000 okunuyor, fark görünmüyordu. 1,5E+06 gibi bilimsel gösterim ve adı tutar diyen sütun sayı okunmaya devam eder. Öbür dosyada ondalıklı ya da eksi sayı taşıyan sütunda 1E5 de sayıdır.
 - **Tek kalemli dosyada kalem izlenir.** Aylar ekranı, içinde Kalem No sütunu olan tek satırlı dosyalara "kalemleri tanıyan bir sütun bulunamadı" diyordu. Yalnız adı numara, kod ya da id olan sütuna bakılır; numara ya da satırın adı tutmuyorsa kalem eşlenmez ve "anahtar yok" yazar.
+- **Çok fazla hücreli dosyada ne olduğu yazılır.** 8 milyon dolu hücreyi aşan dosyada cümle yerine hata kodu görünüyordu. MCP de okunamayan dosyada artık kod değil nedeni söyler.
 - **English.** Codes such as 10E4 and 1E5 are no longer read as the same number, so a changed code is reported.
 - **English.** Files with a single item are tracked; the "no column identifies the items" message no longer appears when there is an item number.
+- **English.** A file with more than 8 million filled cells now shows an explanation instead of an error code, and the MCP server explains why a file could not be read.
 
 ## 0.8.2 · 1 Ocak 2027
 
